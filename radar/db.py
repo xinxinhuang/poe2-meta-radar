@@ -1,0 +1,173 @@
+"""SQLite storage. Every game fact carries the game version it came from."""
+
+import sqlite3
+from pathlib import Path
+
+# Each entry upgrades the database by one version. Never edit an old entry; add a new one.
+MIGRATIONS = [
+    """
+CREATE TABLE fetch_log (
+    id INTEGER PRIMARY KEY,
+    source TEXT NOT NULL, url TEXT NOT NULL, fetched_at TEXT NOT NULL,
+    status INTEGER, bytes INTEGER, note TEXT
+);
+CREATE TABLE http_cache (
+    url TEXT PRIMARY KEY, etag TEXT, file TEXT NOT NULL, fetched_at TEXT NOT NULL
+);
+CREATE TABLE source_stops (
+    source TEXT PRIMARY KEY, stopped_on TEXT NOT NULL, reason TEXT NOT NULL
+);
+
+CREATE TABLE game_versions (
+    version TEXT PRIMARY KEY, imported_at TEXT NOT NULL
+);
+CREATE TABLE bases (
+    version TEXT NOT NULL REFERENCES game_versions ON DELETE CASCADE,
+    id TEXT NOT NULL, name TEXT NOT NULL, item_class TEXT NOT NULL, domain TEXT NOT NULL,
+    release_state TEXT NOT NULL, drop_level INTEGER NOT NULL,
+    requirements TEXT NOT NULL, properties TEXT NOT NULL, tags TEXT NOT NULL,
+    implicits TEXT NOT NULL, skills_granted TEXT NOT NULL, pool TEXT,
+    PRIMARY KEY (version, id)
+);
+CREATE INDEX bases_name ON bases (version, name);
+CREATE TABLE mods (
+    version TEXT NOT NULL REFERENCES game_versions ON DELETE CASCADE,
+    id TEXT NOT NULL, name TEXT NOT NULL, domain TEXT NOT NULL, generation TEXT NOT NULL,
+    family TEXT NOT NULL, required_level INTEGER NOT NULL, text TEXT, stats TEXT NOT NULL,
+    PRIMARY KEY (version, id)
+);
+-- Bases that can roll the same modifiers share one pool.
+CREATE TABLE pool_mods (
+    version TEXT NOT NULL REFERENCES game_versions ON DELETE CASCADE,
+    pool TEXT NOT NULL, generation TEXT NOT NULL, family TEXT NOT NULL,
+    mod_id TEXT NOT NULL, item_level INTEGER NOT NULL,
+    PRIMARY KEY (version, pool, generation, mod_id)
+);
+CREATE TABLE gems (
+    version TEXT NOT NULL REFERENCES game_versions ON DELETE CASCADE,
+    id TEXT NOT NULL, name TEXT NOT NULL, gem_type TEXT NOT NULL, release_state TEXT NOT NULL,
+    crafting_types TEXT NOT NULL, recommended_supports TEXT NOT NULL,
+    PRIMARY KEY (version, id)
+);
+CREATE TABLE uniques (
+    version TEXT NOT NULL REFERENCES game_versions ON DELETE CASCADE,
+    id TEXT NOT NULL, name TEXT NOT NULL, item_class TEXT NOT NULL,
+    PRIMARY KEY (version, id)
+);
+""",
+    """
+-- One row per finished hour, so a gap is simply a missing hour. Times are unix seconds.
+CREATE TABLE exchange_hours (
+    league TEXT NOT NULL, hour INTEGER NOT NULL, markets INTEGER NOT NULL,
+    PRIMARY KEY (league, hour)
+);
+CREATE TABLE exchange_items (num INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE);
+-- Amounts of each item traded for the other within the hour, and the extreme ratios (a : b).
+CREATE TABLE exchange_trades (
+    league TEXT NOT NULL, item_a INTEGER NOT NULL REFERENCES exchange_items,
+    item_b INTEGER NOT NULL REFERENCES exchange_items, hour INTEGER NOT NULL,
+    traded_a INTEGER NOT NULL, traded_b INTEGER NOT NULL,
+    low_a INTEGER NOT NULL, low_b INTEGER NOT NULL, high_a INTEGER NOT NULL, high_b INTEGER NOT NULL,
+    PRIMARY KEY (league, item_a, item_b, hour)
+) WITHOUT ROWID;
+CREATE INDEX exchange_trades_b ON exchange_trades (league, item_b, item_a, hour);
+
+CREATE TABLE unique_snapshots (
+    id INTEGER PRIMARY KEY, league TEXT NOT NULL, type TEXT NOT NULL, digest TEXT NOT NULL,
+    collected_at TEXT NOT NULL, last_checked_at TEXT NOT NULL,
+    exalted_per_divine REAL NOT NULL
+);
+CREATE INDEX unique_snapshots_latest ON unique_snapshots (league, type, id);
+CREATE TABLE unique_prices (
+    snapshot INTEGER NOT NULL REFERENCES unique_snapshots ON DELETE CASCADE,
+    item_id TEXT NOT NULL, name TEXT NOT NULL, base TEXT, divine REAL NOT NULL,
+    listings INTEGER, corrupted INTEGER NOT NULL,
+    PRIMARY KEY (snapshot, item_id)
+);
+CREATE INDEX unique_prices_name ON unique_prices (name);
+
+CREATE TABLE runs (
+    id INTEGER PRIMARY KEY, started_at TEXT NOT NULL, finished_at TEXT NOT NULL,
+    ok INTEGER NOT NULL, summary TEXT NOT NULL
+);
+""",
+    """
+-- poe.ninja's seven daily changes (percent, oldest first), to look back before our first snapshot.
+ALTER TABLE unique_prices ADD COLUMN week_trend TEXT;
+""",
+    """
+-- The game's own wording, one line per rule, so build records can be checked against it.
+CREATE TABLE game_texts (
+    version TEXT NOT NULL REFERENCES game_versions ON DELETE CASCADE,
+    kind TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL,
+    PRIMARY KEY (version, kind, id)
+);
+-- Unique item wording comes from poe.ninja, which shows no game version, so it is dated instead.
+CREATE TABLE unique_texts (
+    item_id TEXT PRIMARY KEY, name TEXT NOT NULL, text TEXT NOT NULL, seen_at TEXT NOT NULL
+);
+""",
+    """
+-- Where each thing's picture is, as a path inside the game's art folder.
+CREATE TABLE art (
+    version TEXT NOT NULL REFERENCES game_versions ON DELETE CASCADE,
+    kind TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, path TEXT NOT NULL,
+    PRIMARY KEY (version, kind, id)
+);
+CREATE INDEX art_by_name ON art (version, name);
+""",
+    """
+-- The automatic schedule's current day, its first slot and the next slot to try.
+CREATE TABLE schedule_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    day TEXT NOT NULL,
+    slots_used INTEGER NOT NULL,
+    anchor INTEGER NOT NULL,
+    next_due INTEGER NOT NULL,
+    updated_at TEXT NOT NULL
+);
+""",
+    """
+-- Keep the actual start of the last automatic run, so a new day's first run
+-- still waits for the full interval after the previous day's last run.
+ALTER TABLE schedule_state ADD COLUMN last_started INTEGER;
+UPDATE schedule_state SET last_started = anchor WHERE last_started IS NULL;
+""",
+    """
+-- GGG exchange hours it no longer serves (404/410), and artwork paths RePoE lacks.
+CREATE TABLE exchange_gaps (
+    league TEXT NOT NULL,
+    hour INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    noted_at TEXT NOT NULL,
+    PRIMARY KEY (league, hour)
+);
+CREATE TABLE art_missing (
+    version TEXT NOT NULL,
+    path TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    checked_at TEXT NOT NULL,
+    PRIMARY KEY (version, path)
+);
+""",
+]
+
+
+def connect(path: Path | str) -> sqlite3.Connection:
+    if path != ":memory:":
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys = ON")
+    found = db.execute("PRAGMA user_version").fetchone()[0]
+    if found > len(MIGRATIONS):
+        db.close()
+        raise RuntimeError(f"Database is version {found}; this code only knows {len(MIGRATIONS)}")
+    for number, script in enumerate(MIGRATIONS[found:], start=found + 1):
+        db.executescript(f"BEGIN; {script} PRAGMA user_version = {number}; COMMIT;")
+    return db
+
+
+def current_version(db: sqlite3.Connection) -> str | None:
+    row = db.execute("SELECT version FROM game_versions ORDER BY imported_at DESC, rowid DESC LIMIT 1").fetchone()
+    return row["version"] if row else None

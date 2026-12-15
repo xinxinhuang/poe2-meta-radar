@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build map</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  main { max-width: 1240px; }
+  .map { position: relative; }
+  #links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  #links path { fill: none; stroke: var(--line); stroke-width: 2; transition: opacity .2s; }
+  #links path.flow { stroke-width: 3; }
+  #links path.on { stroke: var(--accent); }
+  #links path.off { opacity: .25; }
+  #links marker path { fill: var(--line); stroke: none; }
+  #links marker.on path { fill: var(--accent); }
+
+  .stations { position: relative; display: grid; gap: 14px; padding-left: 26px; }
+  .station { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 0 26px; scroll-margin-top: 16px; }
+  .hero > *, .ways, .state { transition: opacity .2s; }
+  .hero { display: contents; }
+  .hero .node { border: 0; background: none; padding: 0; width: 92px; height: 92px; border-radius: 50%; }
+  .hero .art { width: 92px; height: 92px; border-radius: 50%; border-width: 3px; }
+  .hero .art[data-kind="base"] img, .hero .art[data-kind="unique"] img { padding: 7px; }
+  .label { align-self: center; }
+  .ways { grid-column: 2; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; margin: 8px 0 0; }
+  .tile { display: grid; gap: 6px; justify-items: center; align-content: start; width: 100%; height: 100%; text-align: center; padding: 10px 8px; font-size: 13px; line-height: 1.35;
+    border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  .tile .art { width: 76px; height: 76px; }
+  .tile:hover { border-color: var(--line); }
+  .tile.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .tile.related { border-color: var(--accent); border-style: dashed; }
+  .state { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; margin: 14px 0 4px 24px; font-size: 13px; font-weight: 600; width: fit-content; background: var(--plane); }
+  .state { border: 0; padding: 0; text-align: left; }
+  .node:hover .art, .state:hover .art { filter: brightness(1.2); }
+  .state .art, .chip .art { width: 44px; height: 44px; border-radius: 50%; }
+  .tools { display: flex; flex-wrap: wrap; gap: 10px 14px; margin: 0 0 18px; align-items: center; }
+  .find { flex: 1 1 280px; max-width: 520px; }
+  .find input { height: 46px; width: 100%; padding: 0 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
+  .route { display: flex; align-items: center; gap: 10px; text-align: left; padding: 4px 14px 4px 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  .route:hover { border-color: var(--line); }
+  .route.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .route .art { width: 36px; height: 36px; }
+  .route .art + .art { margin-left: -20px; }
+
+  .found { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 6px 14px 12px; margin: -6px 0 20px; max-height: 360px; overflow: auto; }
+  .found li { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--grid); }
+  .found li .art { width: 44px; height: 44px; }
+  .found .name { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; text-align: left; border: 0; background: none; padding: 0; }
+  .found .name:hover { color: var(--accent); }
+
+  /* The card a picture opens */
+  main { position: relative; }
+  .about { position: absolute; z-index: 5; width: 400px; max-height: min(74vh, 620px); overflow: auto; margin: 0; padding: 16px 18px 18px; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
+  .about .close { position: sticky; top: 0; float: right; width: 32px; height: 32px; margin: -6px -8px 0 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-size: 18px; line-height: 1; z-index: 1; }
+  .about .close:hover { background: var(--wash); }
+  .about p { font-size: 15px; white-space: pre-line; }
+  .pictures { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; align-items: flex-end; }
+  .pictures .art { width: 84px; height: 84px; }
+  .pictures .art[data-kind="unique"], .pictures .art[data-kind="base"] { width: 100px; height: 126px; }
+  .pictures .art[data-kind="gem"] { width: 56px; height: 56px; }
+  figure { margin: 0; display: grid; justify-items: center; gap: 3px; max-width: 110px; text-align: center; font-size: 12px; color: var(--ink-2); }
+  .trade { display: grid; gap: 6px; margin-top: 14px; justify-items: start; }
+  .trade a, .found a { border: 1px solid var(--border); border-radius: 8px; padding: 5px 12px; text-decoration: none; font-size: 13px; }
+  .trade a:hover, .found a:hover { background: var(--wash); }
+  .chain { display: grid; gap: 8px; margin-top: 10px; }
+  .chain div { display: flex; gap: 10px; }
+  .chain b { color: var(--accent); }
+  .tile { transition: opacity .2s; }
+  .box { position: relative; min-width: 0; }
+  .box.out { opacity: .3; }
+  .dim > .hero > *, .dim > .ways, .state.dim { opacity: .3; }
+
+  .wide .stations { grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: 18px; padding: 84px 0 0; align-items: start; }
+  .wide .station { display: block; position: relative; }
+  .wide .hero { display: grid; justify-items: center; text-align: center; gap: 6px; }
+  .wide .tile { display: flex; gap: 10px; align-items: center; text-align: left; padding: 8px; }
+  .wide .tile .art { width: 52px; height: 52px; }
+  .wide .ways { grid-template-columns: 1fr; margin-top: 22px; padding-left: 18px; }
+  .wide .state { position: absolute; top: 24px; left: calc(100% + 9px); transform: translateX(-50%); margin: 0; flex-direction: column; gap: 2px; text-align: center; line-height: 1.2; width: 84px; background: none; }
+  .wide .state span:last-child { background: var(--plane); }
+  .wide .state.back { top: -84px; left: 50%; flex-direction: row; gap: 8px; width: auto; background: var(--plane); padding: 0 6px; }
+
+  .flows { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; align-items: center; font-size: 13px; }
+  .flows > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; margin-left: 8px; }
+  .chip .art { width: 30px; height: 30px; }
+  @media (max-width: 720px) {
+    .about { position: fixed; left: 8px !important; right: 8px; bottom: 8px; top: auto !important; width: auto; max-height: 72vh; }
+  }
+  @media (max-width: 520px) {
+    .station { grid-template-columns: 64px minmax(0, 1fr); gap: 0 20px; }
+    .hero button.node, .hero .art { width: 64px; height: 64px; }
+    .stations { padding-left: 22px; }
+    .ways { gap: 8px; }
+    .state { margin-left: 10px; }
+    .found li { flex-wrap: wrap; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title">Loading the build</h1><span class="muted" id="character"></span>
+    <nav aria-label="Pages"><a href="/" aria-current="page">Map</a><a href="/items">Items</a><a href="/prices">Prices</a></nav>
+  </header>
+  <p class="summary" id="summary"></p>
+  <div id="content" hidden>
+    <section class="player" id="player" aria-label="Your level"></section>
+    <div class="tools">
+      <div class="find"><input id="find" type="search" placeholder="Search items, gems and effects" aria-label="Search the build" autocomplete="off"></div>
+      <div id="routes"></div>
+    </div>
+    <div class="found" id="found" aria-live="polite" hidden></div>
+    <section class="map" id="map" aria-label="Build map"><svg id="links" aria-hidden="true"></svg><div class="stations" id="stations"></div></section>
+    <details class="card">
+      <summary>Questions the game data does not answer</summary>
+      <ul class="questions" id="questions"></ul>
+    </details>
+    <footer class="muted small" id="footer"></footer>
+  </div>
+  <section class="card about" id="about" role="dialog" tabindex="-1" hidden></section>
+</main>
+<script src="/app.js"></script>
+<script>
+// Links saved before the price page moved
+if (location.hash.includes("kind=")) location.replace("/prices" + location.hash);
+
+const KIND = { unique: "Unique", skill: "Skill gem", support: "Support gem", passive: "Passive", base: "Gear" };
+// step, way, route and link are what the map has lit; matches is what the search found on it
+const state = { build: null, step: -1, way: null, route: null, link: null, matches: null, entries: [] };
+
+const jobAt = step => state.build.jobs[step];
+const stateChip = name => el("span", { className: "chip" }, art(state.build.states[name].picture, "state", name), el("span", { textContent: name }));
+// Anything that opens a card: it lights its part of the map for as long as the card is open
+const opener = (className, name, lit, describe, ...children) => {
+  const node = el("button", { className: `${className} opens`, ariaExpanded: "false", onclick: () => openAbout(node, name, lit, describe) }, ...children);
+  node.setAttribute("aria-haspopup", "dialog");
+  return node;
+};
+
+// The same unique or skill can do another job elsewhere on the map. Gear pictures are only examples, so they do not count.
+function relatedTo(way) {
+  const first = way.pictures[0];
+  if (!first || first.kind === "base") return [];
+  return state.build.jobs.flatMap((job, step) => job.options.map((option, index) => ({ job, step, option, index })))
+    .filter(({ option }) => option !== way && option.pictures.some(p => p.kind === first.kind && p.name === first.name));
+}
+
+function drawStations() {
+  const { jobs } = state.build;
+  $("stations").style.setProperty("--count", jobs.length);
+  $("stations").replaceChildren(...jobs.map((job, step) => {
+    const next = jobs[step + 1];
+    const picture = job.picture || { kind: "base", name: job.name, url: null };
+    return el("div", { className: "station", data: { step } },
+      el("div", { className: "hero" },
+        opener("node", job.name, { step }, () => aboutStep(step), art(picture.url, picture.kind, picture.name)),
+        el("div", { className: "label" }, line(`Step ${step + 1}`, "muted small"), el("h2", { textContent: job.name }))),
+      el("div", { className: "ways", role: "group", ariaLabel: `Ways to ${job.name.toLowerCase()}` }, ...job.options.map((option, way) => {
+        const first = option.pictures[0] || { kind: "base", name: option.name, url: null };
+        return el("div", { className: "box", data: { way } },
+          opener("tile", option.name, { step, way }, () => aboutWay(step, way), art(first.url, first.kind, first.name),
+            el("span", {}, line(option.name), line(KIND[first.kind], "muted"))));
+      })),
+      ...job.makes.map(name => {
+        const chip = opener(`state${next && next.uses.includes(name) ? "" : " back"}`, name, { link: name }, () => aboutState(name),
+          art(state.build.states[name].picture, "state", name), el("span", { textContent: name }));
+        chip.dataset.state = name;
+        return chip;
+      }));
+  }));
+}
+
+// Lines are drawn from where things really are, so they fit any width.
+function drawLinks() {
+  const map = $("map");
+  map.classList.toggle("wide", map.clientWidth >= 190 * state.build.jobs.length);
+  const wide = map.classList.contains("wide"), origin = map.getBoundingClientRect(), svg = $("links");
+  const box = node => {
+    const r = node.getBoundingClientRect();
+    return { left: r.left - origin.left, right: r.right - origin.left, top: r.top - origin.top, bottom: r.bottom - origin.top,
+      x: r.left - origin.left + r.width / 2, y: r.top - origin.top + r.height / 2, r: r.width / 2 };
+  };
+  const NS = "http://www.w3.org/2000/svg";
+  const make = (tag, attributes) => {
+    const node = document.createElementNS(NS, tag);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    return node;
+  };
+  const defs = make("defs", {});
+  for (const name of ["arrow", "arrow-on"]) {
+    const marker = make("marker", { id: name, viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 5, markerHeight: 5, orient: "auto", class: name === "arrow-on" ? "on" : "" });
+    marker.append(make("path", { d: "M0,0L10,5L0,10z" }));
+    defs.append(marker);
+  }
+  svg.replaceChildren(defs);
+  const route = state.route === null ? null : state.build.routes[state.route];
+  const picked = route ? new Map(route.steps.map(part => [part.step, part.way])) : null;
+  const focused = state.step >= 0 || route !== null || state.link !== null;
+  const connect = (d, on, arrow) => svg.append(make("path", { d, class: `${arrow === undefined ? "" : "flow"} ${focused ? on ? "on" : "off" : ""}`,
+    ...(arrow ? { "marker-end": `url(#${focused && on ? "arrow-on" : "arrow"})` } : {}) }));
+
+  const stations = [...document.querySelectorAll(".station")];
+  const heroes = stations.map(station => box(station.querySelector(".hero .art")));
+  stations.forEach((station, step) => {
+    const hero = heroes[step], on = !route && state.step === step;
+    const tiles = [...station.querySelectorAll(".tile")].map(box);
+    const trunk = tiles[0].left - (wide ? 12 : 13), below = box(station.querySelector(".label")).bottom + 3;
+    const last = tiles.at(-1);
+    const down = y => wide ? `M${hero.x},${below}v7H${trunk}V${y}` : `M${hero.x + hero.r * 0.77},${hero.y + hero.r * 0.64}H${trunk}V${y}`;
+    connect(down(last.y), on);
+    for (const y of new Set(tiles.map(tile => tile.y))) connect(`M${trunk},${y}H${Math.max(...tiles.filter(tile => tile.y === y).map(tile => tile.left))}`, on);
+    if (picked?.has(step)) {  // a route lights only the branch it takes
+      const tile = tiles[picked.get(step)];
+      connect(`${down(tile.y)}H${tile.left}`, true);
+    }
+
+    for (const chip of station.querySelectorAll(".state")) {
+      const name = chip.dataset.state, icon = box(chip.querySelector(".art"));
+      state.build.jobs.forEach((job, user) => {
+        if (!job.uses.includes(name)) return;
+        const target = heroes[user], lit = route ? picked.has(step) && picked.has(user) : state.link ? state.link === name : on || state.step === user;
+        if (user === step + 1) {
+          connect(wide ? `M${hero.right},${hero.y}H${icon.left}` : `M${hero.x},${hero.bottom}V${icon.top}`, lit, false);
+          connect(wide ? `M${icon.right},${hero.y}H${target.left - 4}` : `M${icon.x},${icon.bottom}V${target.top - 4}`, lit, true);
+        } else if (wide) {
+          const edge = box(chip);
+          connect(`M${hero.x},${hero.top}V${icon.bottom + 4}`, lit, false);
+          connect(`M${edge.left},${icon.y}H${target.x + 14}q-14,0 -14,14V${target.top - 4}`, lit, true);
+        } else {
+          connect(`M${hero.x},${hero.bottom}V${icon.top}`, lit, false);
+          connect(`M${icon.left},${icon.y}H22q-14,0 -14,-14V${target.y + 14}q0,-14 14,-14H${target.left - 4}`, lit, true);
+        }
+      });
+    }
+  });
+}
+
+const figure = (p, caption) => el("figure", {}, art(p.url, p.kind, p.name), el("figcaption", {}, line(p.name), caption ? line(caption) : null));
+
+function figures(pictures, caption) {
+  const shown = pictures.flatMap(p => [figure(p, caption), p.gem ? figure({ url: p.gem, kind: "gem", name: "Its gem" }) : null]).filter(Boolean);
+  return shown.length ? el("div", { className: "pictures" }, ...shown) : null;
+}
+
+const proof = sources => el("details", {}, el("summary", { textContent: "Where the game says so" }), el("ul", {}, ...sources.map(source =>
+  el("li", { className: source.state === "found" ? "" : "warn", textContent: source.state === "found"
+    ? `${source.name}: “${source.quote}” (${source.source})` : `${source.name || "Source"}: ${source.state}, check again` }))));
+const untested = text => text ? el("p", {}, el("span", { className: "warn", textContent: "Untested. " }), text) : null;
+const bullets = (title, lines) => [el("h4", { textContent: title }), el("ul", { className: "needs" }, ...lines.map(text => el("li", { textContent: text })))];
+
+const tradeLinks = trades => trades.length ? [el("h4", { textContent: "Find on the trade site" }),
+  el("div", { className: "trade" }, ...trades.map(({ label, url }) => tradeLink(url, label, label)))] : [];
+
+// What your level means for these pictures: the best one for you, or that it is still out of reach
+function adviceFor(pictures) {
+  const lines = pictures.flatMap(p => p.too_high ? [`${p.name} needs level ${p.level}. You are level ${player.level}.`] : p.advice ? p.advice.lines : []);
+  return lines.length ? el("div", { className: "advice" }, ...[...new Set(lines)].map(text => line(text))) : null;
+}
+
+function aboutStep(step) {
+  const job = jobAt(step);
+  const flow = (title, names) => names.length ? el("div", {}, title, ...names.map(stateChip)) : null;
+  return [figures(job.picture ? [job.picture] : []), line(`Step ${step + 1} of ${state.build.jobs.length}`, "muted small"), el("h2", { textContent: job.name }),
+    el("p", { textContent: job.story }), el("div", { className: "flows" }, flow("Needs", job.uses), flow("Gives", job.makes)),
+    job.picture ? adviceFor([job.picture]) : null, ...tradeLinks(job.trades),
+    el("div", { className: "trade" }, el("a", { href: `/items#job=${job.id}`, textContent: "All items for this step" }))];
+}
+
+function aboutWay(step, index) {
+  const job = jobAt(step), way = job.options[index], others = relatedTo(way);
+  return [figures(way.pictures), line(`One way to: ${job.name.toLowerCase()}`, "muted small"), el("h2", { textContent: way.name }), el("p", { textContent: way.gives }), adviceFor(way.pictures),
+    ...bullets("What it needs", way.needs), untested(way.untested),
+    others.length ? line(`Also used for ${list(others.map(other => `“${other.option.name}” in step ${other.step + 1}`))}.`, "muted small") : null,
+    ...tradeLinks(way.trades), proof(way.sources)];
+}
+
+function aboutState(name) {
+  const it = state.build.states[name];
+  const steps = key => list(state.build.jobs.flatMap((job, step) => job[key].includes(name) ? [`step ${step + 1}, ${job.name.toLowerCase()}`] : []));
+  return [figures([{ url: it.picture, kind: "state", name }]), el("h2", { textContent: name }), el("p", { textContent: it.about }),
+    it.from_game ? line("In the game’s own words.", "muted small") : null,
+    ...bullets("On this map", [`Made by ${steps("makes")}`, `Used by ${steps("uses")}`])];
+}
+
+const money = (price, count = 1) => price.exalted === null ? `${+(price.divine * count).toPrecision(2)} Divine` : `${Math.round(price.exalted * count).toLocaleString("en")} Exalted`;
+
+function aboutRoute(index) {
+  const route = state.build.routes[index];
+  const prices = route.buy.filter(item => item.price).map(({ count, price }) => `About ${money(price, count)} for ${count}, at ${money(price)} each`);
+  return [el("div", { className: "pictures" }, ...route.pictures.map(p => figure(p, p.caption))),
+    el("div", { className: "muted small" }, "A route through the map", route.untested ? el("span", { className: "warn", textContent: ", not tested in-game yet" }) : null),
+    el("h2", { textContent: route.name }), el("p", { textContent: route.gives }), adviceFor(route.pictures),
+    el("div", { className: "chain" }, ...route.steps.map(part => el("div", {}, el("b", { textContent: part.step + 1 }), el("span", { textContent: part.does })))),
+    ...bullets("What it needs", [...route.needs, ...prices]), ...bullets("What it costs you", route.costs), untested(route.untested), ...tradeLinks(route.trades), proof(route.sources)];
+}
+
+function aboutItem(item) {
+  return [figures([item.picture]), line(item.sub, "muted small"), el("h2", { textContent: item.name }),
+    item.price ? el("p", { textContent: `About ${money(item.price)}, ${item.price.listed.toLocaleString("en")} listed` }) : null,
+    el("h4", { textContent: "What the build wants it for" }),
+    el("ul", { className: "needs" }, ...item.reasons.map(reason => el("li", { textContent: reason }))),
+    ...tradeLinks([{ label: item.name, url: item.picture.trade }]),
+    el("div", { className: "trade" }, el("a", { href: `/items#item=${encodeURIComponent(item.name)}&level=82`, textContent: "Check it as a drop" }))];
+}
+
+let opened = null;  // whatever opened the card that is showing
+
+function hideAbout() {
+  if (!opened) return;
+  opened.ariaExpanded = "false";
+  opened = null;
+  $("about").hidden = true;
+}
+
+function closeAbout(refocus = false) {
+  const back = opened;
+  hideAbout();
+  light();
+  if (refocus && back) back.focus({ preventScroll: true });
+}
+
+function openAbout(from, name, lit, describe) {
+  if (from === opened) return closeAbout(true);
+  hideAbout();
+  light(lit);
+  opened = from;
+  from.ariaExpanded = "true";
+  const box = $("about");
+  box.ariaLabel = `About ${name}`;
+  box.replaceChildren(el("button", { className: "close", textContent: "×", ariaLabel: "Close", onclick: () => closeAbout(true) }), ...describe().filter(Boolean));
+  box.hidden = false;
+  box.scrollTop = 0;
+  // Beside the picture, on whichever side has room, else under it. Small screens use the bottom edge instead (see the styles).
+  const main = document.querySelector("main").getBoundingClientRect(), at = from.getBoundingClientRect(), gap = 10, width = box.offsetWidth;
+  const beside = at.right + gap + width <= innerWidth - gap ? at.right + gap : at.left - gap - width >= gap ? at.left - gap - width : null;
+  const top = Math.max(gap, Math.min(beside === null ? at.bottom + gap : at.top - 8, innerHeight - box.offsetHeight - gap));
+  Object.assign(box.style, { left: `${(beside ?? at.left) - main.left}px`, top: `${top - main.top}px` });
+  const covered = getComputedStyle(box).position === "fixed" ? at.bottom + gap - box.getBoundingClientRect().top : 0;
+  if (covered > 0) scrollBy({ top: covered });  // keep the picture in view above the card
+  box.focus({ preventScroll: true });
+}
+
+document.addEventListener("pointerdown", event => { if (opened && !event.target.closest("#about, .opens")) closeAbout(); });
+document.addEventListener("keydown", event => { if (event.key === "Escape" && opened) closeAbout(true); });
+
+// Light part of the map. Without arguments, all of it.
+function light({ step = -1, way = null, route = null, link = null } = {}) {
+  Object.assign(state, { step, way, route, link });
+  const onRoute = route === null ? null : new Map(state.build.routes[route].steps.map(part => [part.step, part.way]));
+  const searching = step < 0 && !onRoute && !link && state.matches;
+  const related = way === null ? [] : relatedTo(jobAt(step).options[way]);
+  for (const choice of document.querySelectorAll("[data-route]")) choice.classList.toggle("on", route !== null && +choice.dataset.route === route);
+  for (const station of document.querySelectorAll(".station")) {
+    const here = +station.dataset.step, job = jobAt(here);
+    station.classList.toggle("dim", onRoute ? !onRoute.has(here) : link ? !job.makes.includes(link) && !job.uses.includes(link)
+      : step >= 0 && here !== step && !related.some(other => other.step === here));
+    for (const chip of station.querySelectorAll(".state"))
+      chip.classList.toggle("dim", onRoute ? !onRoute.has(here) || !onRoute.has(here + 1) : link ? chip.dataset.state !== link
+        : step >= 0 && here !== step && !jobAt(step).uses.includes(chip.dataset.state));
+    for (const box of station.querySelectorAll(".box")) {
+      const number = +box.dataset.way, tile = box.querySelector(".tile");
+      tile.classList.toggle("on", onRoute ? onRoute.get(here) === number : here === step && number === way);
+      tile.classList.toggle("related", related.some(other => other.step === here && other.index === number));
+      box.classList.toggle("out", onRoute ? onRoute.has(here) && onRoute.get(here) !== number : Boolean(searching) && !searching.has(`${here}-${number}`));
+    }
+  }
+  drawLinks();
+  history.replaceState(null, "", onRoute ? `#route=${route + 1}` : step < 0 ? location.pathname : `#step=${step + 1}${way === null ? "" : `&way=${way + 1}`}`);
+}
+
+// Everything that can be searched: what is on the map, then the items the build looks for
+function listEntries() {
+  const { jobs, routes, states } = state.build, entries = [], items = new Map();
+  routes.forEach((route, index) => entries.push({ name: route.name, sub: "Route", picture: route.pictures[0], about: () => aboutRoute(index), lit: { route: index },
+    words: [route.gives, ...route.needs, ...route.costs, ...route.steps.map(part => part.does), ...route.pictures.map(p => p.name)] }));
+  jobs.forEach((job, step) => {
+    entries.push({ name: job.name, sub: `Step ${step + 1}`, picture: job.picture, about: () => aboutStep(step), lit: { step }, words: [job.story, job.why] });
+    job.options.forEach((way, index) => entries.push({ name: way.name, sub: `${KIND[way.pictures[0]?.kind || "base"]}, step ${step + 1}`, picture: way.pictures[0], key: `${step}-${index}`,
+      trade: way.trades[0]?.url, about: () => aboutWay(step, index), lit: { step, way: index },
+      words: [way.gives, ...way.needs, way.untested || "", ...way.wants, ...way.pictures.map(p => p.name)] }));
+    for (const want of job.wants) for (const match of want.items) {
+      if (match.kind === "modifier") continue;
+      const found = match.kind === "unique" ? [{ name: match.names[0], image: match.image, trade: match.trade }] : match.bases;
+      for (const thing of found) {
+        const kind = match.kind === "unique" ? "unique" : "base";
+        if (!items.has(thing.name)) items.set(thing.name, { name: thing.name, sub: kind === "unique" ? match.required > 1 ? `Unique, needs level ${match.required} or more` : "Unique" : `Base, needs level ${thing.required}`, price: match.price, trade: thing.trade,
+          picture: { kind, name: thing.name, url: thing.image, trade: thing.trade }, reasons: [] });
+        items.get(thing.name).reasons.push(`${job.name}: ${match.text}`);
+      }
+    }
+  });
+  for (const [name, it] of Object.entries(states)) entries.push({ name, sub: "Links the steps", picture: { kind: "state", name, url: it.picture }, about: () => aboutState(name), lit: { link: name }, words: [it.about] });
+  for (const item of items.values()) entries.push({ ...item, item: true, about: () => aboutItem(item), words: item.reasons });
+  return entries.map(entry => ({ ...entry, title: entry.name.toLowerCase(), all: [entry.name, entry.sub, ...entry.words].join(" ").toLowerCase() }));
+}
+
+const SHOWN = 25;
+
+function search() {
+  const words = $("find").value.toLowerCase().split(/\s+/).filter(Boolean);
+  hideAbout();
+  if (!words.length) {
+    state.matches = null;
+    $("found").hidden = true;
+    return light();
+  }
+  const named = entry => words.every(word => entry.title.includes(word));
+  const hits = state.entries.filter(entry => words.every(word => entry.all.includes(word))).sort((a, b) => named(b) - named(a));
+  state.matches = new Set(hits.filter(hit => hit.key).map(hit => hit.key));
+  const section = (title, all) => all.length ? [el("h4", { textContent: `${title} (${all.length})` }), el("ul", {}, ...all.slice(0, SHOWN).map(hit => {
+    return el("li", {}, opener("name", hit.name, hit.lit, hit.about, art(hit.picture?.url, hit.picture?.kind || "base", hit.name),
+        el("span", {}, line(hit.name), line([hit.sub, hit.price ? `about ${money(hit.price)}` : ""].filter(Boolean).join(", "), "muted small"))),
+      hit.trade ? tradeLink(hit.trade, "Trade site", hit.name) : null);
+  })), all.length > SHOWN ? line(`${all.length - SHOWN} more. Keep typing to narrow it down.`, "muted small") : null] : [];
+  $("found").replaceChildren(...(hits.length ? [...section("On the map", hits.filter(hit => !hit.item)), ...section("Items this build looks for", hits.filter(hit => hit.item))].filter(Boolean)
+    : [el("p", { textContent: `Nothing ${state.build.player.reach ? `up to level ${state.build.player.reach} ` : ""}in this build matches. To check any other item, use Check a drop on the Items page.` })]));
+  $("found").hidden = false;
+  $("found").scrollTop = 0;
+  light();
+}
+
+// Fetches the build for your level and draws it all. Also runs each time a dial changes.
+async function load() {
+  const mine = turn, build = await loadBuild();
+  if (mine !== turn) return;  // the level changed again meanwhile
+  state.build = build;
+  hideAbout();
+  showPlayer(build.player, reload);
+  $("summary").textContent = build.summary;
+  $("questions").replaceChildren(...build.questions.map(text => el("li", { textContent: text })));
+  $("content").hidden = false;
+  drawStations();
+  $("routes").replaceChildren(...build.routes.map((route, index) => {
+      const choice = opener("route", route.name, { route: index }, () => aboutRoute(index),
+        el("span", {}, ...route.pictures.slice(0, 2).map(p => art(p.url, p.kind, p.name))), el("span", {}, line("Route", "muted small"), line(route.name)));
+      choice.dataset.route = index;
+      return choice;
+    }));
+  state.entries = listEntries();
+  search();
+}
+
+const reload = reloader(() => state.build.player, load);
+
+(async () => {
+  try {
+    const wanted = new URLSearchParams(location.hash.slice(1));
+    await load();
+    document.title = `${state.build.name} map`;
+    $("find").addEventListener("input", search);
+    const build = state.build;
+    const step = wanted.get("step") - 1, way = wanted.get("way") - 1, route = wanted.get("route") - 1;
+    const station = document.querySelector(`.station[data-step="${step}"]`);
+    const linked = build.routes[route] ? $("routes").children[route] : station?.querySelectorAll(".tile")[way] || station?.querySelector(".node");
+    if (linked) {
+      linked.scrollIntoView({ block: "center" });
+      linked.click();
+    }
+    new ResizeObserver(drawLinks).observe($("stations"));
+  } catch (error) { loadFailed(error); }
+})();
+</script>
+</body>
+</html>

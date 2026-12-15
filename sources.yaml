@@ -1,0 +1,93 @@
+# Source list. The collector refuses anything not marked "automatic".
+# status: automatic | manual | blocked
+# Verdicts checked 2026-12-15 (game version 1.0.0.4).
+
+collector:
+  user_agent: "poe2-meta-radar/0.1"
+  contact_setting: POE2_RADAR_CONTACT    # name of the Windows user setting that holds the contact; never write it here
+  seconds_between_requests: 2
+  stop_for_day_on: [401, 403, 429]
+
+schedule:
+  # schedule.ps1 asks every 15 minutes while the PC is on and the user is logged in.
+  # The first run of each local day starts once 6 hours have passed since the previous
+  # day's last run; later slots are 6 hours after that first start. A slot missed while
+  # the PC is off is skipped, and at most 3 are tried.
+  # A late check still uses the slot if it is no more than grace_minutes late.
+  hours_between_runs: 6
+  max_runs_per_day: 3
+  grace_minutes: 30
+
+league:
+  name: Conquerors of Wraeclast
+  prices_from: 2026-12-11T00:00:00Z      # launch day; earlier hours simply hold no trades
+
+sources:
+  repoe:
+    status: automatic
+    gives: bases, modifiers, gems, uniques, pictures, and the wording of skills, keywords and passives
+    base_url: https://repoe-fork.github.io/poe2/
+    files: [base_items, mods, mods_by_base, uniques, skill_gems, skills, keywords, passive_skill_trees/Default]
+    how: download only when the version on the index page changes
+    evidence: fetched all eight files; index page says 1.0.0.4
+    limits: pictures are GGG's art, for use on this PC only; fetch each one once, and only those a build shows
+
+  ggg_currency_exchange:
+    status: automatic
+    needs_contact: true
+    gives: official hourly trades (currency, essences, runes, gems and similar)
+    base_url: https://web.poecdn.com/api/currency-exchange/poe2/
+    how: one file per hour; keep only our league; fetch every hour missed since the last run
+    evidence: listed as a public API in GGG's reference; fetched current and older hours
+    limits: no uniques, no rare items, no white bases
+    # HTTP 404/410 hours are recorded as unavailable and skipped. Rate-limit headers are followed.
+    # GGG's OAuth-prefixed User-Agent format still needs confirmation for this public, unregistered client.
+
+  poe_ninja_economy:
+    status: automatic
+    needs_contact: true
+    gives: unique item prices, listing counts and modifier wording
+    base_url: https://poe.ninja/poe2/api/economy/
+    unique_types: [UniqueWeapons, UniqueArmours, UniqueAccessories, UniqueJewels, UniqueFlasks, UniqueCharms]
+    how: send If-None-Match; data refreshes about hourly
+    evidence: docs say public access to economy endpoints is allowed; UniqueWeapons fetched, repeat request returned 304
+    limits: no PoE2 category for white bases; may change without notice; docs ask for a User-Agent with a contact
+
+  neversink_filter:
+    status: automatic
+    gives: the community filter to compare our results with
+    base_url: https://raw.githubusercontent.com/NeverSinkDev/NeverSink-Filter-for-PoE2/main/
+    file: "NeverSink's filter 2 - 1-REGULAR.filter"   # change the name to compare with another strictness
+    how: once a day at most
+    evidence: public GitHub repository; version 1.0.0a fetched
+    limits: use for comparison only; check its licence before copying or sharing any of it
+
+  youtube_data_api:
+    status: manual                       # becomes automatic in Step 9, once the user supplies an API key
+    gives: new uploads from chosen creators
+    limits: no derived metrics; delete or refresh stored data within 30 days
+    # Keep manual until key storage, quota handling and the data-policy checks are implemented.
+
+  mobalytics:
+    status: manual
+    gives: creator builds
+    evidence: answers an identified client with a bot check (HTTP 403), so automated access is refused; terms could not be read
+
+  reddit:
+    status: manual
+    gives: player feedback
+    evidence: third-party reports say new API apps need approval; not confirmed with Reddit
+
+  official_trade_site:
+    status: manual
+    gives: rare item and white base prices
+    how: the pages link to it with a search filled in, and a person clicks; the app never requests it
+    evidence: GGG's policy denies use of undocumented website APIs
+
+  maxroll:
+    status: blocked
+    evidence: robots.txt notice prohibits scraping and AI use without written permission
+
+  poe_ninja_builds:
+    status: blocked
+    evidence: docs say the builds and profiles API is not available for third-party use

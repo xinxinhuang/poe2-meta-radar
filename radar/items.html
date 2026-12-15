@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build items</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; align-items: end; }
+  label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); }
+  label.wide { flex: 1 1 260px; }
+  input { height: 38px; width: 100%; min-width: 0; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--plane); color: var(--ink); font: inherit; font-size: 15px; }
+  #level { width: 110px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 4px; }
+  .tabs button, .names button { border: 1px solid var(--border); border-radius: 8px; background: none; color: var(--ink); font: inherit; padding: 6px 12px; cursor: pointer; }
+  .tabs button:hover, .names button:hover { background: var(--wash); }
+  .tabs button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+  .top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+  .switch { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 8px; }
+  .switch button { border: 0; border-radius: 6px; background: none; color: var(--ink-2); font: inherit; padding: 3px 12px; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--wash); color: var(--ink); font-weight: 600; }
+  .names { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .result { margin-top: 18px; border-top: 1px solid var(--grid); padding-top: 16px; }
+  .verdict { font-size: 17px; font-weight: 600; margin-top: 8px; }
+  .block { margin-top: 26px; }
+  .rows > li { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 2px 20px; padding: 10px 0; border-top: 1px solid var(--grid); overflow-wrap: anywhere; }
+  .rows .meta { text-align: right; font-size: 13px; }
+  .bases { columns: 2 260px; }
+  .bases li { break-inside: avoid; padding: 2px 0; display: flex; gap: 8px; align-items: center; }
+  .what { display: flex; gap: 14px; min-width: 0; }
+  .what > div:last-child { min-width: 0; flex: 1; }
+  .strip { display: flex; flex: none; }
+  .strip .art + .art { margin-left: -22px; }
+  .found { display: flex; gap: 18px; align-items: flex-start; }
+  .art.tiny { width: 32px; height: 32px; border-width: 1px; }
+  .art.large { width: 112px; height: 112px; }
+  @media (max-width: 640px) {
+    .rows > li { grid-template-columns: minmax(0, 1fr); }
+    .rows .meta { text-align: left; }
+    .card { padding: 16px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title">Loading the build</h1><span class="muted" id="character"></span>
+    <nav aria-label="Pages"><a href="/">Map</a><a href="/items" aria-current="page">Items</a><a href="/prices">Prices</a></nav>
+  </header>
+  <p class="summary" id="summary"></p>
+  <div id="content" hidden>
+    <section class="player" id="player" aria-label="Your level"></section>
+    <section class="card" aria-labelledby="check-title">
+      <h2 id="check-title">Check a drop</h2>
+      <div class="controls">
+        <label class="wide">Base or unique name
+          <input id="item" list="names" placeholder="Such as Mortuary Sword" autocomplete="off" spellcheck="false"></label>
+        <label>Item level <input id="level" type="number" min="1" max="100" value="82"></label>
+        <datalist id="names"></datalist>
+      </div>
+      <div id="result" aria-live="polite"></div>
+    </section>
+    <section class="card" aria-label="What the build wants">
+      <div class="top">
+        <h2>What the build wants</h2>
+        <div class="switch" id="mode" role="group" aria-label="Group by">
+          <button data-mode="job" aria-pressed="true">By job</button>
+          <button data-mode="slot" aria-pressed="false">By item type</button>
+        </div>
+      </div>
+      <div class="tabs" id="tabs" role="group"></div>
+      <div id="panel"></div>
+    </section>
+    <footer class="muted small" id="footer"></footer>
+  </div>
+</main>
+<script src="/app.js"></script>
+<script>
+const state = { build: null, mode: "job", job: null, slot: null, request: 0 };
+
+const slotName = key => state.build.classes[key] || key;
+const number = v => v.toLocaleString("en", v >= 1000 ? { maximumFractionDigits: 0 } : { maximumSignificantDigits: 3 });
+
+function priceLink(price) {
+  if (!price) return null;
+  const text = price.divine >= 1 || price.exalted === null ? `${number(price.divine)} Divine` : `${number(price.exalted)} Exalted`;
+  return el("a", { href: "/prices#" + new URLSearchParams({ kind: "unique", id: price.id }), textContent: text });
+}
+
+// The filter's answer is one state for a unique, or white, magic and rare for a base.
+function filterWords(states) {
+  if (!states) return "";
+  const hidden = states.map(s => s === "hidden");
+  if (hidden.every(Boolean)) return "hidden";
+  if (!hidden.some(Boolean)) return states.every(s => s === "highlighted") ? "highlighted" : "shown";
+  if (states.length === 3 && hidden[0] && hidden[1]) return "shown if rare";
+  return ["white", "magic", "rare"].filter((_, i) => !hidden[i]).join(" and ") + " shown";
+}
+
+function filterLine(all, names) {
+  const counts = new Map();
+  for (const states of all) { const words = filterWords(states); if (words) counts.set(words, (counts.get(words) || 0) + 1); }
+  if (!counts.size) return null;
+  const parts = names && counts.size > 1 ? all.map((states, i) => `${names[i]} ${filterWords(states)}`) : [...counts].sort((a, b) => b[1] - a[1]).map(([words, n]) => all.length > 1 && counts.size > 1 ? `${n} ${words}` : words);
+  return el("div", { className: counts.size === 1 && counts.has("hidden") ? "warn" : "" }, `Your filter: ${parts.join(", ")}`);
+}
+
+const needs = level => level > 1 ? line(`Needs level ${level}`) : null;
+
+function row(title, lines, meta, extra, pictures = []) {
+  return el("li", {}, el("div", { className: "what" }, pictures.length ? el("div", { className: "strip" }, ...pictures) : null,
+    el("div", {}, title, ...lines, extra)), el("div", { className: "meta" }, ...meta));
+}
+
+function matchRow(match, want, job) {
+  const reason = job ? line(`${job.name}: ${want.because}`, "muted small") : null;
+  if (match.kind === "modifier") {
+    const where = job ? null : line(`On ${list(match.names.map(slotName))}`, "muted small");
+    return row(line(match.text), [where, reason], [match.level > 1 ? `Item level ${match.level}+` : "Any item level"]);
+  }
+  const says = match.via ? line(`That skill: “${match.via}”`, "muted small") : null;
+  if (match.kind === "unique")
+    return row(el("h3", { textContent: match.names[0] }), [line(match.text), reason],
+      [el("div", {}, priceLink(match.price) || el("span", { className: "muted", textContent: "No price" })), needs(match.required), filterLine([match.filter]), match.trade ? el("div", {}, tradeLink(match.trade, "Trade site", match.names[0])) : null],
+      null, [art(match.image, "unique", match.names[0])]);
+  const names = match.bases.map(base => base.name), few = names.length <= 3;
+  const all = few ? null : el("details", {}, el("summary", { textContent: `All ${names.length} bases` }),
+    el("ul", { className: "bases" }, ...match.bases.map(base =>
+      el("li", {}, art(base.image, "base", base.name, "tiny"), el("span", { textContent: `${base.name}, level ${base.required}${base.filter ? `, ${filterWords(base.filter)}` : ""}` })))));
+  return row(el("h3", { textContent: few ? list(names) : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` }),
+    [line(match.text), says, reason], [few ? line(`Needs level ${list([...new Set(match.bases.map(b => String(b.required)))])}`) : null, filterLine(match.bases.map(base => base.filter), few && names)], all,
+    match.bases.slice(0, 3).map(base => art(base.image, "base", base.name)));
+}
+
+const KINDS = [["Bases", ["built-in", "strongest"]], ["Uniques", ["unique"]], ["Modifiers it can roll", ["modifier"]]];
+
+function groups(entries) {
+  return KINDS.flatMap(([title, kinds]) => {
+    const rows = entries.filter(([match]) => kinds.includes(match.kind));
+    return rows.length ? [el("h4", { textContent: title }), el("ul", { className: "rows" }, ...rows.map(entry => matchRow(...entry)))] : [];
+  });
+}
+
+function jobPanel(job) {
+  return [el("p", { textContent: job.why }),
+    el("p", {}, el("a", { href: `/#step=${state.build.jobs.indexOf(job) + 1}`, textContent: "See this step on the map" })),
+    ...job.wants.map(want => el("div", { className: "block" }, el("h2", { textContent: want.name }), el("p", { className: "muted", textContent: want.because }),
+      ...(want.items.length ? groups(want.items.map(match => [match, want])) : [el("p", { textContent: want.above ? "Nothing at your level yet." : "Nothing found. The game’s wording may have changed." })]),
+      want.above ? el("p", { className: "muted small", textContent: `${want.above} more need${want.above === 1 ? "s" : ""} a higher level than ${state.build.player.reach}.` }) : null))];
+}
+
+function slotEntries(key) {
+  const entries = [];
+  for (const job of state.build.jobs) for (const want of job.wants) for (const match of want.items) {
+    if (match.kind === "modifier" ? match.names.includes(key) : match.kind === "unique" && match.class === key) entries.push([match, want, job]);
+    const bases = match.bases.filter(base => base.class === key);
+    if (bases.length) entries.push([{ ...match, bases }, want, job]);
+  }
+  return entries;
+}
+
+function press(group, test) {
+  for (const button of group.children) button.setAttribute("aria-pressed", test(button));
+}
+
+function showPanel() {
+  const { build, mode } = state, byJob = mode === "job";
+  const tabs = byJob ? build.jobs.map(job => [job.id, job.name]) : build.gear.filter(key => slotEntries(key).length).map(key => [key, slotName(key)]);
+  if (!tabs.some(([key]) => key === state[mode])) state[mode] = tabs[0][0];
+  $("tabs").setAttribute("aria-label", byJob ? "Job" : "Item type");
+  if ($("tabs").dataset.tabs !== tabs.join())
+    $("tabs").replaceChildren(...tabs.map(([key, name], i) => el("button", { textContent: byJob ? `${i + 1}. ${name}` : name, data: { key } })));
+  $("tabs").dataset.tabs = tabs.join();
+  press($("tabs"), button => button.dataset.key === state[mode]);
+  press($("mode"), button => button.dataset.mode === mode);
+  $("panel").replaceChildren(...(byJob ? jobPanel(build.jobs.find(job => job.id === state.job)) : groups(slotEntries(state.slot))));
+  remember();
+}
+
+function remember() {
+  const hash = new URLSearchParams({ [state.mode]: state[state.mode] });
+  if (state.item) { hash.set("item", state.item); hash.set("level", $("level").value); }
+  history.replaceState(null, "", "#" + hash);
+}
+
+function verdict(drop) {
+  if (drop.reasons.length) return `Useful as it is: ${list([...new Set(drop.reasons.map(r => r.job))])}`;
+  if (drop.kind === "unique") return "Nothing this build searches for";
+  return drop.rolls.length ? "Only worth it with the right modifiers" : "Nothing this build searches for";
+}
+
+function showDrop(drop) {
+  const type = slotName(drop.class);
+  const facts = drop.kind === "unique" ? [`Unique${drop.base ? `, ${drop.base}` : ""}.`]
+    : [drop.rank ? `Number ${drop.rank[0]} of ${drop.rank[1]} ${type} for base physical damage per second.` : `${type}.`,
+       `Only drops from level ${drop.drop_level}.`];
+  if (drop.required > 1) facts.push(`Needs level ${drop.required}.`);
+  const reasonRows = drop.reasons.map(r => row(line(r.text), [r.via ? line(`That skill: “${r.via}”`, "muted small") : null, line(r.because, "muted small")], [r.job]));
+  const rollRows = drop.rolls.map(r => row(line(r.text), [line(r.because, "muted small")],
+    [line(r.job), line(r.top > r.level ? `Better tier from item level ${r.top}` : "Best tier", "muted")]));
+  const price = priceLink(drop.price);
+  $("result").replaceChildren(el("div", { className: "result" },
+    el("div", { className: "found" }, art(drop.image, drop.kind, drop.name, "large"), el("div", {},
+      el("h2", { textContent: drop.name }), el("div", { className: "muted", textContent: facts.join(" ") }),
+      el("div", { className: "verdict", textContent: verdict(drop) }),
+      drop.too_high ? line(`You are level ${player.level}, so you cannot use it yet.`, "warn") : null,
+      filterLine([drop.filter]),
+      el("div", {}, ...(price ? ["Price: ", price, ` (${drop.price.listed.toLocaleString("en")} listed)`]
+        : [drop.kind === "unique" ? "No price found." : "White, magic and rare items have no automatic price."])),
+      drop.trade ? el("div", {}, tradeLink(drop.trade, "Find it on the trade site")) : null)),
+    ...(reasonRows.length ? [el("h4", { textContent: "Already on it" }), el("ul", { className: "rows" }, ...reasonRows)] : []),
+    ...(rollRows.length ? [el("h4", { textContent: `Can roll at item level ${drop.level}` }), el("ul", { className: "rows" }, ...rollRows)] : [])));
+}
+
+const message = text => $("result").replaceChildren(el("p", { textContent: text }));
+
+async function check(name) {
+  const level = Math.round(+$("level").value);
+  if (!(level >= 1 && level <= 100)) return message("Item level must be from 1 to 100.");
+  const request = ++state.request;
+  try {
+    const response = await fetch(`/api/drop?${new URLSearchParams({ name, level, ...player.query() })}`);
+    const data = await response.json();
+    if (request !== state.request) return;
+    if (!response.ok) return message(data.detail);
+    state.item = name;
+    showDrop(data);
+    remember();
+  } catch { if (request === state.request) message("The app is not responding. Is it still running?"); }
+}
+
+// Checks at once on an exact name; on Enter, also offers partial matches.
+function search(entered) {
+  const text = $("item").value.trim().toLowerCase();
+  const exact = state.build.droppable.find(name => name.toLowerCase() === text);
+  if (exact) return check(exact);
+  state.request++;
+  state.item = null;
+  $("result").replaceChildren();
+  remember();
+  if (!entered || !text) return;
+  const found = state.build.droppable.filter(name => name.toLowerCase().includes(text));
+  if (found.length === 1) { $("item").value = found[0]; return check(found[0]); }
+  message(found.length ? `${found.length} names match${found.length > 24 ? ". Here are the first 24" : ""}:` : "No gear base or unique has that name.");
+  $("result").append(el("div", { className: "names" }, ...found.slice(0, 24).map(name => el("button", { textContent: name, data: { name } }))));
+}
+
+$("item").addEventListener("input", () => search(false));
+$("item").addEventListener("keydown", event => { if (event.key === "Enter") search(true); });
+$("item").addEventListener("focus", () => $("item").select());
+$("level").addEventListener("change", () => { if (state.item) check(state.item); });
+$("level").addEventListener("keydown", event => { if (event.key === "Enter") search(true); });
+$("result").addEventListener("click", event => {
+  const name = event.target.dataset.name;
+  if (name) { $("item").value = name; check(name); }
+});
+$("mode").addEventListener("click", event => {
+  if (event.target.dataset.mode) { state.mode = event.target.dataset.mode; showPanel(); }
+});
+$("tabs").addEventListener("click", event => {
+  if (event.target.dataset.key) { state[state.mode] = event.target.dataset.key; showPanel(); }
+});
+
+// Fetches the build for your level and draws it. Also runs each time a dial changes.
+async function load() {
+  const mine = turn, build = await loadBuild();
+  if (mine !== turn) return;  // the level changed again meanwhile
+  state.build = build;
+  showPlayer(build.player, reload);
+  showPanel();
+  if (state.item) check(state.item);
+}
+const reload = reloader(() => state.build.player, load);
+
+(async () => {
+  try {
+    const wanted = new URLSearchParams(location.hash.slice(1));
+    if (wanted.has("slot")) Object.assign(state, { mode: "slot", slot: wanted.get("slot") });
+    state.job = wanted.get("job");
+    if (wanted.has("level")) $("level").value = wanted.get("level");
+    await load();
+    const build = state.build;
+    document.title = `${build.name} items`;
+    $("summary").textContent = "Check what an item is worth to this build, or browse everything it wants.";
+    $("names").append(...build.droppable.map(name => el("option", { value: name })));
+    const item = wanted.get("item");
+    $("content").hidden = false;
+    if (item) { $("item").value = item; search(false); }
+  } catch (error) { loadFailed(error); }
+})();
+</script>
+</body>
+</html>

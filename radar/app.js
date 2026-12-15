@@ -1,0 +1,109 @@
+// Shared by the Map and Items pages
+const $ = id => document.getElementById(id);
+
+function el(tag, options = {}, ...children) {
+  const { data, ...properties } = options;
+  const node = Object.assign(document.createElement(tag), properties);
+  Object.assign(node.dataset, data);
+  node.append(...children.filter(child => child !== null && child !== undefined && child !== ""));
+  return node;
+}
+
+const line = (text, className = "") => el("div", { textContent: text, className });
+const list = words => words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+
+// A picture on its dark plate. Without one, the first letter stands in.
+function art(url, kind, name, className = "") {
+  const plate = el("span", { className: `art ${className}`, data: { kind } });
+  plate.append(url ? el("img", { src: url, alt: "", loading: "lazy" }) : name.slice(0, 1));
+  return plate;
+}
+
+// The app never visits the trade site itself; this opens it in a new tab.
+const tradeLink = (href, text, name = "") => el("a", { href, target: "_blank", rel: "noopener noreferrer", textContent: `${text} ↗`, ariaLabel: name ? `Find ${name} on the trade site` : text });
+
+// Your level, kept in this browser. The server does the rest: what you can use, what to wait for, and the trade searches.
+const AHEAD_MOST = 20;
+const player = {
+  level: +localStorage.getItem("radar.level") || null,
+  ahead: +(localStorage.getItem("radar.ahead") ?? 2),
+  query: () => player.level ? { mine: player.level, ahead: player.ahead } : {},
+  save() {
+    localStorage.setItem("radar.level", player.level);
+    localStorage.setItem("radar.ahead", player.ahead);
+  },
+};
+
+// A number with − and + on either side
+function dial(label, value, min, max, show, change) {
+  const set = next => { const n = Math.min(max, Math.max(min, Math.round(next) || min)); if (n !== value) change(n); };
+  const input = el("input", { value: show(value), inputMode: "numeric", ariaLabel: label, onfocus: () => { input.value = value; input.select(); },
+    onblur: () => { input.value = show(value); }, onchange: () => set(+input.value), onkeydown: event => {
+      if (event.key === "ArrowUp") set(value + 1); else if (event.key === "ArrowDown") set(value - 1); else if (event.key === "Enter") set(+input.value); else return;
+      event.preventDefault();
+    } });
+  const step = (text, by, name) => el("button", { textContent: text, ariaLabel: `${name} ${label.toLowerCase()}`, disabled: by < 0 ? value <= min : value >= max, onclick: () => set(value + by) });
+  return el("div", { className: "dial" }, el("span", { textContent: label }), el("div", {}, step("−", -1, "Lower"), input, step("+", 1, "Raise")));
+}
+
+// Asks for your level the first time, then shows the dials. `reload` fetches the page's data again.
+function showPlayer(facts, reload) {
+  const focused = $("player").contains(document.activeElement) && document.activeElement.ariaLabel;
+  drawPlayer(facts, reload);
+  if (focused) [...$("player").querySelectorAll("button, input")].find(node => node.ariaLabel === focused)?.focus();
+}
+
+// Redraws after a dial changes: the number at once, the rest when the server has answered the last change
+let turn = 0;
+function reloader(facts, load) {
+  const reload = async () => {
+    const mine = ++turn;
+    showPlayer(facts(), reload);
+    await new Promise(done => setTimeout(done, 250));
+    if (mine !== turn) return;
+    try { await load(); } catch (error) { loadFailed(error); }
+  };
+  return reload;
+}
+
+function drawPlayer(facts, reload) {
+  const box = $("player"), change = changes => { Object.assign(player, changes); player.save(); reload(); };
+  box.classList.toggle("card", !player.level);
+  if (!player.level) {
+    const input = el("input", { type: "number", min: 1, max: 100, placeholder: "65", ariaLabel: "Your level" });
+    box.replaceChildren(el("form", { onsubmit: event => { event.preventDefault(); if (input.value >= 1 && input.value <= 100) change({ level: Math.round(+input.value) }); } },
+      el("div", {}, el("h2", { textContent: "What level is your character?" }), line("Items and trade searches will then only show what you can use. You can change it any time.", "muted small")),
+      input, el("button", { className: "go", textContent: "Set level" }), el("button", { type: "button", textContent: `Level ${facts.top} or above`, onclick: () => change({ level: facts.top }) })));
+    return;
+  }
+  const maxed = player.level >= facts.top;
+  const jump = facts.advice?.jump, needed = jump ? jump - player.level : 0;
+  // replaceChildren would print null, so the empty parts are dropped first
+  box.replaceChildren(...[
+    dial("Your level", Math.min(player.level, facts.top), 1, facts.top, n => n >= facts.top ? "Max" : String(n), level => change({ level })),
+    maxed ? null : dial("Look ahead", player.ahead, 0, AHEAD_MOST, n => `+${n}`, ahead => change({ ahead })),
+    el("div", { className: "hint" },
+      el("strong", { textContent: maxed ? "Every item is open to you. Searches show the best there is." : `Searches show items up to level ${facts.reach}.` }),
+      ...(facts.advice ? [el("p", {}, `${facts.weapon}: ${facts.advice.lines.join(" ")}`)] : []),
+      jump && needed <= AHEAD_MOST ? el("button", { textContent: `Look ahead to level ${jump}`, onclick: () => change({ ahead: needed }) }) : null)].filter(Boolean));
+}
+
+async function loadBuild() {
+  const response = await fetch(`/api/build?${new URLSearchParams(player.query())}`);
+  const build = await response.json();
+  if (!response.ok) throw new Error(build.detail);
+  $("title").textContent = build.name;
+  $("character").textContent = build.character;
+  const checked = build.prices_checked && new Date(build.prices_checked).toLocaleString("en", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  $("footer").replaceChildren(
+    el("p", {}, el("span", { className: build.check_ok ? "" : "warn", textContent: `${build.check}.` }), ` Game data and pictures for ${build.version}, from RePoE.`),
+    el("p", { textContent: checked ? `Unique prices from poe.ninja, ${build.league}, checked ${checked}.` : "No unique prices collected yet." }),
+    el("p", { textContent: build.filter ? `Compared with ${build.filter}. Lists use level ${build.level} drops with no sockets, quality or corruption. Unidentified rares of a higher tier may be treated differently.` : "No loot filter found to compare with." }),
+    el("p", { textContent: "This product isn’t affiliated with or endorsed by Grinding Gear Games in any way. Game art belongs to Grinding Gear Games." }));
+  return build;
+}
+
+function loadFailed(error) {
+  $("title").textContent = "The build could not be loaded";
+  $("summary").textContent = error instanceof TypeError ? "The app is not responding. Is it still running?" : error.message;
+}
