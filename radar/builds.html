@@ -66,7 +66,7 @@
 if (location.hash.includes("kind=")) location.replace("/prices" + location.hash);
 
 const state = { data: null, scope: new URLSearchParams(location.search).get("in") ?? "" };
-const DEPTH = { full: "Full page", basic: "Basic page", listed: "Only listed" };
+const DEPTH = { full: "Full page", draft: "Draft by AI", basic: "Basic page", listed: "Only listed" };
 const count = (number, one, several = `${one}s`) => `${number} ${number === 1 ? one : several}`;
 const day = text => new Date(`${text}T12:00`).toLocaleDateString("en", { day: "numeric", month: "long" });
 
@@ -76,7 +76,7 @@ function card(build, rank) {
     art(build.url, "skill", build.skill),
     el("span", {}, el("strong", { textContent: build.skill }), el("span", { className: "muted small", textContent: build.ascendancy ? build.where : `${build.where}, ascendancy not named` }),
       el("span", { className: "small", textContent: published.filter(Boolean).join(", ") }),
-      el("span", { className: "pills" }, build.depth === "listed" ? null : el("span", { className: `pill${build.depth === "full" ? " accent" : ""}`, textContent: DEPTH[build.depth] }),
+      el("span", { className: "pills" }, build.depth === "listed" ? null : el("span", { className: `pill${["full", "draft"].includes(build.depth) ? " accent" : ""}`, textContent: DEPTH[build.depth] }),
         build.characters ? el("span", { className: "pill", textContent: `${count(build.characters, "character")} here` }) : null,
         build.known ? null : el("span", { className: "pill", textContent: "Not a skill name in the game data" }))));
 }

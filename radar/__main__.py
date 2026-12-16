@@ -5,11 +5,12 @@ import socket
 import sys
 import traceback
 from datetime import datetime
+from pathlib import Path
 
 from . import db as database
 from . import backup, builds, facts, finder, jobs, levels, minifilter, neversink, prices, scheduler, trade, view
 from .collector import Collector
-from .paths import BUILDS_DIR, DATA_DIR, DB_FILE, SOURCES_FILE
+from .paths import BUILDS_DIR, DATA_DIR, DB_FILE, DRAFTS_DIR, SOURCES_FILE
 from .sources import load_sources
 
 
@@ -247,6 +248,55 @@ def show_build(args) -> None:
         sys.exit(1)
 
 
+def find_playing(words: str):
+    """The build the characters here play that has this address, or these words in its name."""
+    from contextlib import closing
+
+    from . import basic, packet, web      # the web pages know which builds there are
+
+    with closing(database.connect(DB_FILE)) as db:
+        known = web.known_builds(db)
+        playing = {one.address: one for one in (side.playing(known.nothing) for side in known.saved) if one.skill}
+        found = [one for one in playing.values() if one.address == words] or [
+            one for one in playing.values() if all(word in f"{one.skill_name} {one.where}".lower() for word in words.lower().split())]
+        if len(found) != 1:
+            sys.exit(f"{len(found) or 'No'} builds here match {words!r}. The characters here play:\n" + "\n".join(f"  {one.address}  {one.skill_name} on {one.where}" for one in playing.values()))
+        one = found[0]
+        if known.file_for(one):
+            sys.exit(f"{one.skill_name} on {one.where} has a full page, so it needs no draft.")
+        collected = packet.collect(known.nothing, one, basic.group(known.nothing, one, known.saved, "")[0])
+        return collected, packet.write(known.nothing, collected)
+
+
+def write_packet(args) -> None:
+    collected, text = find_playing(" ".join(args.build))
+    DRAFTS_DIR.mkdir(parents=True, exist_ok=True)
+    file = DRAFTS_DIR / f"{collected.one.address}.packet.md"
+    file.write_text(text, encoding="utf-8")
+    print(f"{file}\n{collected.one.skill_name} on {collected.one.where}: {len(collected.people)} {'character' if len(collected.people) == 1 else 'characters'}, {len(text):,} letters")
+
+
+def check_draft(args) -> None:
+    from . import drafts
+
+    collected, _ = find_playing(args.build)
+    try:
+        draft = drafts.read(Path(args.file).read_text(encoding="utf-8"))
+        faults = drafts.check(draft, collected)
+        for fault in faults:
+            print(f"{fault.claim}{f' ({fault.name})' if fault.name else ''}: {fault.says}{'' if fault.drops else '  (mend it)' if fault.claim == 'shape' else '  (mend it, or it is shown as untested)'}")
+        print(f"{len(drafts.claims(draft, collected))} claims, {len(faults)} {'problem' if len(faults) == 1 else 'problems'}")
+        if not args.keep:
+            return
+        held = drafts.load(DRAFTS_DIR, collected.one.address)
+        if held and held.marks and not args.replace:
+            sys.exit(f"The draft kept here has {len(held.marks)} claims marked by a person. Add --replace to write over them.")
+        kept = drafts.keep(DRAFTS_DIR, draft, collected, args.by, datetime.now().astimezone())
+        print(f"Kept, with {kept.dropped} dropped and {len(kept.sheet)} to mark: http://localhost:8810/?build={kept.address}")
+    except drafts.DraftInvalid as error:
+        sys.exit(f"The draft cannot be used:\n{error}")
+
+
 def local(seconds: int) -> str:
     return datetime.fromtimestamp(seconds).strftime("%d %b %H:%M")
 
@@ -399,6 +449,16 @@ def main() -> None:
     build = commands.add_parser("build", help="show how a build works and check its sources")
     build.add_argument("name", nargs="?", default="")
     build.set_defaults(run=show_build)
+    packed = commands.add_parser("packet", help="write down everything an AI may read to explain a build")
+    packed.add_argument("build", nargs="+", help="its address, or words from its name such as: sunder titan")
+    packed.set_defaults(run=write_packet)
+    draft = commands.add_parser("draft", help="check a page that an AI wrote from a packet, and keep it")
+    draft.add_argument("build")
+    draft.add_argument("file")
+    draft.add_argument("--keep", action="store_true", help="drop the claims that failed and show the rest on the build's page")
+    draft.add_argument("--by", default="an AI", metavar="MODEL", help="which model wrote it")
+    draft.add_argument("--replace", action="store_true", help="with --keep: also over a draft that a person has marked")
+    draft.set_defaults(run=check_draft)
     find = commands.add_parser("find", help="search all items for what a build needs")
     find.add_argument("name", nargs="?", default="")
     find.add_argument("--level", type=int, default=82, help="item level to compare with your loot filter")

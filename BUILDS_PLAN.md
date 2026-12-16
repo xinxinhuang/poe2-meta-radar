@@ -123,7 +123,17 @@ A Path of Building code does not name its league; only a poe.ninja address does.
 - How to run it: see the proposal below.
 - The measure is a fixed set of claims from at least three builds, read by hand once, not one lucky page. Every claim must have evidence; every count must carry its characters; every reference must exist in the game data.
 
-### Proposal for step E (16 December, not approved yet)
+### Proposal for step E (16 December; E1 approved and built the same day, E2 not approved)
+
+**Where E1 stands:** the packet, the checks, the draft page and the marking sheet are built, and the first of the three drafts (Sunder on Master at Arms) is written. Still open: the two other drafts, and the user's marks on all 30 claims.
+
+Settled while building it:
+
+- **Rare items are in the packet too**, as "player 1's Totemic Greatclub, weapon set 2". Much of what a build does hangs on them.
+- **Facts from the code can be quoted**, such as "Player 1 has it on Sunder" or "only for weapon set 2". Without them a claim about what supports what had nothing to point at.
+- **The ten claims are picked from those not marked untested**, because an untested claim already says that it may be wrong. The page shows how many are untested.
+- **Real size:** the packet for lucawzz's Sunder is 69,000 letters, rules and format included, or very roughly 17,000 tokens. The estimate below was 50,000. More characters make it longer.
+- **What the checks missed:** the first version of the Sunder draft passed them all and still said that an Aftershock repeats the fissure's damage, while another line of the same gem says 70% less. Claude found it by rereading the draft and corrected it, along with a few loose wordings, before it was shown. So the 30 marks measure a draft that its writer reread once. E2 has to do that rereading too, or its result will be worse than what E1 measures.
 
 **Prove it by hand first, then decide about money.** The app prepares everything the AI may read, as one file. Whoever writes the page gets that file and gives back a draft, and the app checks the draft the same way whoever wrote it. So the quality can be measured on three builds before paying for a button.
 
@@ -182,7 +192,7 @@ These catch an invented quote, number or item. They do not catch a wrong conclus
 | **B. Basic page** (done 16 Dec) | Made from characters and game data, with the count and levels, working without a build file | lucawzz has a Sunder page without AI, saying it needs more characters |
 | **C. Builds overview** (done 16 Dec) | Ascendancy menu, top 3, new/rising, all builds, search, your own first, an address for each build | Two presses from the home page to any listed build. A tie at the cutoff is shown or broken by a written rule. New is not called rising until 14 days of snapshots exist |
 | **D. Find more** (done 16 Dec) | One press loads a creator's version when its card links a code or has a build page; a press fetches one page for one card | A Sunder card with a code loads without pasting anything, and the page says how many of its cards have codes |
-| **E1. Analyse, by hand** (proposed 16 Dec) | The packet, the checks, the draft page and the sheet to mark claims; Claude writes the draft when asked in a Claude Code chat | A fixed set of at least 30 claims from three builds: 9 of 10 hold up when read by hand, every claim carries evidence, every count carries its characters |
+| **E1. Analyse, by hand** (built 16 Dec, not measured yet) | The packet, the checks, the draft page and the sheet to mark claims; Claude writes the draft when asked in a Claude Code chat | A fixed set of at least 30 claims from three builds: 9 of 10 hold up when read by hand, every claim carries evidence, every count carries its characters |
 | **E2. Analyse, as a button** (only if E1 passes) | The same through the Claude API, with the price shown and a monthly limit | A press gives a draft that passes the same checks, and the limit stops a press |
 
 The order is A0, L, A, B, C, D, E1, E2. A0 is separate so the MetaRoad data leaves the files before the rest is built; the Git history still has it, and the repository is private. L needs nothing from A, and every day without it is a day the "rising" list comes later, so it goes second. B before C, so that opening a build from the overview leads somewhere.

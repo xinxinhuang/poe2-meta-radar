@@ -13,10 +13,10 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import art, basic, builds, catalog, character, gear, levels, neversink, overview, prices, versions, view
+from . import art, basic, builds, catalog, character, drafts, gear, levels, neversink, overview, prices, versions, view
 from . import db as database
 from .collector import Collector, FetchFailed, SourceStopped
-from .paths import ART_DIR, BUILDS_DIR, CHARACTERS_DIR, DATA_DIR, DB_FILE, SOURCES_FILE
+from .paths import ART_DIR, BUILDS_DIR, CHARACTERS_DIR, DATA_DIR, DB_FILE, DRAFTS_DIR, SOURCES_FILE
 from .sources import SourceRefused, load_sources
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -159,13 +159,18 @@ def build(tasks: BackgroundTasks, address: Address = "", you: str = "", mine: Mi
         asked = subject(db, full)
         home = catalog.of_build(db, asked.version, full[1]) if full else one
         alike = [side.tree for side in known.saved if home and catalog.fits(home, side.playing(asked))]
-        found = view.overview(for_player(asked, mine, ahead), asked=levels.Player(mine, ahead) if mine else None, saved=alike)
+        alone = [side for side in known.saved if one and side.playing(asked).same_as(one)] if not full else []
+        draft = drafts.load(DRAFTS_DIR, one.address) if alone else None
+        laid = drafts.lay(asked, one, draft, alone) if draft and {person["id"] for person in draft.people} & {side.id for side in alone} else None
+        found = view.overview(replace(asked, build=laid.build, report=laid.report) if laid else for_player(asked, mine, ahead), asked=levels.Player(mine, ahead) if mine else None, saved=alike)
         listed = overview.listed(asked).get(home.address) if home else None
         found |= {"published": versions.creators(asked, DATA_DIR / "raw", listed, [*known.saved, *known.followed()]), "known": listed is None or listed.known}
         if one and not full:
             main = known.main(you)
             found |= basic.page(asked, one, known.saved, main.id if main else "")
-            fetch_missing(tasks, asked, character.wanted_pictures(asked, [side.character for side in known.saved if side.playing(asked).same_as(one)]))
+            fetch_missing(tasks, asked, character.wanted_pictures(asked, [side.character for side in alone]))
+        if laid:
+            drafts.dress(found, laid, DRAFTS_DIR)
         return {**found, **known.facts(one)}
 
 
@@ -179,10 +184,33 @@ def all_builds(tasks: BackgroundTasks, scope: Annotated[str, Query(alias="in", m
             own, others = [side for side in known.saved if not side.creators], [side for side in known.saved if side.creators]
             others += [side for side in known.followed() if side.character not in [one.character for one in known.saved]]
             found = overview.page(asked, scope, [plays for *_, plays in known.full], [side.playing(asked) for side in own], [side.playing(asked) for side in others],
-                                  main and main.playing(asked))
+                                  main and main.playing(asked), drafts.addresses(DRAFTS_DIR))
         except KeyError:
             raise HTTPException(404, "No class or ascendancy has that name") from None
         return {**found, "fetching": fetch_missing(tasks, asked, overview.wanted_pictures(asked))}
+
+
+class Marked(BaseModel):
+    claim: str = Field(max_length=40)
+    mark: drafts.Mark | None = None      # nothing takes the mark away
+
+
+DraftAddress = Annotated[str, PathParameter(pattern=r"^[\w-]{1,120}$")]
+
+
+# This takes JSON only, so a page on another site cannot send it.
+@app.post("/api/drafts/{address}/marks")
+def mark_claim(address: DraftAddress, marked: Marked) -> dict:
+    """What a person says of one claim. The answer is how all drafts stand."""
+    if not drafts.mark(DRAFTS_DIR, address, marked.claim, marked.mark):
+        raise HTTPException(404, "No draft here asks about that claim")
+    return drafts.score(DRAFTS_DIR)
+
+
+@app.delete("/api/drafts/{address}")
+def remove_draft(address: DraftAddress) -> dict:
+    drafts.remove(DRAFTS_DIR, address)
+    return {}
 
 
 class Wanted(BaseModel):

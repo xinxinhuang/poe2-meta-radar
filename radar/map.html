@@ -66,6 +66,22 @@
   .effects .raw { color: var(--ink-2); font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
   .asc-point .effects li { font-size: 14px; }
 
+  /* A page an AI wrote, and the claims of it that a person marks */
+  .draft-foot { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-top: 14px; }
+  .quiet { padding: 5px 14px; border: 1px solid var(--border); border-radius: 8px; background: none; color: inherit; font: inherit; }
+  .quiet:hover { background: var(--wash); }
+  .claims { display: grid; gap: 0; margin: 12px 0 0; padding: 0; list-style: none; }
+  .claims > li { padding: 18px 0; border-top: 1px solid var(--border); }
+  .claims h3 { margin: 2px 0 6px; }
+  .claims .small { margin: 6px 0 0; }
+  .quotes { display: grid; gap: 8px; margin: 10px 0; padding: 10px 14px; border-left: 3px solid var(--border); list-style: none; }
+  .quotes li { font-size: 14px; }
+  .quotes details ul { margin-top: 4px; }
+  .marks { display: flex; flex-wrap: wrap; gap: 8px; }
+  .marks button { min-width: 92px; padding: 7px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; font: inherit; }
+  .marks button:hover { border-color: var(--line); }
+  .marks button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--wash); font-weight: 600; }
+
   .found { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 6px 14px 12px; margin: -6px 0 20px; max-height: 360px; overflow: auto; }
   .found li { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--grid); }
   .found li .art { width: 44px; height: 44px; }
@@ -235,16 +251,18 @@
       </div>
       <div class="amulet" id="amulet" hidden></div>
     </section>
-    <div class="tools">
+    <div class="tools" id="tools">
       <div class="find"><input id="find" type="search" placeholder="Search items, gems and effects" aria-label="Search the build" autocomplete="off"></div>
       <div id="routes"></div>
     </div>
     <div class="found" id="found" aria-live="polite" hidden></div>
     <section class="map" id="map" aria-label="Build map"><svg id="links" aria-hidden="true"></svg><div class="stations" id="stations"></div></section>
-    <details class="card">
+    <details class="card" id="open-questions">
       <summary>Questions the game data does not answer</summary>
       <ul class="questions" id="questions"></ul>
     </details>
+    <details class="card" id="sheet" hidden></details>
+    <div id="detail" hidden></div>
     <details class="card" id="published" hidden></details>
     <footer class="muted small" id="footer"></footer>
   </div>
@@ -547,7 +565,7 @@ function drawPassives(index = state.tree, focus = false) {
       el("ul", {}, ...here.map(({ node, index }) => {
         const row = opener("tree-key", node.name, undefined, () => { lightPassive(node.number); return aboutPassive(index); }, el("span", { className: "tree-number", textContent: index + 1 }),
           art(node.url, node.kind === "keystone" ? "keystone" : "passive", node.name),
-          el("span", {}, el("strong", { textContent: node.name }), state.build.basic ? usedBy(node.who) : null, gives(node)));
+          el("span", {}, el("strong", { textContent: node.name }), state.build.basic ? usedBy(node.who) : null, gives(node), node.because && state.build.draft ? el("p", { textContent: node.because }) : null));
         row.dataset.number = node.number;
         row.addEventListener("mouseenter", () => { if (!opened) lightPassive(node.number); });
         row.addEventListener("mouseleave", () => { if (!opened) lightPassive(null); });
@@ -584,7 +602,7 @@ function aboutPassive(index) {
       el("span", { className: "small muted", textContent: basic ? `Taken by ${list(node.who.map(at => basic.people[at].name))}` : `Taken by ${node.taken.filter((taken, number) => trees[number].url && taken.set !== null).length} of ${trees.filter(tree => tree.url).length} builds` })),
     el("h2", { textContent: node.name }), gives(node), el("p", { className: "muted", textContent: node.because }),
     ...bullets("Where it is", node.taken.map((taken, number) => `${trees[number].name}: ${taken.set === null ? "" : `${setName(taken.set)}, `}${inWords(taken)}`)),
-    node.told_by ? line(node.told_by, "small muted") : null, untested(node.untested), basic ? null : proof(node.sources)];
+    node.told_by ? line(node.told_by, "small muted") : null, untested(node.untested), node.sources ? proof(node.sources) : null];
 }
 
 function aboutAmulet() {
@@ -604,14 +622,14 @@ function aboutStep(step) {
   const job = jobAt(step);
   const flow = (title, names) => names.length ? el("div", {}, title, ...names.map(stateChip)) : null;
   return [figures(job.picture ? [job.picture] : []), line(`Step ${step + 1} of ${state.build.jobs.length}`, "muted small"), el("h2", { textContent: job.name }),
-    el("p", { textContent: job.story }), el("div", { className: "flows" }, flow("Needs", job.uses), flow("Gives", job.makes)),
+    el("p", { textContent: job.story }), state.build.draft ? el("p", { textContent: job.why }) : null, el("div", { className: "flows" }, flow("Needs", job.uses), flow("Gives", job.makes)),
     job.picture ? adviceFor([job.picture]) : null, ...tradeLinks(job.trades),
-    el("div", { className: "trade" }, el("a", { href: itemsAt({ job: job.id }), textContent: "All items for this step" }))];
+    untested(job.untested), state.build.draft ? proof(job.sources) : el("div", { className: "trade" }, el("a", { href: itemsAt({ job: job.id }), textContent: "All items for this step" }))];
 }
 
 function aboutWay(step, index) {
   const job = jobAt(step), way = job.options[index], others = relatedTo(way);
-  return [figures(way.pictures), line(`One way to: ${job.name.toLowerCase()}`, "muted small"), el("h2", { textContent: way.name }), marked(way.gives, way.highlights), adviceFor(way.pictures),
+  return [figures(way.pictures), line(`One way to: ${job.name.toLowerCase()}`, "muted small"), el("h2", { textContent: way.name }), way.who ? usedBy(way.who) : null, marked(way.gives, way.highlights), adviceFor(way.pictures),
     ...way.prices.map(({ name, price }) => line(`${name}: about ${money(price)}, ${price.listed.toLocaleString("en")} listed`, "muted small")),
     ...bullets("What it needs", way.needs), untested(way.untested),
     others.length ? line(`Also used for ${list(others.map(other => `“${other.option.name}” in step ${other.step + 1}`))}.`, "muted small") : null,
@@ -837,7 +855,7 @@ function search() {
 // --- A build without a file: what the characters here use, in the game's own words, without advice ---
 const usedBy = who => {
   const { people } = state.build.basic;
-  return people.length < 2 ? null : el("span", { className: "pill", textContent: who.length === people.length ? `All ${people.length}` : who.length === 1 ? people[who[0]].name : `${who.length} of ${people.length}` });
+  return people.length < 2 || !who.length ? null : el("span", { className: "pill", textContent: who.length === people.length ? `All ${people.length}` : who.length === 1 ? people[who[0]].name : `${who.length} of ${people.length}` });
 };
 // An effect we hold no sentence for is shown by the name the game's files use, never in words of our own
 const effects = lines => el("ul", { className: "effects" }, ...lines.map(({ text, game }) => el("li", { className: game ? "" : "raw", textContent: text })));
@@ -917,15 +935,15 @@ function drawBasic() {
     few: [el("p", {}, el("strong", { textContent: "Too few for advice. " }), `Beside ${lead.name}, only ${list(others.map(one => one.name))} ${others.length === 1 ? "plays" : "play"} ${what} here. You can see where they differ, not what is best. Advice starts at three others.`), el("p", { className: "small" }, ...more())],
     enough: [el("p", {}, el("strong", { textContent: `${others.length} others to learn from. ` }), "That is still a small sample. What more than half of them do and ", `${lead.name} does not is on the `, toCharacters("Characters page"), ".")],
   }[basic.sure];
-  const head = card(
+  const plain = () => [
     el("div", { className: "basic-head" }, el("span", { className: "pill accent", textContent: "Basic page" }),
       el("span", { className: "muted small", textContent: `Made from ${people.length === 1 ? "one character" : `${people.length} characters`} and the game’s own files, without AI. It shows what they use, not why.` })),
-    el("div", { className: "sure" }, ...sure),
+    el("div", { className: "sure" }, ...sure)];
+  const head = card(...(state.build.draft ? draftHead() : plain()),
     el("ul", { className: "basic-who small", ariaLabel: "Characters this page is made from" }, ...people.map(one => el("li", {}, one.url ? outward(one.url, one.name) : el("strong", { textContent: one.name }), ` level ${one.level}`,
       one.league === "unknown" ? el("span", { className: "muted", textContent: ", league unknown" }) : null))),
     basic.apart.length ? el("p", { className: "muted small", textContent: `Not counted: ${list(basic.apart.map(one => `${one.name} ${one.why}`))}.` }) : null,
-    basic.elsewhere.length ? el("p", { className: "muted small" }, `Same skill, other ascendancy: ${list(basic.elsewhere.map(one => `${list(one.names)} (${one.where})`))}. Compare their gems and gear on the `, toCharacters("Characters page"), ". Their ascendancy points say nothing about this build.") : null,
-    null);
+    basic.elsewhere.length ? el("p", { className: "muted small" }, `Same skill, other ascendancy: ${list(basic.elsewhere.map(one => `${list(one.names)} (${one.where})`))}. Compare their gems and gear on the `, toCharacters("Characters page"), ". Their ascendancy points say nothing about this build.") : null);
 
   const main = basic.skills.find(skill => skill.main), rest = basic.skills.filter(skill => skill !== main);
   const gem = one => el("li", {}, art(one.url, "support", one.name), el("div", {}, el("strong", { textContent: one.name }), " ", usedBy(one.who), el("p", { textContent: one.says })));
@@ -955,12 +973,111 @@ function drawBasic() {
     el("p", { className: "muted small", textContent: "The large points, not in the order to take them." }),
     el("ul", { className: "asc-points" }, ...basic.ascendancy.map(point => el("li", { className: "asc-point" },
       el("div", { className: "asc-open" }, art(point.url, "passive", point.name), el("span", { className: "asc-open-copy" }, el("strong", { textContent: point.name }), usedBy(point.who))),
-      point.lines.length ? effects(point.lines) : el("p", { className: "muted", textContent: "Opens a choice of other points." }))))) : null;
+      point.lines.length ? effects(point.lines) : el("p", { className: "muted", textContent: "Opens a choice of other points." }),
+      point.because ? el("p", { textContent: point.because }) : null, untested(point.untested), point.sources ? proof(point.sources) : null)))) : null;
 
   const raw = [...basic.ascendancy, ...state.build.passives.nodes].some(node => node.lines.some(one => !one.game));
   const find = state.build.published.length ? creators() : null, enough = basic.sure === "enough";
-  $("basic").replaceChildren(...[head, enough ? null : find, skills, held, uniques, ascendancy, enough ? find : null, raw ? el("p", { className: "muted small summary" }, el("span", { className: "effects" }, el("span", { className: "raw", textContent: "Text like this: 20" })),
-    " is the name the game’s files use for an effect. We have no player wording for it yet, so it is shown as it is.") : null].filter(Boolean));
+  const below = Boolean(state.build.draft);      // a draft's map stands between the two
+  $("detail").hidden = !below;
+  const parts = [enough || below ? null : find, skills, held, uniques, ascendancy, enough || below ? find : null, raw ? el("p", { className: "muted small summary" }, el("span", { className: "effects" }, el("span", { className: "raw", textContent: "Text like this: 20" })),
+    " is the name the game’s files use for an effect. We have no player wording for it yet, so it is shown as it is.") : null].filter(Boolean);
+  $("basic").replaceChildren(head, ...(below ? [] : parts));
+  $("detail").replaceChildren(...(below ? parts : []));
+}
+
+// --- A page an AI wrote from the game's texts. The app checked its quotes and numbers; a person marks some of its claims. ---
+const times = (count, one, more) => `${count} ${count === 1 ? one : more}`;
+
+function draftHead() {
+  const { draft, summary, build } = state.build, checked = draft.sheet.filter(one => one.mark).length, right = draft.sheet.filter(one => one.mark === "right").length;
+  const remove = el("button", { type: "button", className: "quiet", textContent: "Remove this draft" }), says = el("span", { className: "muted small", ariaLive: "polite", textContent: "The basic page stays." });
+  remove.onclick = async () => {
+    remove.disabled = true;
+    try {
+      if (!(await fetch(`/api/drafts/${build.address}`, { method: "DELETE" })).ok) throw new Error();
+      location.replace(location.pathname + location.search);
+    } catch { remove.disabled = false; says.textContent = "That did not work. Is the app still running?"; }
+  };
+  return [el("div", { className: "basic-head" }, el("span", { className: "pill accent", textContent: "Draft by AI" }), el("span", { className: "muted small",
+      textContent: `Written by ${draft.by} on ${new Date(draft.made).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" })}, from ${draft.from === 1 ? "one character" : `${draft.from} characters`} and the game’s own texts.` })),
+    el("p", { textContent: summary }),
+    draft.changes.length ? el("p", {}, el("span", { className: "warn", textContent: "Out of date. " }), `Since it was written, ${list(draft.changes)}. Ask Claude to analyse this build again.`) : null,
+    draft.lost ? el("p", {}, el("span", { className: "warn", textContent: "Changed wording. " }), `${times(draft.lost, "quote is", "quotes are")} no longer in the texts. The cards say which.`) : null,
+    el("div", { className: "sure" }, el("p", {}, el("strong", { textContent: "It can be wrong. " }), `The app checked that every quote in its ${draft.claims} claims is real, and every number comes from a quote or is marked untested. It cannot check the conclusions.`),
+      el("p", { className: "small", textContent: [draft.dropped ? `${times(draft.dropped, "claim", "claims")} failed and ${draft.dropped === 1 ? "was" : "were"} left out.` : "No claim failed.", draft.untested ? `${times(draft.untested, "is", "are")} marked untested.` : "",
+        checked ? `You marked ${checked} of ${draft.sheet.length}, and ${right} ${right === 1 ? "is" : "are"} right.` : "Nobody has marked its claims yet.", "It changes nothing in your loot filter."].filter(Boolean).join(" ") })),
+    el("div", { className: "draft-foot" }, el("button", { type: "button", className: "load", textContent: `Check ${draft.sheet.length} claims`, onclick: () => { $("sheet").open = true; $("sheet").scrollIntoView(); } }), remove, says)].filter(Boolean);
+}
+
+// Which claims to mark was settled by chance when the draft was kept. Each press is saved at once.
+const MARKS = { right: "Right", wrong: "Wrong", unsure: "Can’t tell" };
+
+function standing(score) {
+  const needed = Math.ceil(score.needed * Math.max(score.asked, 1)), rest = score.drafts_needed - score.drafts;
+  return score.done ? `All drafts: ${score.right} of ${score.asked} right. ${score.passed ? "That passes." : `That does not pass; it needs ${needed}.`}`
+    : `All drafts: ${score.right} right of ${score.marked} marked.${rest > 0 ? ` ${times(rest, "more build", "more builds")} to write before this counts.` : ""} At least 9 in 10 must be right.`;
+}
+
+function drawSheet() {
+  const { draft, build } = state.build, title = el("summary"), total = el("p", { className: "small", ariaLive: "polite" });
+  const refresh = () => {
+    title.textContent = `Check ${draft.sheet.length} claims (${draft.sheet.filter(one => one.mark).length} marked)`;
+    total.textContent = standing(draft.score);
+  };
+  const claim = one => {
+    const problem = el("span", { className: "warn small", ariaLive: "polite" });
+    const buttons = Object.entries(MARKS).map(([mark, name]) => {
+      const button = el("button", { type: "button", textContent: name, ariaPressed: String(one.mark === mark) });
+      button.onclick = async () => {
+        const next = one.mark === mark ? null : mark;
+        try {
+          const answer = await fetch(`/api/drafts/${build.address}/marks`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ claim: one.id, mark: next }) });
+          if (!answer.ok) throw new Error();
+          draft.score = await answer.json();
+          one.mark = next;
+          buttons.forEach((other, at) => { other.ariaPressed = String(Object.keys(MARKS)[at] === next); });
+          problem.textContent = "";
+          refresh();
+        } catch { problem.textContent = "Not saved. Is the app still running?"; }
+      };
+      return button;
+    });
+    const extra = (label, texts) => texts.length ? el("p", { className: "small" }, el("strong", { textContent: `${label}: ` }), texts.map(text => text.replace(/[.]$/, "")).join("; "), ".") : null;
+    return el("li", {}, line(one.kind, "muted small"), el("h3", { textContent: one.name }), el("p", { textContent: one.says }),
+      extra("Steps", one.steps), extra("Needs", one.needs), extra("Costs", one.costs),
+      el("ul", { className: "quotes", ariaLabel: "What it is based on" }, ...one.quotes.map(quote => el("li", {}, el("strong", { textContent: quote.name }), ...quote.quoted.map(({ text, state }) => line(state === "found" ? `“${text}”` : `“${text}” is no longer in its text`)),
+        quote.all.length > quote.quoted.length ? el("details", {}, el("summary", { className: "small", textContent: "All its text" }), effects(quote.all.map(text => ({ text, game: true })))) : null))),
+      el("div", { className: "marks", role: "group", ariaLabel: `Your verdict on ${one.name}` }, ...buttons, problem));
+  };
+  $("sheet").hidden = false;
+  $("sheet").replaceChildren(title, el("p", {}, "Picked by chance from the claims that are not marked untested. Right means the sentence, its needs and its costs are all true in the game. Can’t tell counts as wrong."), total,
+    el("ul", { className: "claims" }, ...draft.sheet.map(claim)));
+  refresh();
+}
+
+// The story first, then what the characters have
+function drawDraft() {
+  $("passives").before($("tools"), $("found"), $("map"), $("open-questions"), $("sheet"), $("detail"));
+  for (const id of ["tools", "map", "open-questions"]) $(id).hidden = false;
+  $("open-questions").hidden = !state.build.questions.length;
+  drawSheet();
+  drawMap();
+}
+
+// The steps, the setups and the search, for a full page and a draft
+function drawMap() {
+  const { build } = state;
+  $("questions").replaceChildren(...build.questions.map(text => el("li", { textContent: text })));
+  drawStations();
+  $("routes").replaceChildren(...build.routes.map((route, index) => {
+      const choice = opener("route", route.name, { route: index }, () => aboutRoute(index),
+        el("span", {}, ...route.pictures.slice(0, 2).map(p => art(p.url, p.kind, p.name))), el("span", {}, line("Route", "muted small"), line(route.name)));
+      choice.dataset.route = index;
+      return choice;
+    }));
+  state.entries = listEntries();
+  search();
 }
 
 async function load() {
@@ -979,25 +1096,18 @@ async function load() {
   if (!full) {
     if (!build.basic) return drawListed();
     drawBasic();
-    return drawPassives();
+    drawPassives();
+    if (build.draft) drawDraft();
+    return;
   }
   showPlayer(build.player, reload);
   $("summary").replaceChildren(el("span", { className: "pill accent", textContent: "Full page" }), ` ${build.summary}`);
   $("published").hidden = !build.published.length;
   if (build.published.length) $("published").replaceChildren(el("summary", { textContent: publishedBy() }), ...videos().filter(Boolean));
-  $("questions").replaceChildren(...build.questions.map(text => el("li", { textContent: text })));
-  drawStations();
   drawAscendancy();
   drawPassives();
-  $("routes").replaceChildren(...build.routes.map((route, index) => {
-      const choice = opener("route", route.name, { route: index }, () => aboutRoute(index),
-        el("span", {}, ...route.pictures.slice(0, 2).map(p => art(p.url, p.kind, p.name))), el("span", {}, line("Route", "muted small"), line(route.name)));
-      choice.dataset.route = index;
-      return choice;
-    }));
   $("help").replaceChildren(opener("help", "where this data comes from", undefined, aboutSources, el("b", { textContent: "?" }), "Data sources"));
-  state.entries = listEntries();
-  search();
+  drawMap();
 }
 
 // A build that was only listed has no tree until a creator's character is loaded
@@ -1016,7 +1126,7 @@ const reload = reloader(() => state.build.player, load);
     document.title = `${state.build.build?.skill || "Builds"}, POE2 Meta Radar`;
     const build = state.build;
     watchOnce();
-    if (!build.build?.full) return;
+    if (!build.build?.full && !build.draft) return;
     $("find").addEventListener("input", search);
     const step = wanted.get("step") - 1, way = wanted.get("way") - 1, route = wanted.get("route") - 1;
     const station = document.querySelector(`.station[data-step="${step}"]`);

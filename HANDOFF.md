@@ -6,7 +6,7 @@ Written 15 December 2026, 14:45 local time; Step 7 added shortly after; the auto
 
 A personal Path of Exile 2 app that runs on the user's PC. It turns how one build works (Duelist, Master at Arms, Eviscerate / Engage) into a list of drops worth picking up, with the reason and source for each. Facts come first and opinions later.
 
-**Next:** [BUILDS_PLAN.md](BUILDS_PLAN.md), the plan of 16 December for any build instead of only Eviscerate. A0 (MetaRoad removed), L (the published list, read once a day and kept as our own record), A (any build fits), B (a basic page for any build), C (the front page) and D (Find more) are done. E has a proposal in the plan (E1 by hand in a Claude Code chat, then E2 as a paid button) and needs the user's go. `radar/catalog.py` decides which build a character plays, from the game's ids; `radar/published.py` keeps the list. `radar/overview.py` makes the front page from that list and the characters here, and prepares no build. Its rules: creators count once, two or more are needed for the top 3 or New, everyone level with third place is shown, and "New this week" becomes "Rising" by itself once 14 days are on record. `/` is the front page, `/?in=Warrior1` one ascendancy, `/?build=Warrior1-SunderPlayer` one build. `radar/basic.py` makes the page of a build without a file, and `radar/wording.py` finds the game's sentence for a passive's effect. Who counts as another player of a build (within 15 levels or both 85+, this league) and how many it takes for advice (3) are in `radar/character.py` under "Who counts"; a build with a file keeps its older rule. `radar/versions.py` loads a creator's character when the user presses Load on a build: their build page, then the code its Copy button gives, both through the collector with `pressed=True`, which is the only way `on_press` in `sources.yaml` opens. Codes are kept in `data/raw/poebuilds_cc/builds`, an empty file meaning the page had none that day. Characters loaded this way have `Side.creators`: they come after the user's own and are never taken for theirs. The user said yes on 16 December to reading poebuilds.cc's list page once a day, and to those two requests for each press; nothing else on the site.
+**Next:** [BUILDS_PLAN.md](BUILDS_PLAN.md), the plan of 16 December for any build instead of only Eviscerate. A0 (MetaRoad removed), L (the published list, read once a day and kept as our own record), A (any build fits), B (a basic page for any build), C (the front page) and D (Find more) are done. E1 (a draft by AI, written in a Claude Code chat) is built, with one of three drafts written; see "Drafts by AI" below. E2 (a paid button) needs the user's own yes, and only if E1 passes. `radar/catalog.py` decides which build a character plays, from the game's ids; `radar/published.py` keeps the list. `radar/overview.py` makes the front page from that list and the characters here, and prepares no build. Its rules: creators count once, two or more are needed for the top 3 or New, everyone level with third place is shown, and "New this week" becomes "Rising" by itself once 14 days are on record. `/` is the front page, `/?in=Warrior1` one ascendancy, `/?build=Warrior1-SunderPlayer` one build. `radar/basic.py` makes the page of a build without a file, and `radar/wording.py` finds the game's sentence for a passive's effect. Who counts as another player of a build (within 15 levels or both 85+, this league) and how many it takes for advice (3) are in `radar/character.py` under "Who counts"; a build with a file keeps its older rule. `radar/versions.py` loads a creator's character when the user presses Load on a build: their build page, then the code its Copy button gives, both through the collector with `pressed=True`, which is the only way `on_press` in `sources.yaml` opens. Codes are kept in `data/raw/poebuilds_cc/builds`, an empty file meaning the page had none that day. Characters loaded this way have `Side.creators`: they come after the user's own and are never taken for theirs. The user said yes on 16 December to reading poebuilds.cc's list page once a day, and to those two requests for each press; nothing else on the site.
 
 ## Where it stands
 
@@ -16,7 +16,7 @@ Checked when this was written:
 
 | Check | Result |
 |---|---|
-| Tests | 274 passed (16 December, after step D of BUILDS_PLAN.md) |
+| Tests | 303 passed (16 December, after step E1 of BUILDS_PLAN.md) |
 | Build record | All 130 claims match game version 1.0.0.4.3 |
 | Exchange prices | 94 hours with trades, newest 15 Dec 13:00, none missing |
 | Scheduled run | The 14:00 run succeeded. The old fixed 08:00/14:00/20:00 schedule has since been replaced by the first-check-then-every-6-hours rule. |
@@ -78,10 +78,26 @@ The user confirmed in Chrome that trade links open filled in, including the leve
 | `radar/modifiers.py` | Reads an item's lines back into modifiers: prefix or suffix, tier, source, how hard to get |
 | `radar/gear.py` | The Gear tab: a row for each modifier across characters, and the search for a planned item |
 | `radar/character.py` | Reads characters from Path of Building codes, keeps them, and compares one with many |
+| `radar/packet.py`, `radar/drafts.py` | What an AI may read about a build, and the checks, storage and marks of what it wrote |
 | `radar/web.py` | Local server. `/api/build` and `/api/drop` take `mine` (level) and `ahead`. |
 | `radar/app.js`, `style.css` | Shared by the build and Items pages, including the level dials |
 | `radar/builds.html`, `map.html`, `items.html`, `trends.html`, `me.html` | The front page, one build, and the Items, Prices and Characters pages |
 | `radar/jobs.py`, `radar/scheduler.py`, `schedule.ps1` | The scheduled run, the due-slot rule and the Windows task that checks it |
+
+## Drafts by AI
+
+When the user asks to analyse a build ("analyse Sunder on Titan"), it needs at least one loaded character that plays it. Loading is the user's press, not Claude's. Then:
+
+1. `radar packet sunder titan` writes `data/drafts/<address>.packet.md`. Read it whole. It holds the rules and the format.
+2. Write the YAML from that file alone: no web, no other knowledge of the game, not the Eviscerate file. Keep it in the scratchpad.
+3. `radar draft <address> <file>` lists the faults. Correct them once. Then reread every claim against all the lines of the things it quotes, because the checks cannot see a line that says otherwise.
+4. `radar draft <address> <file> --keep --by "Claude Opus 5.5"` drops what still fails and shows the rest on the build's page.
+
+- **The measure:** 10 claims of each of three builds (Sunder on Master at Arms, Sunder on Titan, Shadow Assault on Assassin), marked by the user on the page. It passes at 27 of 30. Claude never marks its own claims.
+- **Marks are the user's work.** `--keep` refuses to write over a draft that has marks unless `--replace` is added; ask first. They are in the draft's own file in `data/drafts`, which is not in Git or in the backup.
+- **Players are numbers** in the packet and the draft. The page puts the names in when it is shown.
+- **Quotes are looked up again on every view,** so after a patch the cards say which wording changed, and the page says what else did.
+- Changing `RULES`, `ADVICE` or `FORMAT` in `radar/packet.py` makes every kept draft say that the rules have changed.
 
 ## Things that are easy to trip over
 

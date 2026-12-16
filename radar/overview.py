@@ -75,9 +75,9 @@ def wanted_pictures(s: view.Subject) -> list[str]:
 
 
 def page(s: view.Subject, scope: str, full: list[catalog.Playing], saved: list[catalog.Playing], followed: list[catalog.Playing],
-         main: catalog.Playing | None) -> dict:
+         main: catalog.Playing | None, drafted: list[str] = ()) -> dict:
     """`scope` is an ascendancy's id, a class, or nothing for all. `saved` is what each of your own characters plays, and `followed` the
-    published ones we hold. The lists hold addresses of `builds`, which has every build whatever the scope, so the page can search them all."""
+    published ones we hold. `drafted` are the addresses with a draft by an AI. The lists hold addresses of `builds`, which has every build whatever the scope, so the page can search them all."""
     ascendancies, known, days = _ascendancies(s), listed(s), published.days(s.db)
     classes = list(dict.fromkeys(catalog.class_of(id) for id in ascendancies))
     if scope and scope not in ascendancies and scope not in classes:
@@ -95,7 +95,7 @@ def page(s: view.Subject, scope: str, full: list[catalog.Playing], saved: list[c
         cards[address] = {
             "address": address, "skill": one.skill_name, "where": one.where, "ascendancy": one.ascendancy, "class": one.class_name,
             "url": view._url(s, picture.path) if picture else None, "known": build is None or build.known,
-            "depth": "full" if any(catalog.opens(other, one, saved) for other in full) else "basic" if held else "listed", "characters": held,
+            "depth": "full" if any(catalog.opens(other, one, saved) for other in full) else "draft" if held and address in drafted else "basic" if held else "listed", "characters": held,
             "creators": len(build.creators) if build else 0, "videos": build.videos if build else 0,
             "new": build.since(last - WEEK, last) if build else 0, "week_before": build.since(last - 2 * WEEK, last - WEEK) if build else 0,
             "latest": build.creators[0]["published"] if build else ""}

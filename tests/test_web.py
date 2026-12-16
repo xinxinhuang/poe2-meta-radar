@@ -41,6 +41,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(web, "DB_FILE", path)
     monkeypatch.setattr(web, "BUILDS_DIR", tmp_path)
     monkeypatch.setattr(web, "CHARACTERS_DIR", tmp_path / "saved")
+    monkeypatch.setattr(web, "DRAFTS_DIR", tmp_path / "drafts")
     monkeypatch.setattr(web, "fetch_pictures", lambda paths, version: None)     # no test goes online
     monkeypatch.setattr(web, "league_name", lambda: LEAGUE.name)
     monkeypatch.setattr(web.builds, "load", lambda file: build(PARRY, physical))
