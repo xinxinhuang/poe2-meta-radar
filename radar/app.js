@@ -1,4 +1,4 @@
-// Shared by the Map and Items pages
+// Shared by the pages
 const $ = id => document.getElementById(id);
 
 function el(tag, options = {}, ...children) {
@@ -99,15 +99,33 @@ function drawPlayer(facts, reload) {
       jump && needed <= AHEAD_MOST ? el("button", { textContent: `Look ahead to level ${jump}`, onclick: () => change({ ahead: needed }) }) : null)].filter(Boolean));
 }
 
+// Which build the page is about: the one in its address, or else the one your main character on the Characters page plays
+const COMPARED = "meta-radar.compare";
+function whose() {
+  const build = new URLSearchParams(location.search).get("build");
+  if (build) return { build };
+  try { return { you: JSON.parse(localStorage.getItem(COMPARED))?.you ?? "" }; } catch { return {}; }
+}
+
+const buildLink = (page, one) => el("a", { href: `${page}?${new URLSearchParams({ build: one.address })}`, textContent: `${one.skill}, ${one.where}` });
+
+// For a build without a page of its own: what there is instead
+function noPage(page, { build, full_builds }, missing) {
+  return [el("h2", { textContent: build?.skill ? `${build.skill} on ${build.where} has ${missing} yet` : "Which build do you play?" }),
+    el("p", {}, build?.skill ? "Your main character plays it. Compare it with others who do on the " : "Your main character's code names no main skill. Choose it on the ", el("a", { href: "/me", textContent: "Characters page" }), "."),
+    full_builds.length ? el("p", {}, `Builds that have one: `, ...full_builds.flatMap((one, index) => [index ? " · " : "", buildLink(page, one)])) : null].filter(Boolean);
+}
+
 async function loadBuild() {
-  const response = await fetch(`/api/build?${new URLSearchParams(player.query())}`);
+  const response = await fetch(`/api/build?${new URLSearchParams({ ...whose(), ...player.query() })}`);
   const build = await response.json();
   if (!response.ok) throw new Error(build.detail);
-  $("title").textContent = build.name;
-  $("character").textContent = build.character;
+  const full = build.build?.full;
+  $("title").textContent = full ? build.name : build.build?.skill || "Builds";
+  $("character").replaceChildren(full ? build.character : build.build?.where ?? "", ...(whose().build ? [" · ", el("a", { href: location.pathname, textContent: "Show my own build" })] : []));
   const checked = build.prices_checked && new Date(build.prices_checked).toLocaleString("en", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   $("footer").replaceChildren(
-    el("p", {}, el("span", { className: build.check_ok ? "" : "warn", textContent: `${build.check}.` }), ` Game data and pictures for ${build.version}, from RePoE.`),
+    el("p", {}, full ? el("span", { className: build.check_ok ? "" : "warn", textContent: `${build.check}. ` }) : "", `Game data and pictures for ${build.version}, from RePoE.`),
     el("p", { textContent: checked ? `Unique prices from poe.ninja, ${build.league}, checked ${checked}.` : "No unique prices collected yet." }),
     el("p", { textContent: build.filter ? `Compared with ${build.filter}. Lists use level ${build.level} drops with no sockets, quality or corruption. Unidentified rares of a higher tier may be treated differently.` : "No loot filter found to compare with." }),
     el("p", { textContent: "This product isn’t affiliated with or endorsed by Grinding Gear Games in any way. Game art belongs to Grinding Gear Games." }));

@@ -4,7 +4,7 @@ import sqlite3
 from collections.abc import Callable
 from datetime import datetime
 
-from . import art, builds, character, facts, minifilter, neversink, prices, published, trade, view
+from . import art, builds, catalog, character, facts, minifilter, neversink, prices, published, trade, view
 from .collector import Collector, FetchFailed, SourceStopped
 from .db import current_version
 from .paths import ART_DIR, BUILDS_DIR, CHARACTERS_DIR
@@ -55,12 +55,13 @@ def run_all(
             return "waiting for game data"
         art.update(collector, db, version)
         wanted, unknown = [], []
-        for file in sorted(BUILDS_DIR.glob("*.yaml")):
-            subject = view.prepare(db, version, league.name, builds.load(file), None)
-            paths, names = view.wanted_pictures(subject)
+        sides = character.load_all(CHARACTERS_DIR)
+        for file, build in catalog.files(BUILDS_DIR):
+            paths, names = view.wanted_pictures(view.prepare(db, version, league.name, build, None))
             wanted, unknown = wanted + paths, unknown + names
-            sides = character.follow(subject, BUILDS_DIR / "characters") + character.load_all(CHARACTERS_DIR)
-            wanted += character.wanted_pictures(subject, [side.character for side in sides])
+            sides += character.follow(file, build)
+        anyone = view.prepare(db, version, league.name, catalog.BLANK, None)
+        wanted += character.wanted_pictures(anyone, [side.character for side in sides])
         added, missing = art.collect(collector, ART_DIR, wanted, db, version, fallback=art.FALLBACK_IMAGE_SOURCE)
         problems = [f"{len(missing)} not available" if missing else "", f"REVIEW, no picture for {', '.join(unknown)}" if unknown else ""]
         return "; ".join([f"{added} added", *filter(None, problems)])

@@ -9,7 +9,7 @@ from radar.paths import BUILDS_DIR
 from test_facts import sample
 
 RECORD = {
-    "name": "Test", "character": "Duelist", "reviewed_for": "1.0", "summary": "Loop",
+    "name": "Test", "key": {"skill": "EvisceratePlayer", "ascendancy": "Duelist1"}, "character": "Duelist", "reviewed_for": "1.0", "summary": "Loop",
     "jobs": [{"id": "gain", "name": "Gain charges", "why": "Needed", "options": [{
         "name": "Engage", "gives": "Charges", "needs": ["A Parried enemy"],
         "evidence": [

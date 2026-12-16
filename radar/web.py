@@ -2,7 +2,7 @@
 
 import threading
 from contextlib import closing
-from dataclasses import asdict, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal
@@ -12,7 +12,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import art, builds, character, gear, levels, neversink, prices, view
+from . import art, builds, catalog, character, gear, levels, neversink, prices, view
 from . import db as database
 from .collector import Collector, SourceStopped
 from .paths import ART_DIR, BUILDS_DIR, CHARACTERS_DIR, DATA_DIR, DB_FILE, SOURCES_FILE
@@ -20,8 +20,7 @@ from .sources import load_sources
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
-BUILD = "eviscerate"  # the only build until Step 10
-_last: tuple[tuple, view.Subject] | None = None
+_kept: dict[tuple, view.Subject] = {}     # one for each build file that was opened, and one for builds without a file
 
 
 def league_name() -> str:
@@ -32,20 +31,62 @@ def loot_filter(db) -> view.Filter | None:
     return neversink.current(db, load_sources(SOURCES_FILE), DATA_DIR / "raw")
 
 
-def subject(db, *, with_filter: bool = True) -> view.Subject:
-    """Searching takes most of a second, so the result is kept until the build, game or price lists change."""
-    global _last
+def subject(db, full: tuple[Path, builds.Build] | None = None, *, with_filter: bool = True) -> view.Subject:
+    """The game data with one build's file, or with no build. Searching takes most of a second, so the result is kept until the
+    build, game or price lists change."""
     version = database.current_version(db)
     if version is None:
         raise HTTPException(503, "No game data yet. Run: python -m radar update-facts")
-    file = BUILDS_DIR / f"{BUILD}.yaml"
-    key = (str(DB_FILE), version, file.stat().st_mtime_ns, db.execute("SELECT max(id) FROM unique_snapshots").fetchone()[0])
+    data = (str(DB_FILE), version, db.execute("SELECT max(id) FROM unique_snapshots").fetchone()[0])
+    key = (data, full and full[0].stem, full and full[0].stat().st_mtime_ns)
     try:
-        if _last is None or _last[0] != key:
-            _last = key, view.prepare(db, version, league_name(), builds.load(file), None)
-        return replace(_last[1], db=db, filter=loot_filter(db) if with_filter else None, art_folder=ART_DIR)
-    except (builds.BuildInvalid, neversink.FilterChanged) as error:
+        if key not in _kept:
+            for old in list(_kept):      # what this one replaces
+                if old[0] != data or old[1] == key[1]:
+                    _kept.pop(old, None)
+            _kept[key] = view.prepare(db, version, league_name(), full[1] if full else catalog.BLANK, None)
+        return replace(_kept[key], db=db, filter=loot_filter(db) if with_filter else None, art_folder=ART_DIR)
+    except neversink.FilterChanged as error:
         raise HTTPException(503, str(error)) from error
+
+
+@dataclass
+class Builds:
+    """Every build we know of here: those with a file, and those your characters play."""
+    nothing: view.Subject                                    # the game data alone
+    full: list[tuple[Path, builds.Build, catalog.Playing]]
+    saved: list[character.Side]
+
+    def file_for(self, one: catalog.Playing) -> tuple[Path, builds.Build] | None:
+        return next(((file, build) for file, build, plays in self.full if catalog.fits(plays, one)), None)
+
+    def main(self, you: str) -> character.Side | None:
+        return next((side for side in self.saved if side.id == you), self.saved[0] if self.saved else None)
+
+    def asked(self, address: str, you: str) -> catalog.Playing | None:
+        """The build with this address, or else the one your main character plays, or else the first with a full page."""
+        played = [side.playing(self.nothing) for side in self.saved]
+        if address:
+            found = next((plays for plays in [*(plays for *_, plays in self.full), *played] if plays.address == address), None)
+            if found is None:
+                raise HTTPException(404, "No build here has that address")
+            return found
+        main = self.main(you)
+        return main.playing(self.nothing) if main else self.full[0][2] if self.full else None
+
+    def facts(self, one: catalog.Playing | None) -> dict:
+        """What the pages need to name a build, and which others can be opened."""
+        return {"build": one and {"address": one.address, "skill": one.skill_name, "where": one.where, "full": self.file_for(one) is not None},
+                "full_builds": [{"address": plays.address, "skill": plays.skill_name, "where": plays.where} for *_, plays in self.full]}
+
+
+def known_builds(db) -> Builds:
+    nothing = subject(db, with_filter=False)
+    try:
+        files = catalog.files(BUILDS_DIR)
+    except builds.BuildInvalid as error:
+        raise HTTPException(503, str(error)) from error
+    return Builds(nothing, [(file, build, catalog.of_build(db, nothing.version, build)) for file, build in files], character.load_all(CHARACTERS_DIR))
 
 
 Mine = Annotated[int | None, Query(ge=1, le=100)]   # the player's own level; without it nothing is held back
@@ -98,11 +139,21 @@ def picture(path: str) -> FileResponse:
     return FileResponse(file, media_type="image/webp", headers={"Cache-Control": "max-age=86400"})
 
 
+Address = Annotated[str, Query(alias="build", max_length=200)]     # see catalog.Playing.address
+
+
 @app.get("/api/build")
-def build(mine: Mine = None, ahead: Ahead = 2) -> dict:
+def build(address: Address = "", you: str = "", mine: Mine = None, ahead: Ahead = 2) -> dict:
+    """A build's page. One without a file has only its name, and everything that does not depend on a build."""
     with closing(database.connect(DB_FILE)) as db:
-        return view.overview(for_player(subject(db), mine, ahead), asked=levels.Player(mine, ahead) if mine else None,
-                             saved=[side.tree for side in character.load_all(CHARACTERS_DIR)])
+        known = known_builds(db)
+        one = known.asked(address, you)
+        full = known.file_for(one) if one else None
+        asked = subject(db, full)
+        home = catalog.of_build(db, asked.version, full[1]) if full else one
+        alike = [side.tree for side in known.saved if home and catalog.fits(home, side.playing(asked))]
+        found = view.overview(for_player(asked, mine, ahead), asked=levels.Player(mine, ahead) if mine else None, saved=alike)
+        return {**found, **known.facts(one)}
 
 
 class Pasted(BaseModel):
@@ -119,6 +170,17 @@ def keep_character(pasted: Pasted) -> dict:
     except character.CodeRefused as error:
         raise HTTPException(422, str(error)) from error
     return {"id": kept.id, "name": kept.name, "level": kept.character.level}
+
+
+class Skill(BaseModel):
+    skill: str = Field(max_length=200)      # one of the character's own skills, or nothing to go by its code again
+
+
+@app.put("/api/characters/{id}/skill")
+def correct_skill(id: str, chosen: Skill) -> dict:
+    if not character.correct(CHARACTERS_DIR, id, chosen.skill):
+        raise HTTPException(404, "That character is not saved here, or does not have that skill")
+    return {}
 
 
 @app.delete("/api/characters/{id}")
@@ -152,18 +214,24 @@ AHEAD = 2   # levels above yours that gear searches may include
 
 @app.get("/api/compare")
 def compare(tasks: BackgroundTasks, you: str = "", beside: Annotated[list[str], Query(alias="with")] = []) -> dict:
-    """Your character beside any number of others. Without a valid choice it uses the published characters. Nothing is compared until one is saved."""
+    """Your character beside any number of others. Without a valid choice those are the published characters of the same build, or else
+    the saved ones that play it. Nobody else is put beside you unless you choose them. Nothing is compared until one is saved."""
     with closing(database.connect(DB_FILE)) as db:
-        asked = subject(db, with_filter=False)
-        saved, followed = character.load_all(CHARACTERS_DIR), character.follow(asked, BUILDS_DIR / "characters")
-        everyone = {side.id: side for side in [*saved, *followed]}
-        found = {"build": asked.build.name, "character": asked.build.character, "choices": character.choices(list(everyone.values()))}
-        if not saved:
-            return found
-        main = everyone.get(you) or saved[0]
+        known = known_builds(db)
+        followed = [side for file, build, _ in known.full for side in character.follow(file, build)]
+        everyone = {side.id: side for side in [*known.saved, *followed]}
+        if not known.saved:
+            return {"choices": []}
+        main = everyone.get(you) or known.saved[0]
+        plays = main.playing(known.nothing)
+        full = known.file_for(plays)
+        asked = subject(db, full, with_filter=False)
         others = [everyone[id] for id in dict.fromkeys(beside) if id in everyone and id != main.id]
-        others = others or [side for side in followed if side.id != main.id]
+        others = others or [side for side in followed if side.id != main.id and full and side.build is full[1]]
+        others = others or [side for side in known.saved if side.id != main.id and side.playing(asked).same_as(plays)]
         people = [main, *others]
+        found = {**known.facts(plays), "choices": character.choices(asked, list(everyone.values())), "plays": main.plays,
+                 "own_skills": list({skill.name: {"id": skill.id, "name": skill.name} for skill in main.character.skills}.values())}
         if missing := missing_pictures(asked, people):
             _asked.update(missing)
             tasks.add_task(fetch_pictures, missing, asked.version)
@@ -199,7 +267,7 @@ class Planned(BaseModel):
 @app.post("/api/plan")
 def plan(wanted: Planned) -> dict:
     with closing(database.connect(DB_FILE)) as db:
-        asked = subject(db, with_filter=False)
+        asked = subject(db, with_filter=False)      # the same for every build
         try:
             return gear.plan(for_player(asked, wanted.level, 0), wanted.share, wanted.base, wanted.only_base,
                              [([(one.lines, one.base) for one in (mod, *mod.alternatives)], mod.must) for mod in wanted.mods],
@@ -215,9 +283,11 @@ def tree() -> dict:
 
 
 @app.get("/api/drop")
-def drop(name: str, level: int = Query(82, ge=1, le=100), mine: Mine = None, ahead: Ahead = 2) -> dict:
+def drop(name: str, level: int = Query(82, ge=1, le=100), address: Address = "", you: str = "", mine: Mine = None, ahead: Ahead = 2) -> dict:
     with closing(database.connect(DB_FILE)) as db:
-        asked = for_player(subject(db), mine, ahead)
+        known = known_builds(db)
+        one = known.asked(address, you)
+        asked = for_player(subject(db, known.file_for(one) if one else None), mine, ahead)
         names = view.suggestions(asked, name)
         if len(names) != 1:
             raise HTTPException(404, "No gear base or unique has that name")

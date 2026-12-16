@@ -8,7 +8,7 @@ Written 16 December 2026, revised the same day after a review of the code. Steps
 2. Open any of them, not only Eviscerate.
 3. Load a character that plays something new and have the app explain it, or say what it still needs.
 
-## What is wrong today
+## What was wrong before step A
 
 - `web.py` has one fixed build: `BUILD = "eviscerate"`. Every page is about it.
 - A character is always compared with the two Eviscerate creators when nobody else is chosen. lucawzz (level 96, Sunder, Master at Arms) loads, but is told to add Eviscerate and Engage, buy two Greentusks and follow the Eviscerate ascendancy path.
@@ -132,9 +132,9 @@ A Path of Building code does not name its league; only a poe.ninja address does.
 
 | Step | Build | Done when |
 |---|---|---|
-| **A0. Remove MetaRoad** | Delete its numbers, its quoted text and the guides that point at it; make the ladder fields optional; record the source as rejected | No MetaRoad numbers, links or guide entries remain, and the "?" panel no longer names it. Yelloxin's page otherwise checks out |
-| **A. Any build fits** | Builds tab; build no longer fixed in the code; builds known by game ids; a character's own build is recognised, with a stored correction; compared with the same build only | lucawzz gets no Eviscerate advice, and Yelloxin still resolves to Eviscerate and keeps every section not from MetaRoad |
-| **L. Keep the list** | With the user's yes: one raw snapshot a day of poebuilds.cc's list; creator id, skill, ascendancy, date and whether a code is linked | A day's page is stored once and read again without adding it twice. A build's first sight is findable by date. No build page is fetched automatically |
+| **A0. Remove MetaRoad** (done 16 Dec) | Delete its numbers, its quoted text and the guides that point at it; make the ladder fields optional; record the source as rejected | No MetaRoad numbers, links or guide entries remain, and the "?" panel no longer names it. Yelloxin's page otherwise checks out |
+| **A. Any build fits** (done 16 Dec) | Builds tab; build no longer fixed in the code; builds known by game ids; a character's own build is recognised, with a stored correction; compared with the same build only | lucawzz gets no Eviscerate advice, and Yelloxin still resolves to Eviscerate and keeps every section not from MetaRoad |
+| **L. Keep the list** (done 16 Dec) | With the user's yes: one raw snapshot a day of poebuilds.cc's list; creator id, skill, ascendancy, date and whether a code is linked | A day's page is stored once and read again without adding it twice. A build's first sight is findable by date. No build page is fetched automatically |
 | **B. Basic page** | Made from characters and game data, with the count and levels, working without a build file | lucawzz has a Sunder page without AI, saying it needs more characters |
 | **C. Builds overview** | Ascendancy menu, top 3, new/rising, all builds, search, your own first, an address for each build | Two presses from the home page to any listed build. A tie at the cutoff is shown or broken by a written rule. New is not called rising until 14 days of snapshots exist |
 | **D. Find more** | One press loads a creator's version when its card links a code or has a build page; a press fetches one page for one card | A Sunder card with a code loads without pasting anything, and the page says how many of its cards have codes |

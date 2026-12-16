@@ -300,8 +300,15 @@ class Survey(Seen):
     about: str = Text
 
 
+class Key(Strict):
+    """What makes a build: its main skill on an ascendancy, by the game's own ids. Names are only for the page."""
+    skill: str = Text
+    ascendancy: str = Text
+
+
 class Build(Strict):
     name: str = Text
+    key: Key
     character: str = Text
     reviewed_for: str = Text                   # the game version a person last read this against
     summary: str = Text

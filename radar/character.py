@@ -16,7 +16,7 @@ from functools import cache, cached_property
 from pathlib import Path
 from xml.etree import ElementTree
 
-from . import art, builds, finder, gear, prices, trade, view
+from . import art, builds, catalog, finder, gear, prices, trade, view
 
 LONGEST_CODE = 500_000           # characters; real ones are about 10,000
 LARGEST_EXPORT = 10_000_000      # bytes once unpacked, so a tiny code cannot fill the memory
@@ -97,6 +97,8 @@ class Character:
     skills: list[Skill] = field(default_factory=list)
     stats: dict[str, float] = field(default_factory=dict)    # only what Path of Building worked out itself
     main_skill: str = ""                                     # the skill its damage is for
+    main_skill_id: str = ""
+    ascendancy_id: str = ""                                  # as the game knows it, such as Duelist1
 
     @cached_property
     def passives(self) -> set[int]:
@@ -179,13 +181,14 @@ def _item(text: str) -> Item:
     return item
 
 
-def _main_skill(build: ElementTree.Element, used: ElementTree.Element | None) -> str:
+def _main_skill(build: ElementTree.Element, used: ElementTree.Element | None) -> tuple[str, str]:
+    """Its name and id, or two empty texts."""
     groups, chosen = list(used) if used is not None else [], int(build.get("mainSocketGroup") or 1)
     if not 0 < chosen <= len(groups):
-        return ""
-    active = [gem.get("nameSpec", "") for gem in groups[chosen - 1].findall("Gem") if "SupportGem" not in gem.get("gemId", "")]
+        return "", ""
+    active = [(gem.get("nameSpec", ""), gem.get("skillId", "")) for gem in groups[chosen - 1].findall("Gem") if "SupportGem" not in gem.get("gemId", "")]
     place = groups[chosen - 1].get("mainActiveSkill") or "1"
-    return active[int(place) - 1] if place.isdigit() and 0 < int(place) <= len(active) else active[0] if active else ""
+    return active[int(place) - 1] if place.isdigit() and 0 < int(place) <= len(active) else active[0] if active else ("", "")
 
 
 def _chosen(parent: ElementTree.Element | None, tag: str, active: str) -> ElementTree.Element | None:
@@ -246,11 +249,12 @@ def read(code: str) -> Character:
             skills += [Skill(gem.get("skillId", ""), gem.get("nameSpec", ""), int(gem.get("level", 1)), int(gem.get("quality") or 0), supports)
                        for gem in active if group.get("enabled") != "false" and not BASIC.search(gem.get("gemId", ""))
                        and gem.get("nameSpec", "") not in BASIC_NAMES]
+        main_skill, main_skill_id = _main_skill(build, used)
         return Character(
             level=int(build.get("level", 1)), class_name=build.get("className", ""), ascendancy=build.get("ascendClassName", ""),
             main=[node for node in dict.fromkeys(_numbers(spec.get("nodes"))) if node not in apart], sets=sets, gear=gear, skills=skills,
             stats={stat.get("stat", ""): float(stat.get("value", 0)) for stat in build.findall("PlayerStat")},
-            main_skill=_main_skill(build, used))
+            main_skill=main_skill, main_skill_id=main_skill_id, ascendancy_id=spec.get("ascendancyInternalId", ""))
     except ValueError as error:
         raise CodeRefused("The export is in a format this app does not know yet.") from error
 
@@ -268,6 +272,16 @@ class Side:
     read: str = ""       # when a published character was read
     saved_at: str = ""   # when a saved one was last loaded
     added_at: str = ""
+    plays: str = ""      # the main skill's id when you corrected what Path of Building says
+    build: builds.Build | None = None    # for a published one, the build that follows it
+
+    def playing(self, s: view.Subject) -> catalog.Playing:
+        """A published character plays the build that follows it, whatever skill its code was left on."""
+        if self.build:
+            return catalog.of_build(s.db, s.version, self.build)
+        one = self.character
+        skill, name = next(((skill.id, skill.name) for skill in one.skills if skill.id == self.plays), (one.main_skill_id, one.main_skill))
+        return catalog.playing(s.db, s.version, skill, name, one.ascendancy_id, one.ascendancy, one.class_name)
 
 
 def _id(name: str) -> str:
@@ -290,11 +304,25 @@ def save(folder: Path, code: str, now: datetime, name: str = "", url: str = "") 
             before = before or _load(other)
             other.unlink()
     folder.mkdir(parents=True, exist_ok=True)
-    fresh = file.with_suffix(".new")
-    fresh.write_text(json.dumps({"name": name, "added_at": before.added_at if before else time, "saved_at": time, "code": packed,
-                                 "url": url if PAGE.fullmatch(url) else before.url if before else ""}), encoding="utf-8")
-    fresh.replace(file)
+    _write(file, {"name": name, "added_at": before.added_at if before else time, "saved_at": time, "code": packed,
+                  "url": url if PAGE.fullmatch(url) else before.url if before else "", "plays": before.plays if before else ""})
     return _load(file)
+
+
+def _write(file: Path, kept: dict) -> None:
+    fresh = file.with_suffix(".new")
+    fresh.write_text(json.dumps(kept), encoding="utf-8")
+    fresh.replace(file)
+
+
+def correct(folder: Path, id: str, skill: str) -> bool:
+    """Keep which of its skills a saved character is really about. An empty one goes back to what its code says."""
+    file = next((file for file in folder.glob("*.json") if file.stem == id), None)
+    side = _load(file) if file else None
+    if side is None or skill and skill not in {one.id for one in side.character.skills}:
+        return False
+    _write(file, json.loads(file.read_text(encoding="utf-8")) | {"plays": skill})
+    return True
 
 
 _saved_cache: dict[tuple[str, int, int], Side | None] = {}
@@ -313,7 +341,7 @@ def _load(file: Path) -> Side | None:
     try:
         kept = json.loads(file.read_text(encoding="utf-8"))
         character = read(kept["code"])
-        side = Side(file.stem, kept["name"], character, as_tree(character, kept["name"]), url=kept.get("url", ""), saved_at=kept["saved_at"], added_at=kept["added_at"])
+        side = Side(file.stem, kept["name"], character, as_tree(character, kept["name"]), url=kept.get("url", ""), saved_at=kept["saved_at"], added_at=kept["added_at"], plays=kept.get("plays", ""))
     except (CodeRefused, OSError, ValueError, KeyError, TypeError):
         side = None
     _saved_cache[key] = side
@@ -378,7 +406,7 @@ def _ascendancy(s: view.Subject, one: Character) -> list[dict]:
     """The points of our path for this ascendancy, and whether the character has them."""
     ids = {row["number"]: row["id"] for row in s.db.execute("SELECT number, id FROM ascendancy_nodes WHERE version = ?", (s.version,))}
     taken = {ids[node] for node in one.passives if node in ids}
-    path = next((a for a in s.build.ascendancies if a.name == one.ascendancy), None)
+    path = next((a for a in s.build.ascendancies if a.id == one.ascendancy_id), None)
     return [{"name": point.name, "passive": point.passive, "have": point.passive in taken, "because": point.because}
             for point in path.points if not point.skip] if path else []
 
@@ -429,9 +457,9 @@ def _take(ways: dict[int, dict[int, int]], number: int, spent: list[int | None])
     return {"set": best, "points": ways[best][number], "cheaper": None if cheaper is None else {"set": cheaper, "points": ways[cheaper][number]}}
 
 
-def _passives(s: view.Subject, people: list[Character]) -> list[dict]:
+def _passives(s: view.Subject, people: list[Character], peers: list[int]) -> list[dict]:
     """Every notable and keystone anyone took, the most taken first, which kind of point each of them spent on it, and what it
-    takes the main character. `spent` is the weapon set each one used, 0 for a main point, and `as_yours` the same in the main
+    takes the main character. Those who play the same build decide that, when any of them took it. `spent` is the weapon set each one used, 0 for a main point, and `as_yours` the same in the main
     character's sets, or None when that one has no such set."""
     rows, neighbours = view.passive_graph(s)
     known = {row["number"] for row in rows}
@@ -446,7 +474,8 @@ def _passives(s: view.Subject, people: list[Character]) -> list[dict]:
             picture, note = art.find(s.db, s.version, row["id"]), ours.get(row["id"])
             spent = [used[index].get(row["number"], 0) for index in who]
             as_yours = [same[index].get(number) if number else 0 for index, number in zip(who, spent)]
-            take = None if who[0] == 0 else _take(ways, row["number"], as_yours)
+            votes = [set for index, set in zip(who, as_yours) if index in peers] or as_yours
+            take = None if who[0] == 0 else _take(ways, row["number"], votes)
             found.append({"number": row["number"], "name": row["name"], "kind": row["kind"], "who": who, "spent": spent, "as_yours": as_yours,
                           "take": take, "points": 0 if who[0] == 0 else take["points"] if take else None,
                           "url": view._url(s, picture.path) if picture else None,
@@ -540,10 +569,10 @@ def _points(people: list[Character], resistances: list[list[float]]) -> list[dic
 PASSIVES_SUGGESTED = 4
 
 
-def _next_steps(s: view.Subject, people: list[Side], passives: list[dict], published: bool, places: list[dict]) -> list[dict]:
-    """What the main character could change, most important first. It takes more than half of the others to suggest something,
-    and each line says how many of them it comes from."""
-    you, others = people[0].character, people[1:]
+def _next_steps(s: view.Subject, people: list[Side], peers: list[int], passives: list[dict], published: bool, places: list[dict]) -> list[dict]:
+    """What the main character could change, most important first. Only those who play the same build (`peers`) count. It takes
+    more than half of them to suggest something, and each line says how many of them it comes from."""
+    you, others = people[0].character, [people[index] for index in peers]
     characters, many = [side.character for side in others], len(others)
     steps: list[dict] = []
 
@@ -566,7 +595,7 @@ def _next_steps(s: view.Subject, people: list[Side], passives: list[dict], publi
         row = next(row for row in places if row["element"] == element)
         return [f"{place['source'].lower()} (about {place['average']}%)" for place in row["places"] if place["count"] * 2 > many and place["average"] >= 10 and place["source"] != "Other effects"][:3]
 
-    if published and s.build.ascendancies and you.ascendancy not in {a.name for a in s.build.ascendancies if a.builds}:
+    if published and s.build.ascendancies and you.ascendancy_id not in {a.id for a in s.build.ascendancies if a.builds}:
         best = max(s.build.ascendancies, key=lambda a: a.builds)
         add("Ascendancy", f"This build is played as {best.name}", f"Your character is {you.ascendancy or 'not ascended yet'}. {best.builds} of {s.build.survey.listed} published builds use {best.name}.", best.id)
     for stat, name in RESISTANCES.items():
@@ -591,13 +620,14 @@ def _next_steps(s: view.Subject, people: list[Side], passives: list[dict], publi
                 f"{they(count, 'wear', 'wears')} {'two' if wanted == 2 else 'one'}. You have {you.uniques.count(name) or 'none'}."
                 + (f" It is {'an' if base[0] in 'AEIOU' else 'a'} {base}." if base else ""), name,
                 trade=view._trade(s, "unique", name), price=view._price(latest, cheapest) if cheapest else None)
-    theirs = common([[point["passive"] for point in _ascendancy(s, one) if point["have"]] for one in characters if one.ascendancy == you.ascendancy])
+    theirs = common([[point["passive"] for point in _ascendancy(s, one) if point["have"]] for one in characters if one.ascendancy_id == you.ascendancy_id])
     if missing := next((point for point in _ascendancy(s, you) if not point["have"] and (published or point["passive"] in dict(theirs))), None):
         add("Ascendancy", f"Next ascendancy point: {missing['name']}", missing["because"] or "It is the next one on our path.", missing["passive"])
     # What most of them take comes first, with keystones last as they ask the most of your gear, then what is nearest
-    lacking = [node for node in passives if node["who"][0] != 0 and node["points"] is not None and len(node["who"]) * 2 > many]
-    for node in sorted(lacking, key=lambda node: (-len(node["who"]), node["kind"] == "keystone", node["points"]))[:PASSIVES_SUGGESTED]:
-        steps.append({"kind": "Passive", "title": f"Take {node['name']}", "why": f"{they(len(node['who']), 'take', 'takes')} it. {node['gives']} {node['because']}".strip(),
+    taken = {node["number"]: len({*node["who"]} & {*peers}) for node in passives}
+    lacking = [node for node in passives if node["who"][0] != 0 and node["points"] is not None and taken[node["number"]] * 2 > many]
+    for node in sorted(lacking, key=lambda node: (-taken[node["number"]], node["kind"] == "keystone", node["points"]))[:PASSIVES_SUGGESTED]:
+        steps.append({"kind": "Passive", "title": f"Take {node['name']}", "why": f"{they(taken[node['number']], 'take', 'takes')} it. {node['gives']} {node['because']}".strip(),
                       "url": node["url"], "points": node["points"], "number": node["number"]})
     amulet = s.build.passives.amulet if published and s.build.passives else None
     shared = common([[one.instilled] for one in characters if one.instilled])
@@ -622,10 +652,10 @@ def _read_followed(file: Path) -> Character:
     return _follow_cache[key]
 
 
-def follow(s: view.Subject, folder: Path) -> list[Side]:
-    """The published characters this build names, read from their own codes."""
-    trees = s.build.passives.trees if s.build.passives else []
-    return [Side(f"build-{number}", tree.name, _read_followed(folder / tree.character), tree, tree.url, tree.read)
+def follow(file: Path, build: builds.Build) -> list[Side]:
+    """The published characters a build file names, read from their own codes."""
+    trees = build.passives.trees if build.passives else []
+    return [Side(f"{file.stem}-{number}", tree.name, _read_followed(file.parent / "characters" / tree.character), tree, tree.url, tree.read, build=build)
             for number, tree in enumerate(trees) if tree.character]
 
 
@@ -646,22 +676,25 @@ def _about(side: Side) -> dict:
             "sets": [{"number": number, "holds": side.tree.sets[number].holds if number in side.tree.sets else "", "nodes": nodes} for number, nodes in sorted(one.sets.items())]}
 
 
-def choices(sides: list[Side]) -> list[dict]:
+def choices(s: view.Subject, sides: list[Side]) -> list[dict]:
     return [{"id": side.id, "name": side.name, "level": side.character.level, "class": side.character.ascendancy or side.character.class_name,
-             "saved": bool(side.saved_at)} for side in sides]
+             "saved": bool(side.saved_at), "build": (plays := side.playing(s)).address, "skill": plays.skill_name} for side in sides]
 
 
 def compare(s: view.Subject, people: list[Side]) -> dict:
-    """The first character, yours, beside any number of others. Every list below is in the order of `people`."""
+    """The first character, yours, beside any number of others. Every list below is in the order of `people`. Those who play another
+    build are shown beside you, but only those who play the same one (`peers`) decide what is suggested."""
     characters = [side.character for side in people]
-    passives = _passives(s, characters)
-    paths = [_ascendancy(s, one) if one.ascendancy == characters[0].ascendancy else None for one in characters]
-    published = any(not side.saved_at for side in people[1:])
+    yours = people[0].playing(s)
+    peers = [index for index, side in enumerate(people) if index and ((plays := side.playing(s)).same_as(yours) or side.build and catalog.fits(plays, yours))]
+    passives = _passives(s, characters, peers)
+    paths = [_ascendancy(s, one) if one.ascendancy_id == characters[0].ascendancy_id else None for one in characters]
+    published = any(not people[index].saved_at for index in peers)
     every = _resistances(s, characters)
     places = _sources(every)
     resistances = [[_resistance(one, stat, own[name]) for stat, name in RESISTANCES.items()] for one, own in zip(characters, every)]
     return {
-        "people": [_about(side) for side in people],
+        "people": [_about(side) for side in people], "peers": peers,
         "points": _points(characters, resistances),
         "numbers": [{"name": name, "unit": unit, "values": [round(one.stats[stat]) if stat in one.stats else None for one in characters],
                      "notes": [one.main_skill if stat == DAMAGE and stat in one.stats else "" for one in characters]}
@@ -670,7 +703,7 @@ def compare(s: view.Subject, people: list[Side]) -> dict:
             "notes": ["" if stat in one.stats else "From its gear and passives" for one in characters]}
            for index, (stat, name) in enumerate(RESISTANCES.items())],
         "resistances": places,
-        "next": _next_steps(s, people, passives, published, places),
+        "next": _next_steps(s, people, peers, passives, published, _sources([every[0], *(every[index] for index in peers)])),
         "ascendancy": [{"name": point["name"], "have": [path[index]["have"] if path else None for path in paths]} for index, point in enumerate(paths[0])],
         "passives": passives,
         "skills": _skills(s, characters),

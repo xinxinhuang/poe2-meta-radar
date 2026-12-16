@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from radar import builds, character, gear, trade, web
+from radar import builds, catalog, character, gear, trade, web
 from radar.paths import BUILDS_DIR
 from test_builds import RECORD
 from test_tree import PASSIVES
@@ -19,7 +19,7 @@ NOW = datetime(2026, 12, 15, tzinfo=timezone.utc)
 
 def export(level=65, nodes="1,2", set1="", items="", slots="", skills="", stats="", root="PathOfBuilding2", before=""):
     return f"""{before}<{root}><Build level="{level}" className="Duelist" ascendClassName="Master at Arms">{stats}</Build>
-      <Tree activeSpec="2"><Spec nodes="9"/><Spec nodes="{nodes}"><WeaponSet1 nodes="{set1}"/></Spec></Tree>
+      <Tree activeSpec="2"><Spec nodes="9"/><Spec nodes="{nodes}" ascendancyInternalId="Duelist1"><WeaponSet1 nodes="{set1}"/></Spec></Tree>
       <Items activeItemSet="1">{items}<ItemSet id="1">{slots}</ItemSet></Items>
       <Skills activeSkillSet="1"><SkillSet id="1">{skills}</SkillSet></Skills></{root}>"""
 
@@ -165,6 +165,73 @@ def test_you_are_compared_with_the_build(client, monkeypatch, tmp_path):  # noqa
     assert len(client.get("/api/build").json()["passives"]["trees"]) == 1 and "people" not in client.get("/api/compare").json()
 
 
+def test_only_the_same_build_gives_advice(client, monkeypatch, tmp_path):  # noqa: F811
+    plan = {**deepcopy(RECORD), "name": "Eviscerate", "passives": deepcopy(PASSIVES)}
+    plan["passives"]["trees"][0]["character"] = "one.txt"
+    (tmp_path / "characters").mkdir()
+    # The creator's code was left on another skill, but it still plays the build that follows it
+    (tmp_path / "characters" / "one.txt").write_text(pack(export(level=89, nodes="1,2,4", skills=f'<Skill>{gem("Leap")}</Skill><Skill>{gem("Eviscerate")}</Skill>')))
+    monkeypatch.setattr(web.builds, "load", lambda file: builds.Build.model_validate(plan))
+
+    def keep(name, *skills, nodes="1,2", **more):
+        text = export(nodes=nodes, skills="".join(f"<Skill>{gem(skill)}</Skill>" for skill in skills), **more)
+        return client.post("/api/characters", json={"code": pack(text), "name": name}).json()["id"]
+
+    def compare(you, *others):
+        return client.get("/api/compare", params={"you": you, "with": others}).json()
+
+    evis, sunder = keep("Evis", "Eviscerate"), keep("Mace", "Sunder", "Eviscerate")
+    mine = compare(evis)
+    assert (mine["build"]["address"], mine["build"]["full"]) == ("Duelist1-EvisceratePlayer", True)
+    assert [one["name"] for one in mine["people"]] == ["Evis", "One"] and mine["peers"] == [1]
+
+    alone = compare(sunder)                                    # nobody else here plays Sunder, so nobody gives advice
+    assert alone["build"] == {"address": "Duelist1-SunderPlayer", "skill": "Sunder", "where": "Master at Arms", "full": False}
+    assert [one["name"] for one in alone["people"]] == ["Mace"] and alone["peers"] == [] and alone["next"] == [] and alone["ascendancy"] == []
+    assert alone["own_skills"] == [{"id": "SunderPlayer", "name": "Sunder"}, {"id": "EvisceratePlayer", "name": "Eviscerate"}]
+    beside = compare(sunder, evis, "test-0", "eviscerate-0")   # others can still be put beside it, without their advice
+    assert [one["name"] for one in beside["people"]] == ["Mace", "Evis", "One"] and beside["peers"] == [] and beside["next"] == []
+    assert next(node for node in beside["passives"] if node["name"] == "Overwhelm")["who"] == [2]
+
+    second = keep("Mace two", "Sunder", "Leap", nodes="1,2,4")
+    group = compare(sunder)
+    assert [one["name"] for one in group["people"]] == ["Mace", "Mace two"]
+    assert [step["title"] for step in group["next"]] == ["Add Leap", "Take Overwhelm"]
+    assert compare(sunder, second, evis)["next"] == group["next"]
+
+    # What Path of Building says is a guess, which you can correct. Loading the character again keeps the correction.
+    assert client.put(f"/api/characters/{sunder}/skill", json={"skill": "LeapPlayer"}).status_code == 404
+    assert client.put("/api/characters/nobody/skill", json={"skill": ""}).status_code == 404
+    assert client.put(f"/api/characters/{sunder}/skill", json={"skill": "EvisceratePlayer"}).status_code == 200
+    keep("Mace", "Sunder", "Eviscerate", level=66)
+    corrected = compare(sunder)
+    assert (corrected["build"]["address"], corrected["plays"]) == ("Duelist1-EvisceratePlayer", "EvisceratePlayer")
+    assert [one["name"] for one in corrected["people"]] == ["Mace", "One"]
+    assert client.put(f"/api/characters/{sunder}/skill", json={"skill": ""}).status_code == 200
+    assert compare(sunder)["build"]["skill"] == "Sunder"
+
+    # The pages follow your main character, or the build in their address
+    def page(**asked):
+        found = client.get("/api/build", params=asked).json()
+        return found["build"]["skill"], found["build"]["full"], len(found["jobs"])
+    assert page(you=evis) == ("Eviscerate", True, 1) and page(you=sunder) == ("Sunder", False, 0)
+    assert page(you=sunder, build="Duelist1-EvisceratePlayer") == ("Eviscerate", True, 1)
+    assert client.get("/api/build", params={"build": "Duelist1-Nothing"}).status_code == 404
+    assert [tree["name"] for tree in client.get("/api/build", params={"you": evis}).json()["passives"]["trees"]] == ["One", "Evis"]
+    assert client.get("/api/drop", params={"name": "Greentusk", "you": sunder}).json()["reasons"] == []
+
+
+def test_one_build_however_its_skill_is_spelled(client):  # noqa: F811
+    with web.closing(web.database.connect(web.DB_FILE)) as db:
+        db.executemany("INSERT INTO game_texts VALUES ('1.0', 'skill', ?, 'Spark', '')", [("SparkPlayer",), ("UniqueTriggeredSparkPlayer",)])
+        one, two = (catalog.playing(db, "1.0", id, "", "Witch3b", "Abyssal Lich", "Witch") for id in ("SparkPlayer", "UniqueTriggeredSparkPlayer"))
+        assert one == two and one.address == "Witch3b-SparkPlayer" and catalog.class_of("Witch3b") == "Witch"
+        starting = catalog.playing(db, "1.0", "SparkPlayer", "Spark", "", "", "Witch")
+        assert not one.same_as(starting) and catalog.fits(one, starting)
+        unknown = catalog.playing(db, "1.0", "", "", "Witch3b", "Abyssal Lich", "Witch")
+        assert not unknown.same_as(unknown) and not catalog.fits(one, unknown)
+
+
 def armed(sets=None, main=(), **weapons):
     """A character with these weapons, as (name, base, rarity), and these passives."""
     places = {"one": "Weapon 1", "two": "Weapon 1 Swap", "three": "Weapon 1 Set 3"}
@@ -198,7 +265,7 @@ def test_a_point_only_carries_on_from_its_own_kind():
 
 
 def side(name, level=90, items="", slots="", stats=""):
-    one = character.read(pack(export(level=level, nodes="1,2", items=items, slots=slots, stats=stats)))
+    one = character.read(pack(export(level=level, nodes="1,2", items=items, slots=slots, stats=stats, skills=f'<Skill>{gem("Eviscerate")}</Skill>')))
     return character.Side(name, name, one, character.as_tree(one, name), saved_at="now")
 
 

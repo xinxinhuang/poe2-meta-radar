@@ -46,7 +46,7 @@
 <main>
   <header>
     <h1 id="title">Loading the build</h1><span class="muted" id="character"></span>
-    <nav aria-label="Pages"><a href="/">Map</a><a href="/items" aria-current="page">Items</a><a href="/prices">Prices</a><a href="/me">Characters</a></nav>
+    <nav aria-label="Pages"><a href="/">Builds</a><a href="/items" aria-current="page">Items</a><a href="/prices">Prices</a><a href="/me">Characters</a></nav>
   </header>
   <p class="summary" id="summary"></p>
   <div id="content" hidden>
@@ -61,7 +61,8 @@
       </div>
       <div id="result" aria-live="polite"></div>
     </section>
-    <section class="card" aria-label="What the build wants">
+    <section class="card" id="basic" hidden></section>
+    <section class="card" id="wanted" aria-label="What the build wants">
       <div class="top">
         <h2>What the build wants</h2>
         <div class="switch" id="mode" role="group" aria-label="Group by">
@@ -144,7 +145,7 @@ function groups(entries) {
 
 function jobPanel(job) {
   return [el("p", { textContent: job.why }),
-    el("p", {}, el("a", { href: `/#step=${state.build.jobs.indexOf(job) + 1}`, textContent: "See this step on the map" })),
+    el("p", {}, el("a", { href: `/${location.search}#step=${state.build.jobs.indexOf(job) + 1}`, textContent: "See this step on the map" })),
     ...job.wants.map(want => el("div", { className: "block" }, el("h2", { textContent: want.name }), el("p", { className: "muted", textContent: want.because }),
       ...(want.items.length ? groups(want.items.map(match => [match, want])) : [el("p", { textContent: want.above ? "Nothing at your level yet." : "Nothing found. The game’s wording may have changed." })]),
       want.above ? el("p", { className: "muted small", textContent: `${want.above} more need${want.above === 1 ? "s" : ""} a higher level than ${state.build.player.reach}.` }) : null))];
@@ -179,12 +180,13 @@ function showPanel() {
 }
 
 function remember() {
-  const hash = new URLSearchParams({ [state.mode]: state[state.mode] });
+  const hash = new URLSearchParams(state[state.mode] ? { [state.mode]: state[state.mode] } : {});
   if (state.item) { hash.set("item", state.item); hash.set("level", $("level").value); }
-  history.replaceState(null, "", "#" + hash);
+  history.replaceState(null, "", `${location.pathname}${location.search}#${hash}`);
 }
 
 function verdict(drop) {
+  if (!state.build.build?.full) return "No build to judge it for";
   if (drop.reasons.length) return `Useful as it is: ${list([...new Set(drop.reasons.map(r => r.job))])}`;
   if (drop.kind === "unique") return "Nothing this build searches for";
   return drop.rolls.length ? "Only worth it with the right modifiers" : "Nothing this build searches for";
@@ -220,7 +222,7 @@ async function check(name) {
   if (!(level >= 1 && level <= 100)) return message("Item level must be from 1 to 100.");
   const request = ++state.request;
   try {
-    const response = await fetch(`/api/drop?${new URLSearchParams({ name, level, ...player.query() })}`);
+    const response = await fetch(`/api/drop?${new URLSearchParams({ name, level, ...whose(), ...player.query() })}`);
     const data = await response.json();
     if (request !== state.request) return;
     if (!response.ok) return message(data.detail);
@@ -268,7 +270,9 @@ async function load() {
   if (mine !== turn) return;  // the level changed again meanwhile
   state.build = build;
   showPlayer(build.player, reload);
-  showPanel();
+  $("basic").hidden = build.build?.full;
+  $("wanted").hidden = !build.build?.full;
+  if (build.build?.full) showPanel(); else $("basic").replaceChildren(...noPage("/items", build, "no list of items to look for"));
   if (state.item) check(state.item);
 }
 const reload = reloader(() => state.build.player, load);
@@ -281,8 +285,8 @@ const reload = reloader(() => state.build.player, load);
     if (wanted.has("level")) $("level").value = wanted.get("level");
     await load();
     const build = state.build;
-    document.title = `${build.name} items`;
-    $("summary").textContent = "Check what an item is worth to this build, or browse everything it wants.";
+    document.title = `${build.build?.skill || "Items"} items`.replace("Items items", "Items");
+    $("summary").textContent = build.build?.full ? "Check what an item is worth to this build, or browse everything it wants." : "Look up any item: its level, its price and what your loot filter does with it.";
     $("names").append(...build.droppable.map(name => el("option", { value: name })));
     const item = wanted.get("item");
     $("content").hidden = false;

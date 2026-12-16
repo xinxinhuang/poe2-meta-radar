@@ -80,13 +80,13 @@ def test_bad_questions_get_a_clear_refusal(client, asked, status):
 
 def test_a_new_price_list_refreshes_the_kept_search(client):
     assert client.get("/api/build").json()["prices_checked"]
-    kept = web._last[1]
+    kept = next(kept for (_, name, _), kept in web._kept.items() if name)
     client.get("/api/build")
-    assert web._last[1] is kept
+    assert kept in web._kept.values()
     with connect(web.DB_FILE) as db:
         db.execute("INSERT INTO unique_snapshots SELECT id + 1, league, type, 'new', collected_at, last_checked_at, exalted_per_divine FROM unique_snapshots")
     client.get("/api/build")
-    assert web._last[1] is not kept
+    assert kept not in web._kept.values()
 
 
 def test_only_pictures_we_hold_are_offered(client, tmp_path, monkeypatch):

@@ -26,6 +26,7 @@
 # After editing, run: .venv\Scripts\python -m radar build eviscerate
 
 name: Eviscerate
+key: {skill: EvisceratePlayer, ascendancy: Duelist1}   # which build this is, by the game's own ids
 character: Duelist, Master at Arms
 reviewed_for: 1.0.0.4.3
 summary: >-

@@ -183,9 +183,10 @@
   <header>
     <h1 id="title">Loading the build</h1><span class="muted" id="character"></span>
     <span id="help"></span>
-    <nav aria-label="Pages"><a href="/" aria-current="page">Map</a><a href="/items">Items</a><a href="/prices">Prices</a><a href="/me">Characters</a></nav>
+    <nav aria-label="Pages"><a href="/" aria-current="page">Builds</a><a href="/items">Items</a><a href="/prices">Prices</a><a href="/me">Characters</a></nav>
   </header>
   <p class="summary" id="summary"></p>
+  <section class="card" id="basic" hidden></section>
   <div id="content" hidden>
     <section class="player" id="player" aria-label="Your level"></section>
     <section class="card ascendancy" id="ascendancy" aria-labelledby="asc-title">
@@ -361,7 +362,7 @@ function adviceFor(pictures) {
 // --- Ascendancy: our pick, the game's wording, and how many published guides take each part ---
 const ascUsage = (counts, verb) => {
   const [same, sameTotal] = counts.same_build, [other, otherTotal] = counts.others, parts = [];
-  if (sameTotal) parts.push(`${same} of ${sameTotal} Eviscerate ${sameTotal === 1 ? "build" : "builds"}`);
+  if (sameTotal) parts.push(`${same} of ${sameTotal} ${state.build.name} ${sameTotal === 1 ? "build" : "builds"}`);
   if (otherTotal) parts.push(`${other} of ${otherTotal} other ${otherTotal === 1 ? "guide" : "guides"}`);
   return parts.length ? `${verb} ${list(parts)}.` : "No guide we read names this.";
 };
@@ -406,7 +407,7 @@ function ascGuides(ascendancy) {
   return [el("h4", { textContent: `Guides we read (${ascendancy.guides.length})` }), el("ul", { className: "links" }, ...ascendancy.guides.map(guide => el("li", {},
     el("div", { className: "asc-titleline" },
       el("a", { href: guide.url, target: "_blank", rel: "noopener noreferrer", textContent: `${guide.name} ↗` }),
-      guide.same_build ? el("span", { className: "pill accent", textContent: "Eviscerate build" }) : null),
+      guide.same_build ? el("span", { className: "pill accent", textContent: `${state.build.name} build` }) : null),
     line(`${guide.opened ? `Read ${guide.read}` : "Not opened"}. Takes ${list(guide.takes)}.${guide.note ? ` ${guide.note}` : ""}`, "small muted"))))];
 }
 
@@ -593,7 +594,7 @@ function aboutAscendancy(index) {
   const asc = state.build.ascendancies[index], path = asc.points.filter(point => !point.skip);
   const picks = path.flatMap(point => point.pick.map(name => `${point.name}: ${name}`));
   return [figures([{ url: asc.hero || asc.url, kind: asc.hero ? "ascendancy" : "passive", name: asc.name }]),
-    line(`${asc.of} ascendancy · ${asc.builds} of ${state.build.survey.listed} Eviscerate builds`, "muted small"),
+    line(`${asc.of} ascendancy · ${asc.builds} of ${state.build.survey.listed} ${state.build.name} builds`, "muted small"),
     el("h2", { textContent: asc.name }), el("p", { textContent: asc.fits }),
     ...bullets("Path, in order", path.map(point => `${point.name} (${point.cost} points)`)),
     ...(picks.length ? bullets("Our choices", picks) : []),
@@ -802,11 +803,13 @@ async function load() {
   if (build.passives) state.layout ??= await fetch("/api/tree").then(answer => answer.ok ? answer.json() : null);
   if (mine !== turn) return;  // the level changed again meanwhile
   state.build = build;
+  $("basic").hidden = build.build?.full;
+  $("content").hidden = !build.build?.full;
+  if (!build.build?.full) return $("basic").replaceChildren(...noPage("/", build, "no page of its own"));
   hideAbout();
   showPlayer(build.player, reload);
   $("summary").textContent = build.summary;
   $("questions").replaceChildren(...build.questions.map(text => el("li", { textContent: text })));
-  $("content").hidden = false;
   drawStations();
   drawAscendancy();
   drawPassives();
@@ -827,7 +830,8 @@ const reload = reloader(() => state.build.player, load);
   try {
     const wanted = new URLSearchParams(location.hash.slice(1));
     await load();
-    document.title = `${state.build.name} map`;
+    document.title = `${state.build.build?.skill || "Builds"}, POE2 Meta Radar`;
+    if (!state.build.build?.full) return;
     $("find").addEventListener("input", search);
     const build = state.build;
     const step = wanted.get("step") - 1, way = wanted.get("way") - 1, route = wanted.get("route") - 1;

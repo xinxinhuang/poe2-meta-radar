@@ -416,7 +416,7 @@
 <main>
   <header>
     <h1 id="title">Characters</h1><span class="muted" id="character"></span>
-    <nav aria-label="Pages"><a href="/">Map</a><a href="/items">Items</a><a href="/prices">Prices</a><a href="/me" aria-current="page">Characters</a></nav>
+    <nav aria-label="Pages"><a href="/">Builds</a><a href="/items">Items</a><a href="/prices">Prices</a><a href="/me" aria-current="page">Characters</a></nav>
   </header>
   <p class="summary" id="summary"></p>
   <section class="card" id="add" aria-label="Add your character" hidden></section>
@@ -429,7 +429,7 @@
 <script>
 // `others` is null until it was chosen here, so the first visit starts with the published characters
 const state = { you: "", others: null, adding: false, data: null, tab: "overview", layout: null, view: null, show: "all", person: null, like: 50, tour: [], way: null, slot: "", pinned: null, sort: false, plans: {}, held: null, joining: null };
-const remembered = "meta-radar.compare";
+const remembered = COMPARED;
 const tabs = { overview: "Overview", tree: "Passive tree", skills: "Skills and gems", gear: "Gear" };
 const away = (href, textContent, ariaLabel = textContent) => el("a", { href, target: "_blank", rel: "noopener noreferrer", textContent: `${textContent} ↗`, ariaLabel });
 const money = price => price.exalted === null || price.divine >= 1 ? `${+price.divine.toPrecision(3)} Divine` : `${Math.round(price.exalted).toLocaleString("en")} Exalted`;
@@ -470,30 +470,52 @@ function drawAdd(first) {
     first ? null : el("div", { className: "row" }, el("button", { textContent: "Close", onclick: () => { state.adding = false; $("add").hidden = true; } }))].filter(Boolean));
 }
 
+// Which build a character plays decides who is put beside it, so those are chosen again
+async function correctSkill(id, skill) {
+  try {
+    const answer = await fetch(`/api/characters/${id}/skill`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ skill }) });
+    if (!answer.ok) throw new Error((await answer.json()).detail);
+    state.others = null;
+    await load();
+  } catch (error) { failed(error); }
+}
+
 function drawPick() {
-  const { choices, build } = state.data, [main, ...others] = people(), chosen = new Set(others.map(one => one.id));
+  const { choices, build, own_skills: skills, plays } = state.data, [main, ...others] = people(), chosen = new Set(others.map(one => one.id));
+  const mine = choices.find(one => one.id === main.id), alike = one => one.build === mine.build && one.id !== main.id;
   const toggle = id => {
     if (!chosen.delete(id)) chosen.add(id);
     state.others = [...chosen];
     load().catch(failed);
   };
   const chip = one => el("button", { className: "chip", ariaPressed: String(chosen.has(one.id)), onclick: () => toggle(one.id),
-    // The last one stays, as there has to be someone to compare with
-    disabled: chosen.has(one.id) && chosen.size === 1 }, `${chosen.has(one.id) ? "✓ " : ""}${one.name}`,
-    el("span", { className: "muted small", textContent: `${one.level}${one.saved ? "" : `, ${build} creator`}` }));
+    // With nobody chosen, those who play the same build come back, so the last one stays
+    disabled: chosen.has(one.id) && chosen.size === 1 && choices.some(alike) }, `${chosen.has(one.id) ? "✓ " : ""}${one.name}`,
+    el("span", { className: "muted small", textContent: `${one.level}${one.saved ? alike(one) ? "" : `, ${one.skill || "skill not known"}` : `, ${one.skill} creator`}` }));
+  const offered = choices.filter(one => one.id !== main.id && (one.saved || alike(one))), [same, rest] = [offered.filter(alike), offered.filter(one => !alike(one))];
   $("pick").replaceChildren(el("section", { className: "card" },
     el("div", { className: "pick" },
       el("span", { textContent: "Main character" }),
       el("div", { className: "main-pick" }, el("select", { ariaLabel: "Main character", onchange: event => {
-        // The old main character takes the new one's place beside it
-        const next = event.target.value;
-        state.others = chosen.has(next) ? [main.id, ...[...chosen].filter(id => id !== next)] : [...chosen];
+        // The old main character takes the new one's place beside it. With another build, it starts with those who play that one.
+        const next = event.target.value, other = choices.find(one => one.id === next).build !== mine.build;
+        state.others = other ? null : chosen.has(next) ? [main.id, ...[...chosen].filter(id => id !== next)] : [...chosen];
         state.you = next;
         load().catch(failed);
-      } }, ...choices.map(one => el("option", { value: one.id, selected: one.id === main.id, textContent: `${one.name}, level ${one.level} ${one.class}` }))),
+      } }, ...choices.map(one => el("option", { value: one.id, selected: one.id === main.id, textContent: `${one.name}, level ${one.level} ${one.class}${one.skill ? `, ${one.skill}` : ""}` }))),
         main.url && main.saved_at ? away(main.url, `Update ${main.name} on poe.ninja`) : null, away("https://poe.ninja/poe2/builds", "Find players on poe.ninja")),
-      el("span", { textContent: "Compared with" }),
-      el("div", { className: "chips", role: "group", ariaLabel: "Compared with" }, ...choices.filter(one => one.id !== main.id).map(chip),
+      el("span", { textContent: "Main skill" }),
+      el("div", { className: "main-pick" }, skills.length && main.saved_at ? el("select", { ariaLabel: "Main skill", onchange: event => correctSkill(main.id, event.target.value) },
+          ...(build.skill ? [] : [el("option", { value: "", selected: true, textContent: "Choose it" })]),
+          ...(build.skill && !skills.some(one => one.name === build.skill) ? [el("option", { value: "", selected: true, textContent: build.skill })] : []),
+          ...skills.map(one => el("option", { value: one.id, selected: one.name === build.skill, textContent: one.name }))) : el("strong", { textContent: build.skill }),
+        el("span", { className: "muted small", textContent: plays ? "You chose this." : "As its code says. Change it if that is wrong." }),
+        plays ? el("button", { className: "chip", textContent: "Go by its code", onclick: () => correctSkill(main.id, "") }) : null),
+      el("span", { textContent: "Same build" }),
+      el("div", { className: "chips", role: "group", ariaLabel: "Compare with the same build" }, ...(same.length ? same.map(chip) : [el("span", { className: "muted small", textContent: `Nobody else here plays ${build.skill || "this skill"} on ${build.where}.` })])),
+      rest.length ? el("span", { textContent: "Other builds" }) : null,
+      rest.length ? el("div", { className: "chips", role: "group", ariaLabel: "Compare with other builds" }, ...rest.map(chip)) : null,
+      el("span"), el("div", { className: "chips" },
         el("button", { className: "chip add", textContent: "+ Add a character", onclick: () => { state.adding = true; drawAdd(false); $("add").scrollIntoView({ block: "nearest" }); } }))),
     el("details", {}, el("summary", { textContent: "Remove a saved character" }), el("div", { className: "row" }, ...choices.filter(one => one.saved).map(one => el("button", { textContent: `Remove ${one.name}`, onclick: async () => {
       if (!confirm(`Remove ${one.name} from this app? You can load it again from poe.ninja.`)) return;
@@ -537,7 +559,8 @@ function drawOverview() {
 function drawPoints() {
   const all = people(), [main] = all, scored = state.data.points.map((row, index) => ({ ...row, index, name: all[index].name })).filter(row => row.total !== null).sort((a, b) => b.total - a.total);
   const left = all.filter((_, index) => state.data.points[index].total === null).map(one => one.name);
-  const without = left.length ? el("p", { className: "muted small", textContent: `${list(left)} ${left.length === 1 ? "has" : "have"} no points, as ${left.length === 1 ? "that code does" : "those codes do"} not hold damage or health. Characters loaded from poe.ninja do.` }) : null;
+  const without = left.length ? el("p", { className: "muted small", textContent: `${list(left)} ${left.length === 1 ? "has" : "have"} no points, as ${left.length === 1 ? "its code gives" : "their codes give"} no figure for damage or for health.` }) : null;
+  if (all.length < 2) return null;
   if (scored.length < 2) return el("section", { className: "card" }, el("h2", { textContent: "Points" }), el("p", { className: "muted", textContent: "Put a player from poe.ninja beside you to see who is furthest along." }), without);
   const [best] = scored, mine = scored.find(row => row.index === 0);
   const gap = mine && best.index ? mine.parts.map((part, at) => ({ ...part, short: best.parts[at].points - part.points })).sort((a, b) => b.short - a.short)[0] : null;
@@ -556,6 +579,7 @@ function drawPoints() {
 // Where the others get each resistance, the place that gives the most first
 function drawResistances() {
   const [main, ...others] = people(), many = others.length;
+  if (!many) return null;
   return el("section", { className: "card" }, el("h2", { textContent: "Where resistance comes from" }),
     el("p", { className: "muted small", textContent: `The place that gives the others the most comes first, with what it gives on average. Finishing the campaign takes 60% away from each, so 75% on the character screen needs 135% in total.` }),
     el("div", { className: "elements" }, ...state.data.resistances.map(({ element, places }) => el("div", { data: { tint: element } }, el("h3", {}, sign(element), el("span", { className: "tint", textContent: `${element} resistance` })),
@@ -688,10 +712,16 @@ function drawWay(step) {
 const tinted = (text, own = false) => text.split(/(-?\d+%)/).map((part, index) => index % 2 ? el(own && index === 1 ? "mark" : "span", { className: "tint", textContent: part }) : part);
 
 function drawNext() {
-  const steps = state.data.next, [main, ...others] = people();
+  const steps = state.data.next, main = people()[0], { peers, build } = state.data, others = peers.map(index => people()[index]), apart = people().filter((_, index) => index && !peers.includes(index));
+  const what = `${build.skill || "the same skill"} on ${build.where}`;
+  // Without anyone who plays the same build there is nothing to learn from, which is not the same as nothing missing
+  const alone = others.length ? null : el("p", {}, el("strong", { textContent: `Needs more characters. ` }), build.skill ? `Nobody beside ${main.name} plays ${what}, so this only shows gaps in its own numbers. Load one or more who do: ` : "Choose the main skill above first. ",
+    build.skill ? away("https://poe.ninja/poe2/builds", "Find players on poe.ninja") : null);
+  const other = apart.length && others.length ? ` ${list(apart.map(one => one.name))} ${apart.length === 1 ? "plays" : "play"} another build, so ${apart.length === 1 ? "that one is" : "those are"} only shown in the tables.` : "";
   const from = others.length > 1 ? `A suggestion needs more than half of the ${others.length} others to agree.` : others.length ? `They come from ${others[0].name}.` : "";
   return el("section", { className: "card" }, el("h2", { textContent: `What ${main.name} could do next` }),
-    el("p", { className: "muted small", textContent: steps.length ? `In the order we would do it. ${from} For passives, the colour is the kind of point most of them spent. Weapon sets are matched by the weapons in them, as not everyone keeps them in the same set. The moving line on each small map is the way from ${main.name}'s tree, and the number is how many points it takes.` : "Nothing big is missing. The other tabs show the smaller differences." }),
+    alone,
+    alone ? null : el("p", { className: "muted small", textContent: steps.length ? `In the order we would do it. ${from}${other} For passives, the colour is the kind of point most of them spent. Weapon sets are matched by the weapons in them, as not everyone keeps them in the same set. The moving line on each small map is the way from ${main.name}'s tree, and the number is how many points it takes.` : "Nothing big is missing. The other tabs show the smaller differences." }),
     steps.some(step => step.number) ? kindsKey() : null,
     el("ol", { className: "next" }, ...steps.map(step => el("li", { data: step.element ? { tint: step.element } : {} }, step.element ? sign(step.element) : art(step.url, "passive", step.title),
       el("div", {}, el("strong", {}, ...(step.element ? tinted(step.title) : [step.title])), el("span", { className: "pill", textContent: step.kind }), ...(step.number ? spendOn(passiveOf(step.number)) : []), el("p", {}, ...(step.element ? tinted(step.why, true) : [step.why])),
@@ -730,12 +760,13 @@ function drawSkills() {
   const own = skill => skill.gems.filter(gem => gem.cells[0]).length;
   const block = skill => { const { order, gems } = laidOut(skill); return el("tbody", {},
     el("tr", { className: "skill" }, el("th", { colSpan: total + 1, scope: "rowgroup" }, el("span", {}, art(skill.url, "skill", skill.name), skill.name,
-      el("span", { className: "pill", textContent: skill.count === total ? `All ${total} use it` : `${skill.count} of ${total} use it` })))),
+      total === 1 ? null : el("span", { className: "pill", textContent: skill.count === total ? `All ${total} use it` : `${skill.count} of ${total} use it` })))),
     el("tr", { className: "who" }, ...order.map(index => [skill.cells[index], index]).map(([cell, index]) => el("td", {}, tag(all[index].name, index),
       line(cell ? `Level ${cell.level}${cell.quality ? `, ${cell.quality}% quality` : ""}${skill.gems.some(gem => gem.cells[index]) ? "" : ", no supports"}` : "Not used", "muted small"),
       state.sort && index && cell && own(skill) ? el("div", { className: "small match" }, el("b", { textContent: `${matches(skill, index)} of ${own(skill)}` }), " gems match") : null)), el("td")),
     ...gems.map(gem => gemRow(gem, skill, order))); };
   const columns = () => el("colgroup", {}, ...all.map(() => el("col", { className: "one" })), el("col", { className: "tag" }));
+  if (total === 1) return [el("section", { className: "card" }, el("h2", { textContent: "Skills" }), el("p", { className: "muted small", textContent: "Put someone beside this character to see which gems they share." }), wide("skills", columns(), ...state.data.skills.map(block)))];
   const several = state.data.skills.filter(skill => skill.count > 1), single = state.data.skills.filter(skill => skill.count === 1);
   return [el("section", { className: "card" }, el("div", { className: "sort-head" }, el("h2", { textContent: "Skills in common" }),
       el("button", { type: "button", className: "chip", ariaPressed: String(state.sort), title: `Puts whoever's gems match ${all[0].name}'s most right beside it, skill by skill`, textContent: `${state.sort ? "✓ " : ""}Sort by most matches`, onclick: () => setSort(!state.sort) })),
@@ -1219,7 +1250,7 @@ function bestOf(row) {
 
 function drawBoard(slot) {
   const all = people(), others = slot.wearers, own = slot.items[0];
-  if (!others) return el("p", { className: "muted", textContent: "None of the others has a rare or magic item here, so there are no popular mods." });
+  if (!others) return el("p", { className: "muted", textContent: all.length === 1 ? "Nobody is beside this character, so there are no popular mods." : "None of the others has a rare or magic item here, so there are no popular mods." });
   const worn = slot.items.map((item, at) => ({ item, at })).slice(1).filter(({ item }) => item && item.kind !== "unique");      // in the order of the cards
   const pop = row => {
     const best = bestOf(row), usable = row.generation !== "added", show = from => usable ? roll(row, from) : el("span", { className: "none", textContent: row.cells[from].amount });
@@ -1637,11 +1668,11 @@ function drawTree() {
   const other = state.person ? all[state.person].name : null, alone = state.person === 0, way = state.way && wayTo(state.way);
   return [el("section", { className: "card stack" }, el("h2", { textContent: way ? `The way to ${way.stops.at(-1)[4]}: ${pointsOf(way.stops.length - 1, way.set)} from ${all[0].name}'s tree` : other ? `${other}'s tree beside ${all[0].name}'s` : alone ? `${all[0].name}'s tree` : "Passive trees, stacked" }),
     el("div", { className: "filters" },
-      el("div", { className: "chips", role: "group", ariaLabel: "Whose tree" }, ...all.map((one, index) => chip(one.name, state.person === index, { person: index, show: "all" })), chip("Stack everyone", state.person === null, { person: null })),
+      el("div", { className: "chips", role: "group", ariaLabel: "Whose tree" }, ...all.map((one, index) => chip(one.name, state.person === index, { person: index, show: "all" })), all.length > 1 ? chip("Stack everyone", state.person === null, { person: null }) : null),
       alone ? null : el("div", { className: "chips", role: "group", ariaLabel: "Which passives" }, ...Object.entries(filters).map(([id, [text]]) => chip(text(all[0].name), state.show === id, { show: id })))),
     alone ? kindsKey() : null,
     el("p", { className: "legend" }, alone ? null : key("shared", other ? "Both have" : `${all[0].name} and others`), way ? key(`set${way.set}`, "The moving line: to take, in order") : null, alone ? null : key("others", other ? `${other} has, ${all[0].name} doesn't` : `Others, not ${all[0].name}`), alone ? null : key("mine", `Only ${all[0].name}`),
-      el("span", { className: "muted", textContent: way ? `The filled number at its end is points to spend. The other numbers are how many of the ${total} took that passive.` : `${state.person === null ? "Brighter and thicker means more of them took it. " : other ? `While it plays, a blue ring shows where ${other} branches off. ` : ""}The number is how many of the ${total} took it.` })),
+      el("span", { className: "muted", textContent: way ? `The filled number at its end is points to spend. ${total > 1 ? `The other numbers are how many of the ${total} took that passive.` : ""}` : `${state.person === null ? "Brighter and thicker means more of them took it. " : other ? `While it plays, a blue ring shows where ${other} branches off. ` : ""}${total > 1 ? `The number is how many of the ${total} took it.` : ""}` })),
     el("div", { className: "player-bar", id: "player-bar" }),
     el("div", { className: "tree-layout" }, el("div", { className: "tree-board", id: "tree-board" }, el("div", { className: "tree-zoom", id: "tree-zoom" })),
       el("div", { className: "nodes" }, ...(rows.length ? rows : [none("None of the notables or keystones fit this choice.")]))))];
@@ -1696,7 +1727,7 @@ async function load(loaded = "") {
     data = await ask();
   }
   state.data = data;
-  $("summary").textContent = data.people ? "" : `See what your ${data.character} is missing, next to characters that play ${data.build}.`;
+  $("summary").textContent = data.people ? "" : "See what your character is missing, next to others that play the same build.";
   if (!data.people || state.adding) drawAdd(!data.people); else $("add").hidden = true;
   if (!data.people) {
     $("character").textContent = "";

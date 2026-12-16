@@ -44,7 +44,7 @@ def db():
 
 def build(*wants, gear=("Two Hand Sword", "Buckler")):
     return builds.Build.model_validate({
-        "name": "T", "character": "C", "reviewed_for": "1.0", "summary": "S", "gear": list(gear),
+        "name": "T", "key": {"skill": "EvisceratePlayer", "ascendancy": "Duelist1"}, "character": "C", "reviewed_for": "1.0", "summary": "S", "gear": list(gear),
         "jobs": [{"id": "j", "name": "J", "why": "W", "wants": list(wants), "options": [
             {"name": "O", "gives": "G", "needs": ["N"], "evidence": [{"keyword": "ParriedDebuff", "says": "Attack"}]}]}]})
 
