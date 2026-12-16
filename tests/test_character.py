@@ -186,7 +186,7 @@ def test_only_the_same_build_gives_advice(client, monkeypatch, tmp_path):  # noq
     assert [one["name"] for one in mine["people"]] == ["Evis", "One"] and mine["peers"] == [1]
 
     alone = compare(sunder)                                    # nobody else here plays Sunder, so nobody gives advice
-    assert alone["build"] == {"address": "Duelist1-SunderPlayer", "skill": "Sunder", "where": "Master at Arms", "full": False}
+    assert alone["build"] == {"address": "Duelist1-SunderPlayer", "skill": "Sunder", "where": "Master at Arms", "ascended": True, "full": False}
     assert [one["name"] for one in alone["people"]] == ["Mace"] and alone["peers"] == [] and alone["next"] == [] and alone["ascendancy"] == []
     assert alone["own_skills"] == [{"id": "SunderPlayer", "name": "Sunder"}, {"id": "EvisceratePlayer", "name": "Eviscerate"}]
     beside = compare(sunder, evis, "test-0", "eviscerate-0")   # others can still be put beside it, without their advice

@@ -3,7 +3,7 @@
 import re
 from types import SimpleNamespace
 
-from . import art, builds, catalog, character, gear, prices, published, view, wording
+from . import art, builds, catalog, character, gear, prices, view, wording
 from .character import SET_OF, Character, Side
 
 
@@ -116,5 +116,4 @@ def page(s: view.Subject, one: catalog.Playing, saved: list[Side], you: str) -> 
         "apart": [{"name": side.name, "why": character.outside(s, side, people[0])} for side in apart],
         # The same skill on another ascendancy can be compared for gems and gear, but says nothing about this ascendancy
         "elsewhere": [{"where": where, "names": names} for where, names in elsewhere.items()],
-        "skills": _skills(s, one, characters), "uniques": _uniques(s, characters), "ascendancy": _ascendancy(s, characters),
-        "videos": published.creators(s.db, one.ascendancy_name, one.skill_name) if one.ascendancy_name else []}}
+        "skills": _skills(s, one, characters), "uniques": _uniques(s, characters), "ascendancy": _ascendancy(s, characters)}}

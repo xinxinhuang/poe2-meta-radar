@@ -30,7 +30,7 @@ sources:
     files: [base_items, mods, mods_by_base, uniques, skill_gems, skills, keywords, passive_skill_trees/Default, ascendancies, stat_translations/stat_descriptions]
     how: download only when the version on the index page changes
     evidence: fetched all ten files; index page says 1.0.0.4
-    limits: pictures are GGG's art, for use on this PC only; fetch each one once, and only those a build or a saved character shows
+    limits: pictures are GGG's art, for use on this PC only; fetch each one once, and only those a build, the list of published builds or a saved character shows
 
   poe2db_images:
     status: automatic

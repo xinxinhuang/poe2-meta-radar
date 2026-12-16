@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Builds, POE2 Meta Radar</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  main { max-width: 1240px; }
+  section { margin-top: 26px; }
+  .find input { height: 46px; width: 100%; max-width: 520px; padding: 0 14px; margin-top: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
+
+  /* Every class with its ascendancies */
+  .menu { margin: 14px 0 0; padding: 14px 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(176px, 1fr)); gap: 14px 18px; }
+  .menu .all { grid-column: 1 / -1; width: fit-content; }
+  .menu > div { display: grid; gap: 4px; align-content: start; }
+  .pick { display: flex; align-items: center; gap: 9px; width: 100%; padding: 4px 8px; border: 1px solid transparent; border-radius: 9px; background: none; text-align: left; font-size: 14px; line-height: 1.25; }
+  .pick:hover { background: var(--wash); }
+  .pick[aria-pressed="true"] { border-color: var(--accent); background: var(--wash); box-shadow: 0 0 0 1px var(--accent); }
+  .pick .art { width: 32px; height: 32px; border-width: 1px; }
+  .pick .muted { margin-left: auto; }
+  .pick.class { font-weight: 600; }
+  @media (max-width: 600px) {
+    .menu { grid-template-columns: 1fr 1fr; padding: 12px 8px; gap: 12px 4px; }
+    .pick { gap: 7px; padding: 4px 6px; }
+    .pick .art { width: 26px; height: 26px; }
+  }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; margin-top: 12px; }
+  .build { display: flex; gap: 14px; align-items: center; min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; }
+  .build:hover { border-color: var(--accent); }
+  .build > span:last-child { display: grid; gap: 2px; min-width: 0; }
+  .build strong { font-size: 16px; line-height: 1.25; }
+  .build .art { width: 60px; height: 60px; }
+  .build .art img { padding: 0; object-fit: cover; }
+  .pills { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 4px; }
+  .pill { display: inline-flex; padding: 1px 7px; border: 1px solid var(--border); border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 1.5; color: var(--ink-2); white-space: nowrap; }
+  .pill.accent { color: var(--accent); border-color: var(--accent); }
+  .top .build { padding: 18px; }
+  .top .build .art { width: 84px; height: 84px; }
+  .top .build strong { font-size: 18px; }
+  .rank { font-size: 26px; font-weight: 700; color: var(--ink-2); min-width: 20px; text-align: center; }
+  .rest .cards { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+  .rest .build { padding: 8px 10px; gap: 10px; }
+  .rest .build .art { width: 40px; height: 40px; }
+  .rest .build strong { font-size: 14px; }
+  footer { margin-top: 30px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title">Builds</h1><span class="muted" id="character"></span>
+    <nav aria-label="Pages"><a href="/" aria-current="page">Builds</a><a href="/items">Items</a><a href="/prices">Prices</a><a href="/me">Characters</a></nav>
+  </header>
+  <p id="summary"></p>
+  <div id="yours"></div>
+  <div class="find"><input id="find" type="search" placeholder="Search all builds, such as Cyclone or Titan" aria-label="Search all builds" autocomplete="off"></div>
+  <div class="card menu" id="menu" role="group" aria-label="Choose a class or an ascendancy"></div>
+  <div id="lists" aria-live="polite"></div>
+  <footer class="muted small" id="footer"></footer>
+</main>
+<script src="/app.js"></script>
+<script>
+// Links saved before the price page moved
+if (location.hash.includes("kind=")) location.replace("/prices" + location.hash);
+
+const state = { data: null, scope: new URLSearchParams(location.search).get("in") ?? "" };
+const DEPTH = { full: "Full page", basic: "Basic page", listed: "Only listed" };
+const count = (number, one, several = `${one}s`) => `${number} ${number === 1 ? one : several}`;
+const day = text => new Date(`${text}T12:00`).toLocaleDateString("en", { day: "numeric", month: "long" });
+
+function card(build, rank) {
+  const published = build.creators ? [count(build.creators, "creator"), build.new === build.creators ? (build.creators > 1 ? "all new this week" : "new this week") : build.new ? `${build.new} new this week` : null] : ["Not on the published list"];
+  return el("a", { className: "build", href: `/?${new URLSearchParams({ build: build.address })}` }, rank ? el("span", { className: "rank", textContent: rank, ariaLabel: `Place ${rank}` }) : null,
+    art(build.url, "skill", build.skill),
+    el("span", {}, el("strong", { textContent: build.skill }), el("span", { className: "muted small", textContent: build.ascendancy ? build.where : `${build.where}, ascendancy not named` }),
+      el("span", { className: "small", textContent: published.filter(Boolean).join(", ") }),
+      el("span", { className: "pills" }, build.depth === "listed" ? null : el("span", { className: `pill${build.depth === "full" ? " accent" : ""}`, textContent: DEPTH[build.depth] }),
+        build.characters ? el("span", { className: "pill", textContent: `${count(build.characters, "character")} here` }) : null,
+        build.known ? null : el("span", { className: "pill", textContent: "Not a skill name in the game data" }))));
+}
+
+const block = (name, title, note, cards) => el("section", { className: name }, el("h2", { textContent: title }), note ? el("p", { className: "muted small", textContent: note }) : null, el("div", { className: "cards" }, ...cards));
+
+function drawMenu() {
+  const { menu, builds } = state.data;
+  const pick = (id, className, ...children) => el("button", { type: "button", className: `pick ${className}`, ariaPressed: String(state.scope === id), data: { scope: id }, onclick: () => choose(id) }, ...children);
+  $("menu").replaceChildren(pick("", "all class", "All ascendancies", el("span", { className: "muted small", textContent: builds.length })),
+    ...menu.map(one => el("div", {}, pick(one.id, "class", one.name),
+      ...one.ascendancies.map(own => pick(own.id, "", art(own.url, "ascendancy", own.name), own.name, el("span", { className: "muted small", textContent: own.builds }))))));
+}
+
+function drawLists() {
+  const { data } = state, find = $("find").value.trim().toLowerCase(), of = new Map(data.builds.map(build => [build.address, build]));
+  $("yours").replaceChildren(...(data.yours.length ? [block("yours", "Played by the characters you saved", "", data.yours.map(address => card(of.get(address))))] : []));
+  if (find) {
+    const words = find.split(/\s+/), found = data.builds.filter(build => words.every(word => `${build.skill} ${build.where} ${build.class}`.toLowerCase().includes(word)));
+    return $("lists").replaceChildren(block("rest", found.length ? `${count(found.length, "build")} found` : "No build found",
+      found.length ? "From every class and ascendancy." : "Nobody on the list has published it, and no character here plays it. It can still exist: the list is a sample.", found.map(build => card(build))));
+  }
+  const where = data.scope_name ? ` on ${data.scope_name}` : "", shown = new Set([...data.top.map(one => one.address), ...data.fresh]);
+  const rest = data.builds.filter(build => !shown.has(build.address) && ["", build.ascendancy, build.class].includes(data.scope));
+  const tied = data.top.length > 3 ? ` ${count(data.top.length, "build")} are shown, as the ones in place ${data.top.at(-1).rank} are level.` : "";
+  $("lists").replaceChildren(...[
+    data.top.length ? block("top", `Top ${Math.min(3, data.top.length)}${where}`, `The builds that most creators have published this league. A creator counts once, however many videos they made.${tied}`, data.top.map(one => card(of.get(one.address), one.rank)))
+      : el("section", {}, el("h2", { textContent: `No top builds${where} yet` }), el("p", { className: "muted small", textContent: "No build here has been published by two creators or more." })),
+    data.fresh.length ? block("fresh", data.rising ? "Rising" : "New this week", data.rising ? "More creators published these for the first time in the last 7 days than in the 7 days before. The biggest gain comes first; after that fewer creators in all, then the newest video."
+      : `Below the top, by how many creators published them for the first time in the last 7 days. If level, fewer creators in all come first, then the newest video. New does not mean growing: this becomes “Rising” once we hold ${data.rising_after} days of the list. We have ${data.days}.`, data.fresh.map(address => card(of.get(address)))) : null,
+    rest.length ? block("rest", data.top.length || data.fresh.length ? `The other ${rest.length}${where}` : `All ${rest.length}${where}`, "Most creators first, then by name.", rest.map(build => card(build))) : null].filter(Boolean));
+}
+
+async function load() {
+  let you = "";
+  try { you = JSON.parse(localStorage.getItem(COMPARED))?.you ?? ""; } catch { /* then the first one saved */ }
+  const asked = state.scope, response = await fetch(`/api/builds?${new URLSearchParams({ in: asked, you })}`), data = await response.json();
+  if (!response.ok) throw new Error(data.detail);
+  if (asked !== state.scope) return;      // another one was chosen meanwhile
+  state.data = data;
+  $("character").textContent = data.league;
+  $("summary").textContent = data.days ? "Pick an ascendancy, or open a build to see what we know about it." : "The published list has not been read yet. It is read once a day, with the prices.";
+  drawMenu();
+  drawLists();
+  $("footer").replaceChildren(
+    el("p", {}, "This counts what creators publish, not what players play. The list is a sample from ", el("a", { href: "https://www.poebuilds.cc/poe2/skills", target: "_blank", rel: "noopener noreferrer", textContent: "poebuilds.cc ↗" }),
+      data.days ? `, read once a day${data.days > 1 ? ` since ${day(data.first_day)}` : ""}, last on ${day(data.last_day)}.` : "."),
+    data.unsorted ? el("p", { textContent: `${count(data.unsorted, "video")} without a skill ${data.unsorted === 1 ? "is" : "are"} left out. Videos that only name a class are listed under it, and count for no ascendancy and no top 3.` }) : "",
+    data.fetching ? el("p", { textContent: "Some pictures are still being fetched. Reload in a few minutes to see them." }) : "",
+    el("p", { textContent: "This product isn’t affiliated with or endorsed by Grinding Gear Games in any way. Game art belongs to Grinding Gear Games." }));
+}
+
+function choose(scope) {
+  state.scope = scope;
+  $("find").value = "";
+  history.pushState(null, "", scope ? `/?${new URLSearchParams({ in: scope })}` : "/");
+  refresh(true);
+}
+
+async function refresh(focus = false) {
+  try {
+    await load();
+    if (focus) $("menu").querySelector(`[data-scope="${state.scope}"]`)?.focus({ preventScroll: true });
+  } catch (error) {
+    $("title").textContent = "The builds could not be loaded";
+    $("summary").textContent = error instanceof TypeError ? "The app is not responding. Is it still running?" : error.message;
+  }
+}
+
+addEventListener("popstate", () => { state.scope = new URLSearchParams(location.search).get("in") ?? ""; refresh(); });
+$("find").addEventListener("input", () => state.data && drawLists());
+refresh();
+</script>
+</body>
+</html>

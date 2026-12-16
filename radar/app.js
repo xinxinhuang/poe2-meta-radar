@@ -106,14 +106,14 @@ function whose() {
   try { return { ...asked, you: JSON.parse(localStorage.getItem(COMPARED))?.you ?? "" }; } catch { return asked; }
 }
 
+const pageOf = build => `/?${new URLSearchParams({ build: build.address })}`;
 const buildLink = (page, one) => el("a", { href: `${page}?${new URLSearchParams({ build: one.address })}`, textContent: `${one.skill}, ${one.where}` });
 
-// For a build without a page of its own: what there is instead
-function noPage(page, { build, full_builds }, missing) {
-  return [el("h2", { textContent: build?.skill ? `${build.skill} on ${build.where} has ${missing} yet` : "Which build do you play?" }),
-    el("p", {}, build?.skill ? "Compare those who play it on the " : "Your main character's code names no main skill. Choose it on the ", el("a", { href: "/me", textContent: "Characters page" }), ".",
-      ...(build?.skill && page !== "/" ? [" What they use is on ", el("a", { href: `/${location.search}`, textContent: "its own page" }), "."] : [])),
-    full_builds.length ? el("p", {}, `Builds that have one: `, ...full_builds.flatMap((one, index) => [index ? " · " : "", buildLink(page, one)])) : null].filter(Boolean);
+// On the Items page, for a build without a file: what there is instead
+function noItems({ build, full_builds }) {
+  return [el("h2", { textContent: build?.skill ? `${build.skill} on ${build.where} has no list of items to look for yet` : "Which build do you play?" }),
+    el("p", {}, build?.skill ? "See what we know about it on " : "Your main character's code names no main skill. Choose it on the ", build?.skill ? el("a", { href: pageOf(build), textContent: "its own page" }) : el("a", { href: "/me", textContent: "Characters page" }), "."),
+    full_builds.length ? el("p", {}, `Builds that have one: `, ...full_builds.flatMap((one, index) => [index ? " · " : "", buildLink("/items", one)])) : null].filter(Boolean);
 }
 
 async function loadBuild() {
@@ -122,7 +122,11 @@ async function loadBuild() {
   if (!response.ok) throw new Error(build.detail);
   const full = build.build?.full;
   $("title").textContent = full ? build.name : build.build?.skill || "Builds";
-  $("character").replaceChildren(full ? build.character : build.build?.where ?? "", ...(whose().build ? [" · ", el("a", { href: location.pathname, textContent: "Show my own build" })] : []));
+  const items = location.pathname === "/items", where = full ? build.character : build.build?.where;
+  $("character").replaceChildren(...[where, where && " · ", items ? build.build?.skill && el("a", { href: pageOf(build.build), textContent: "About this build" }) : el("a", { href: "/", textContent: "All builds" }),
+    ...(items && whose().build ? [" · ", el("a", { href: "/items", textContent: "Items for my own build" })] : [])].filter(Boolean));
+  // The Items page follows the build being looked at
+  if (!items) document.querySelector('nav [href^="/items"]').href = `/items?${new URLSearchParams({ build: build.build.address })}`;
   const checked = build.prices_checked && new Date(build.prices_checked).toLocaleString("en", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   $("footer").replaceChildren(
     el("p", {}, full ? el("span", { className: build.check_ok ? "" : "warn", textContent: `${build.check}. ` }) : "", `Game data and pictures for ${build.version}, from RePoE.`),

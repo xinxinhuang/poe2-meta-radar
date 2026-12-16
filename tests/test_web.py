@@ -49,7 +49,7 @@ def client(tmp_path, monkeypatch):
 
 
 def test_the_build_page_shows_items_with_reasons_filter_and_price(client):
-    assert "Build map" in client.get("/").text and "Check a drop" in client.get("/items").text
+    assert 'id="stations"' in client.get("/", params={"build": "any"}).text and "Check a drop" in client.get("/items").text
     assert client.get("/style.css").status_code == client.get("/app.js").status_code == 200
     shown = client.get("/api/build").json()
     assert shown["filter"] == "your filter Mine" and shown["questions"] == []
@@ -188,7 +188,7 @@ def test_the_build_page_offers_ascendancy_paths_and_counts_the_guides(client, mo
     plan["ascendancies"].append({**plan["ascendancies"][0], "id": "Duelist2", "name": "Knight", "builds": 0})
     monkeypatch.setattr(web.builds, "load", lambda file: web.builds.Build.model_validate(plan))
 
-    assert 'id="ascendancy"' in client.get("/").text
+    assert 'id="ascendancy"' in client.get("/", params={"build": "any"}).text
     choices = client.get("/api/build").json()["ascendancies"]
     assert [choice["name"] for choice in choices] == ["Master at Arms", "Knight"]
     asc = choices[0]

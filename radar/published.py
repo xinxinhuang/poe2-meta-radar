@@ -146,16 +146,25 @@ def first_seen(db: sqlite3.Connection, ascendancy: str, skill: str) -> str | Non
            WHERE ascendancy = ? AND skill = ?""", (ascendancy, skill)).fetchone()[0]
 
 
-def creators(db: sqlite3.Connection, ascendancy: str, skill: str) -> list[dict]:
-    """Who has published this build, the newest first, each with their latest video. The list writes Master-at-Arms where the game
-    has Master at Arms."""
-    def plain(name: str | None) -> str:
-        return re.sub(r"[\W_]", "", (name or "").lower())
+def days(db: sqlite3.Connection) -> list[str]:
+    """The days we hold the list of, the first one first."""
+    return [row["day"] for row in db.execute("SELECT day FROM published_days WHERE source = ? ORDER BY day", (SOURCE,))]
 
-    latest: dict[str, dict] = {}
-    for row in db.execute("""SELECT creator, creator_name, title, video, published, ascendancy FROM published_videos JOIN published_skills USING (source, video)
-                             WHERE skill = ? COLLATE NOCASE ORDER BY published DESC, video""", (skill,)):
-        if plain(row["ascendancy"]) == plain(ascendancy):
-            latest.setdefault(row["creator"], {"name": row["creator_name"], "title": row["title"], "published": row["published"],
-                                               "url": f"https://www.youtube.com/watch?v={row['video']}"})
-    return list(latest.values())
+
+def _in_league(label: str, league: str) -> bool:
+    """The list says "1.0 Conquerors" for Conquerors of Wraeclast."""
+    words = re.findall(r"[^\W\d_]+", label.lower())
+    return bool(words) and set(words) <= set(re.findall(r"[^\W\d_]+", league.lower()))
+
+
+def videos(db: sqlite3.Connection, league: str) -> list[sqlite3.Row]:
+    """This league's videos, the newest first, with a row for each skill a video is about."""
+    rows = db.execute("""SELECT video, title, creator, creator_name, class_name, ascendancy, league, published, skill
+                         FROM published_videos JOIN published_skills USING (source, video) ORDER BY published DESC, video""").fetchall()
+    return [row for row in rows if _in_league(row["league"], league)]
+
+
+def unsorted(db: sqlite3.Connection, league: str) -> int:
+    """How many of them the site could not name a skill for."""
+    return sum(_in_league(row["league"], league) for row in db.execute(
+        "SELECT league FROM published_videos v WHERE NOT EXISTS (SELECT 1 FROM published_skills s WHERE s.source = v.source AND s.video = v.video)"))

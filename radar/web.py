@@ -12,7 +12,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import art, basic, builds, catalog, character, gear, levels, neversink, prices, view
+from . import art, basic, builds, catalog, character, gear, levels, neversink, overview, prices, view
 from . import db as database
 from .collector import Collector, SourceStopped
 from .paths import ART_DIR, BUILDS_DIR, CHARACTERS_DIR, DATA_DIR, DB_FILE, SOURCES_FILE
@@ -58,16 +58,21 @@ class Builds:
     saved: list[character.Side]
 
     def file_for(self, one: catalog.Playing) -> tuple[Path, builds.Build] | None:
-        return next(((file, build) for file, build, plays in self.full if catalog.fits(plays, one)), None)
+        saved = [side.playing(self.nothing) for side in self.saved]
+        return next(((file, build) for file, build, plays in self.full if catalog.opens(plays, one, saved)), None)
+
+    def followed(self) -> list[character.Side]:
+        return [side for file, build, _ in self.full for side in character.follow(file, build)]
 
     def main(self, you: str) -> character.Side | None:
         return next((side for side in self.saved if side.id == you), self.saved[0] if self.saved else None)
 
     def asked(self, address: str, you: str) -> catalog.Playing | None:
-        """The build with this address, or else the one your main character plays, or else the first with a full page."""
+        """The build with this address, here or on the published list, or else the one your main character plays, or else the first with a full page."""
         played = [side.playing(self.nothing) for side in self.saved]
         if address:
             found = next((plays for plays in [*(plays for *_, plays in self.full), *played] if plays.address == address), None)
+            found = found or (listed := overview.listed(self.nothing).get(address)) and listed.playing
             if found is None:
                 raise HTTPException(404, "No build here has that address")
             return found
@@ -76,7 +81,7 @@ class Builds:
 
     def facts(self, one: catalog.Playing | None) -> dict:
         """What the pages need to name a build, and which others can be opened."""
-        return {"build": one and {"address": one.address, "skill": one.skill_name, "where": one.where, "full": self.file_for(one) is not None},
+        return {"build": one and {"address": one.address, "skill": one.skill_name, "where": one.where, "ascended": bool(one.ascendancy), "full": self.file_for(one) is not None},
                 "full_builds": [{"address": plays.address, "skill": plays.skill_name, "where": plays.where} for *_, plays in self.full]}
 
 
@@ -104,8 +109,9 @@ def send_page(name: str) -> FileResponse:
 
 
 @app.get("/")
-def map_page() -> FileResponse:
-    return send_page("map.html")
+def builds_page(address: Annotated[str, Query(alias="build")] = "") -> FileResponse:
+    """All builds, or the page of one."""
+    return send_page("map.html" if address else "builds.html")
 
 
 @app.get("/items")
@@ -144,7 +150,7 @@ Address = Annotated[str, Query(alias="build", max_length=200)]     # see catalog
 
 @app.get("/api/build")
 def build(tasks: BackgroundTasks, address: Address = "", you: str = "", mine: Mine = None, ahead: Ahead = 2) -> dict:
-    """A build's page. One without a file gets a basic page, from the characters here that play it."""
+    """A build's page. One without a file gets a basic page, from the characters here that play it, and who has published it."""
     with closing(database.connect(DB_FILE)) as db:
         known = known_builds(db)
         one = known.asked(address, you)
@@ -153,11 +159,27 @@ def build(tasks: BackgroundTasks, address: Address = "", you: str = "", mine: Mi
         home = catalog.of_build(db, asked.version, full[1]) if full else one
         alike = [side.tree for side in known.saved if home and catalog.fits(home, side.playing(asked))]
         found = view.overview(for_player(asked, mine, ahead), asked=levels.Player(mine, ahead) if mine else None, saved=alike)
+        listed = overview.listed(asked).get(home.address) if home else None
+        found |= {"published": listed.creators if listed else [], "known": listed is None or listed.known}
         if one and not full:
             main = known.main(you)
             found |= basic.page(asked, one, known.saved, main.id if main else "")
-            fetch_missing(tasks, asked, [side for side in known.saved if side.playing(asked).same_as(one)])
+            fetch_missing(tasks, asked, character.wanted_pictures(asked, [side.character for side in known.saved if side.playing(asked).same_as(one)]))
         return {**found, **known.facts(one)}
+
+
+@app.get("/api/builds")
+def all_builds(tasks: BackgroundTasks, scope: Annotated[str, Query(alias="in", max_length=60)] = "", you: str = "") -> dict:
+    """The front page. It reads the list and the characters here, and prepares none of the builds."""
+    with closing(database.connect(DB_FILE)) as db:
+        known = known_builds(db)
+        asked, main = replace(known.nothing, art_folder=ART_DIR), known.main(you)
+        try:
+            found = overview.page(asked, scope, [plays for *_, plays in known.full], [side.playing(asked) for side in known.saved],
+                                  [side.playing(asked) for side in known.followed() if side.character not in [own.character for own in known.saved]], main and main.playing(asked))
+        except KeyError:
+            raise HTTPException(404, "No class or ascendancy has that name") from None
+        return {**found, "fetching": fetch_missing(tasks, asked, overview.wanted_pictures(asked))}
 
 
 class Pasted(BaseModel):
@@ -207,15 +229,14 @@ def fetch_pictures(paths: list[str], version: str) -> None:
                 return
 
 
-def missing_pictures(asked: view.Subject, people: list[character.Side]) -> list[str]:
+def missing_pictures(asked: view.Subject, wanted: list[str]) -> list[str]:
     known = {row["path"] for row in asked.db.execute("SELECT path FROM art_missing WHERE version = ?", (asked.version,))} | _asked
-    wanted = character.wanted_pictures(asked, [side.character for side in people])
     return [path for path in wanted if path not in known and not art.file_of(ART_DIR, path).exists()]
 
 
-def fetch_missing(tasks: BackgroundTasks, asked: view.Subject, people: list[character.Side]) -> bool:
+def fetch_missing(tasks: BackgroundTasks, asked: view.Subject, wanted: list[str]) -> bool:
     """Get the pictures we lack once the page has its answer. Returns whether any are on their way."""
-    if missing := missing_pictures(asked, people):
+    if missing := missing_pictures(asked, wanted):
         _asked.update(missing)
         tasks.add_task(fetch_pictures, missing, asked.version)
     return bool(missing) or _fetching.locked()
@@ -230,7 +251,7 @@ def compare(tasks: BackgroundTasks, you: str = "", beside: Annotated[list[str], 
     the saved ones that play it. Nobody else is put beside you unless you choose them. Nothing is compared until one is saved."""
     with closing(database.connect(DB_FILE)) as db:
         known = known_builds(db)
-        followed = [side for file, build, _ in known.full for side in character.follow(file, build)]
+        followed = known.followed()
         everyone = {side.id: side for side in [*known.saved, *followed]}
         if not known.saved:
             return {"choices": []}
@@ -244,7 +265,7 @@ def compare(tasks: BackgroundTasks, you: str = "", beside: Annotated[list[str], 
         people = [main, *others]
         found = {**known.facts(plays), "choices": character.choices(asked, list(everyone.values())), "plays": main.plays,
                  "own_skills": list({skill.name: {"id": skill.id, "name": skill.name} for skill in main.character.skills}.values())}
-        return {**found, "reach": main.character.level + AHEAD, "fetching": fetch_missing(tasks, asked, people),
+        return {**found, "reach": main.character.level + AHEAD, "fetching": fetch_missing(tasks, asked, character.wanted_pictures(asked, [side.character for side in people])),
                 **character.compare(for_player(asked, main.character.level, AHEAD), people)}
 
 

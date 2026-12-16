@@ -2,7 +2,7 @@
 
 import json
 
-from radar import character, facts, published, web, wording
+from radar import character, facts, web, wording
 from radar.db import connect
 from radar.published import record
 from test_character import GREENTUSK, export, gem, pack
@@ -47,8 +47,8 @@ def keeper(client):  # noqa: F811
 def test_a_lone_character_has_a_page_without_advice(client):  # noqa: F811
     with web.closing(connect(web.DB_FILE)) as db:
         db.executemany("INSERT INTO game_texts VALUES ('1.0', 'skill', ?, ?, ?)", [("SunderPlayer", "Sunder", "Slams the / ground.\nMore"), ("HeftPlayer", "Heft", "Hits harder")])
-        record(db, page(section(["Sunder"], card("new", age="1d"), card("old", age="5d"), card("titan", "other", ascendancy="Titan"))).encode(), NOON, web.BUILDS_DIR)
-        assert [(one["name"], one["url"][-3:]) for one in published.creators(db, "Master at Arms", "sunder")] == [("Carn", "new")]
+        db.execute("INSERT OR REPLACE INTO art VALUES ('1.0', 'ascendancy', 'Duelist1', 'Master at Arms', 'Art/a')")
+        record(db, page(section(["Sunder"], card("new", age="1d"), card("old", age="5d"), card("titan", "other", ascendancy="Titan"))).replace("1.0 Conquerors", "1.0 Test").encode(), NOON, web.BUILDS_DIR)
 
     you = keeper(client)("Mace", gem("Leap"), gem("Sunder") + gem("Heft", support=True), nodes="1,2,4,5,7", level=96,
                          items=GREENTUSK.format(1, enchant="", rune=""), slots='<Slot name="Weapon 1" itemId="1"/>')
@@ -63,7 +63,7 @@ def test_a_lone_character_has_a_page_without_advice(client):  # noqa: F811
     assert basic["people"][0]["weapons"][0]["items"][0]["name"] == "Greentusk"
     assert [(point["name"], point["lines"]) for point in basic["ascendancy"]] == [("Manifold Master", [{"text": "third set: 1", "game": False}])]
     assert [(node["name"], node["kind"], node["taken"][0]["set"]) for node in nodes] == [("Giant's Blood", "keystone", 0), ("Overwhelm", "notable", 0)]
-    assert basic["videos"][0]["title"] == "Swords & new"
+    assert [(one["title"], one["url"][-3:], one["first"], one["videos"]) for one in shown["published"]] == [("Swords & new", "new", "2026-12-11", 2)]
 
 
 def test_who_counts_and_how_sure_that_makes_the_page(client):  # noqa: F811

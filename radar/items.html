@@ -145,7 +145,7 @@ function groups(entries) {
 
 function jobPanel(job) {
   return [el("p", { textContent: job.why }),
-    el("p", {}, el("a", { href: `/${location.search}#step=${state.build.jobs.indexOf(job) + 1}`, textContent: "See this step on the map" })),
+    el("p", {}, el("a", { href: `${pageOf(state.build.build)}#step=${state.build.jobs.indexOf(job) + 1}`, textContent: "See this step on the map" })),
     ...job.wants.map(want => el("div", { className: "block" }, el("h2", { textContent: want.name }), el("p", { className: "muted", textContent: want.because }),
       ...(want.items.length ? groups(want.items.map(match => [match, want])) : [el("p", { textContent: want.above ? "Nothing at your level yet." : "Nothing found. The game’s wording may have changed." })]),
       want.above ? el("p", { className: "muted small", textContent: `${want.above} more need${want.above === 1 ? "s" : ""} a higher level than ${state.build.player.reach}.` }) : null))];
@@ -272,7 +272,7 @@ async function load() {
   showPlayer(build.player, reload);
   $("basic").hidden = build.build?.full;
   $("wanted").hidden = !build.build?.full;
-  if (build.build?.full) showPanel(); else $("basic").replaceChildren(...noPage("/items", build, "no list of items to look for"));
+  if (build.build?.full) showPanel(); else $("basic").replaceChildren(...noItems(build));
   if (state.item) check(state.item);
 }
 const reload = reloader(() => state.build.player, load);

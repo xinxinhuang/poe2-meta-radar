@@ -510,6 +510,7 @@ function drawPick() {
           ...(build.skill && !skills.some(one => one.name === build.skill) ? [el("option", { value: "", selected: true, textContent: build.skill })] : []),
           ...skills.map(one => el("option", { value: one.id, selected: one.name === build.skill, textContent: one.name }))) : el("strong", { textContent: build.skill }),
         el("span", { className: "muted small", textContent: plays ? "You chose this." : "As its code says. Change it if that is wrong." }),
+        build.skill ? el("a", { href: pageOf(build), textContent: "About this build" }) : null,
         plays ? el("button", { className: "chip", textContent: "Go by its code", onclick: () => correctSkill(main.id, "") }) : null),
       el("span", { textContent: "Same build" }),
       el("div", { className: "chips", role: "group", ariaLabel: "Compare with the same build" }, ...(same.length ? same.map(chip) : [el("span", { className: "muted small", textContent: `Nobody else here plays ${build.skill || "this skill"} on ${build.where}.` })])),

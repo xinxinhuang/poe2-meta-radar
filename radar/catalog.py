@@ -76,3 +76,9 @@ def files(folder: Path) -> list[tuple[Path, builds.Build]]:
 def fits(full: Playing, one: Playing) -> bool:
     """Whether a character plays the build of a file. Before its first ascendancy, the right class and skill are enough."""
     return full.same_as(one) or bool(one.skill) and not one.ascendancy and (full.skill, full.class_name) == (one.skill, one.class_name)
+
+
+def opens(full: Playing, one: Playing, saved: list[Playing]) -> bool:
+    """Whether a build's address leads to the page of a file. A class alone does so only for a character here that has not ascended yet:
+    videos that name no ascendancy could be about another one."""
+    return full.same_as(one) or fits(full, one) and any(one.same_as(other) for other in saved)

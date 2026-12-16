@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Build map</title>
+<title>Build, POE2 Meta Radar</title>
 <link rel="stylesheet" href="/style.css">
 <style>
   main { max-width: 1240px; }
@@ -237,6 +237,7 @@
       <summary>Questions the game data does not answer</summary>
       <ul class="questions" id="questions"></ul>
     </details>
+    <details class="card" id="published" hidden></details>
     <footer class="muted small" id="footer"></footer>
   </div>
   <section class="card about" id="about" role="dialog" tabindex="-1" hidden></section>
@@ -251,6 +252,7 @@ const KIND = { unique: "Unique", skill: "Skill gem", support: "Support gem", pas
 // step, way, route and link are what the map has lit; matches is what the search found on it
 const state = { build: null, step: -1, way: null, route: null, link: null, matches: null, entries: [], ascendancy: null, tree: 0, layout: null, view: null };
 
+const itemsAt = place => `/items?${new URLSearchParams({ build: state.build.build.address })}#${new URLSearchParams(place)}`;
 const jobAt = step => state.build.jobs[step];
 const stateChip = name => el("span", { className: "chip" }, art(state.build.states[name].picture, "state", name), el("span", { textContent: name }));
 // Anything that opens a card: it lights its part of the map for as long as the card is open
@@ -596,7 +598,7 @@ function aboutStep(step) {
   return [figures(job.picture ? [job.picture] : []), line(`Step ${step + 1} of ${state.build.jobs.length}`, "muted small"), el("h2", { textContent: job.name }),
     el("p", { textContent: job.story }), el("div", { className: "flows" }, flow("Needs", job.uses), flow("Gives", job.makes)),
     job.picture ? adviceFor([job.picture]) : null, ...tradeLinks(job.trades),
-    el("div", { className: "trade" }, el("a", { href: `/items#job=${job.id}`, textContent: "All items for this step" }))];
+    el("div", { className: "trade" }, el("a", { href: itemsAt({ job: job.id }), textContent: "All items for this step" }))];
 }
 
 function aboutWay(step, index) {
@@ -684,7 +686,7 @@ function aboutItem(item) {
     el("h4", { textContent: "What the build wants it for" }),
     el("ul", { className: "needs" }, ...item.reasons.map(reason => el("li", { textContent: reason }))),
     ...tradeLinks([{ label: item.name, url: item.picture.trade }]),
-    el("div", { className: "trade" }, el("a", { href: `/items#item=${encodeURIComponent(item.name)}&level=82`, textContent: "Check it as a drop" }))];
+    el("div", { className: "trade" }, el("a", { href: itemsAt({ item: item.name, level: 82 }), textContent: "Check it as a drop" }))];
 }
 
 let opened = null;  // whatever opened the card that is showing
@@ -836,6 +838,25 @@ const freeNotable = at => state.build.basic.people[at].instilled ? ` Its amulet 
 const outward = (href, text) => el("a", { href, target: "_blank", rel: "noopener noreferrer", textContent: `${text} ↗` });
 const toCharacters = text => el("a", { href: "/me", textContent: text });
 
+// Who has published the build, from the list. Their videos are linked, never read.
+const shortDay = day => new Date(`${day}T12:00`).toLocaleDateString("en", { day: "numeric", month: "short" });
+const publishedBy = () => `${state.build.published.length} ${state.build.published.length === 1 ? "creator has" : "creators have"} published this build`;
+const videos = () => [el("ul", { className: "links" }, ...state.build.published.map(one => el("li", {}, outward(one.url, one.title),
+    line(`${one.name}, ${shortDay(one.published)}${one.videos > 1 ? `. The latest of ${one.videos} videos` : ""}`, "muted")))),
+  el("p", { className: "muted small" }, `The first was on ${shortDay(state.build.published.map(one => one.first).sort()[0])}. As listed by `, outward("https://www.poebuilds.cc/poe2/skills", "poebuilds.cc"), ". Nothing on this page comes from these videos.")];
+
+// A build that is only on the list: nobody here plays it yet
+function drawListed() {
+  const { build, known } = state.build, missing = !known ? ["No page to open. ", `The list calls this ${build.skill}, which is no skill in the game’s files, so no character can be matched with it.`]
+    : !build.ascended ? ["The ascendancy is not named. ", `These videos only say ${build.where}. A character that plays it appears under its own ascendancy.`] : null;
+  $("basic").replaceChildren(
+    el("section", { className: "card" }, el("div", { className: "basic-head" }, el("span", { className: "pill", textContent: "Only listed" }),
+        el("span", { className: "muted small", textContent: "We know that creators publish it, and nothing more yet." })),
+      missing ? el("div", { className: "sure" }, el("p", {}, el("strong", { textContent: missing[0] }), missing[1])) : el("div", { className: "sure" }, el("p", {}, el("strong", { textContent: "Needs a character. " }), "Load one that plays it, and this page shows its skills, gear and passives."),
+        el("p", { className: "small" }, "Find one with ", outward("https://poe.ninja/poe2/builds", "poe.ninja’s builds"), `: pick ${build.where} and ${build.skill}, open a player, and load them on the `, toCharacters("Characters page"), "."))),
+    el("section", { className: "card" }, el("h2", { textContent: publishedBy() }), ...videos()));
+}
+
 function drawBasic() {
   const { basic, build } = state.build, { people } = basic, [lead, ...others] = people, card = (...parts) => el("section", { className: "card" }, ...parts);
   const what = `${build.skill} on ${build.where}`;
@@ -853,9 +874,7 @@ function drawBasic() {
       one.league === "unknown" ? el("span", { className: "muted", textContent: ", league unknown" }) : null))),
     basic.apart.length ? el("p", { className: "muted small", textContent: `Not counted: ${list(basic.apart.map(one => `${one.name} ${one.why}`))}.` }) : null,
     basic.elsewhere.length ? el("p", { className: "muted small" }, `Same skill, other ascendancy: ${list(basic.elsewhere.map(one => `${list(one.names)} (${one.where})`))}. Compare their gems and gear on the `, toCharacters("Characters page"), ". Their ascendancy points say nothing about this build.") : null,
-    basic.videos.length ? el("details", {}, el("summary", { textContent: `${basic.videos.length} ${basic.videos.length === 1 ? "creator has" : "creators have"} published this build` }),
-      el("ul", { className: "links" }, ...basic.videos.map(one => el("li", {}, outward(one.url, one.title), line(`${one.name}, ${new Date(`${one.published}T12:00`).toLocaleDateString("en", { day: "numeric", month: "short" })}`, "muted")))),
-      el("p", { className: "muted" }, "As listed by ", outward("https://www.poebuilds.cc/poe2/skills", "poebuilds.cc"), ". Nothing on this page comes from these videos.")) : null);
+    state.build.published.length ? el("details", {}, el("summary", { textContent: publishedBy() }), ...videos()) : null);
 
   const main = basic.skills.find(skill => skill.main), rest = basic.skills.filter(skill => skill !== main);
   const gem = one => el("li", {}, art(one.url, "support", one.name), el("div", {}, el("strong", { textContent: one.name }), " ", usedBy(one.who), el("p", { textContent: one.says })));
@@ -899,16 +918,18 @@ async function load() {
   state.build = build;
   const full = Boolean(build.build?.full);
   $("basic").hidden = full;
-  $("content").hidden = !full && !build.basic;
   if (!full) for (const part of $("content").children) part.hidden = part.id !== "footer";     // the rest needs a build file; the tree shows itself
-  if (!full && !build.basic) return $("basic").replaceChildren(el("section", { className: "card" }, ...noPage("/", build, "no page of its own")));
+  $("content").hidden = false;
   hideAbout();
   if (!full) {
+    if (!build.basic) return drawListed();
     drawBasic();
     return drawPassives();
   }
   showPlayer(build.player, reload);
-  $("summary").textContent = build.summary;
+  $("summary").replaceChildren(el("span", { className: "pill accent", textContent: "Full page" }), ` ${build.summary}`);
+  $("published").hidden = !build.published.length;
+  if (build.published.length) $("published").replaceChildren(el("summary", { textContent: publishedBy() }), ...videos());
   $("questions").replaceChildren(...build.questions.map(text => el("li", { textContent: text })));
   drawStations();
   drawAscendancy();
