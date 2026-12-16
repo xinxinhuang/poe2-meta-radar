@@ -1,6 +1,6 @@
 # Builds plan: from one build to any build
 
-Written 16 December 2026, revised the same day after a review of the code. Steps A0, L, A and B were approved on 16 December; the table under Steps says what is done. It replaces Step 10 ("a second build: Cyclone") in [MVP_PLAN.md](MVP_PLAN.md).
+Written 16 December 2026, revised the same day after a review of the code. Steps A0, L, A, B, C and D were approved on 16 December; the table under Steps says what is done. It replaces Step 10 ("a second build: Cyclone") in [MVP_PLAN.md](MVP_PLAN.md).
 
 ## The goal
 
@@ -120,8 +120,50 @@ A Path of Building code does not name its league; only a poe.ninja address does.
 - It gets the basic page, the characters and the game's wording. It writes the same kind of file as `eviscerate.yaml`, marked as a draft.
 - **The existing check decides what is proven, not what is true.** `builds.review` checks that the quote behind a claim is in the game's text. It does not prove the advice drawn from that quote is right. A claim that fails the check is dropped or shown as untested. A claim about what players do must come from the characters, with its count; anything else is `untested`.
 - It runs when asked, never for every build. A result is kept until the game version, the characters, the model or the prompt changes; it records which model and prompt made it.
-- How to run it is still open. Claude Code's command line is not installed on this PC, an API key costs money per build, and the local Qwen models are here and free but untested at this, and an agent already installed on the PC is another option. Try lucawzz by hand first and measure.
+- How to run it: see the proposal below.
 - The measure is a fixed set of claims from at least three builds, read by hand once, not one lucky page. Every claim must have evidence; every count must carry its characters; every reference must exist in the game data.
+
+### Proposal for step E (16 December, not approved yet)
+
+**Prove it by hand first, then decide about money.** The app prepares everything the AI may read, as one file. Whoever writes the page gets that file and gives back a draft, and the app checks the draft the same way whoever wrote it. So the quality can be measured on three builds before paying for a button.
+
+| | What is built | Cost to run | Done when |
+|---|---|---|---|
+| **E1** | The packet, the checks, the draft page, and a sheet to mark claims. Claude writes the draft in a Claude Code chat when the user asks, such as "analyse Sunder on Titan". No button on the page | No API bill; it uses the plan Claude Code runs on | The measure of step E: 30 claims from three builds, 9 of 10 right |
+| **E2** | An Analyse button, with the price shown before the press and a monthly limit in the app | See below | A press gives a draft that passes the same checks |
+
+E2 starts only if E1 passes, and needs its own yes. If asking in the chat turns out to be enough, E2 is not needed.
+
+**Ways to write the draft**
+
+| Way | Cost per build | Verdict |
+|---|---|---|
+| Claude in a Claude Code chat | No API bill | **E1.** It is how the Eviscerate page was made. It needs the user to ask here, so it cannot be a button |
+| Claude API, Opus 5.5 | About $1 to $1.50 | **E2.** Needs a Claude Console account, which is separate from claude.ai |
+| Claude API, Sonnet 5.5 | About half of that | Try it on the same three builds in E2, and use it if it passes too |
+| Local Qwen3 14B | Free | Not for the whole page: it holds 40,960 tokens, answer included, and the packet alone is about that. It could be tried on one part at a time, later |
+| agy, the agent on this PC | Not checked | Not proposed. It is made to work on files by itself, which is more than this job needs |
+
+The costs are an estimate, not a measurement: about 50,000 tokens read, 30,000 to 45,000 written with the thinking, and one round of corrections, at $4 and $20 per million tokens for Opus 5.5 (prices as of November 2026). The sizes come from lucawzz's Sunder: 36,000 characters of basic page, 25,000 of gem wording, 15,000 of glossary and a shortened Eviscerate page as the example. E1 measures the real size.
+
+**What the AI reads:** the basic page, the wording of the gems, uniques, ascendancy points and passives these characters use, the glossary entries those texts name, and the rules. Players are "player 1" and "player 2": no names, profile links or video titles. It gets no web access, so everything it says has to come from the packet.
+
+**What it writes:** how the build works as steps, the options for each step, what each needs and costs, setups that combine them, why the ascendancy points and main passives matter, and what it could not answer. It leaves out what it cannot know: prices, trade site codes, amulet recipes, the mini filter and guides. Those parts stay off the page.
+
+**Checks, on top of `builds.review`:**
+
+1. Every quote is in the game's text, as today, and every id is in the packet, not just somewhere in the game data.
+2. Every number in a claim is in one of its quotes. A number that is worked out is marked as untested.
+3. Who uses a thing is counted by the app from the characters. The AI never writes a count.
+4. With fewer than three other characters it explains and never recommends: "player 1 takes this because", not "take this". The app adds "most players" only from its own counts.
+5. The ascendancy points shown are ones a character here really took.
+6. A claim that fails is sent back once, then dropped or shown as untested. The page says how many were dropped.
+
+These catch an invented quote, number or item. They do not catch a wrong conclusion from a right quote, which is why 30 claims are read by a person.
+
+**What the user sees:** the draft looks like the Eviscerate page with a "Draft by AI" label instead of "Full page", how many characters it is from, the date and model, and a Remove button. Nothing in it changes the filter in the game folder. Drafts stay in `data/`, not in Git, and the page says when the game or the characters have changed since.
+
+**The measure:** Sunder on Master at Arms (lucawzz is here), Sunder on Titan and Shadow Assault on Assassin (2 and 3 creators link a code). They are three ascendancies of three classes, and none has a file to copy from. The user loads the last two with Load. Ten claims of each, picked at random by the app, are shown beside their quotes to mark Right, Wrong or Can't tell; "Can't tell" counts as wrong. Claude does not mark its own claims.
 
 ## What the code will need
 
@@ -140,9 +182,10 @@ A Path of Building code does not name its league; only a poe.ninja address does.
 | **B. Basic page** (done 16 Dec) | Made from characters and game data, with the count and levels, working without a build file | lucawzz has a Sunder page without AI, saying it needs more characters |
 | **C. Builds overview** (done 16 Dec) | Ascendancy menu, top 3, new/rising, all builds, search, your own first, an address for each build | Two presses from the home page to any listed build. A tie at the cutoff is shown or broken by a written rule. New is not called rising until 14 days of snapshots exist |
 | **D. Find more** (done 16 Dec) | One press loads a creator's version when its card links a code or has a build page; a press fetches one page for one card | A Sunder card with a code loads without pasting anything, and the page says how many of its cards have codes |
-| **E. Analyse** | AI writes the full page, checked against the game's words | A fixed set of at least 30 claims from three builds: 9 of 10 hold up when read by hand, every claim carries evidence, every count carries its characters |
+| **E1. Analyse, by hand** (proposed 16 Dec) | The packet, the checks, the draft page and the sheet to mark claims; Claude writes the draft when asked in a Claude Code chat | A fixed set of at least 30 claims from three builds: 9 of 10 hold up when read by hand, every claim carries evidence, every count carries its characters |
+| **E2. Analyse, as a button** (only if E1 passes) | The same through the Claude API, with the price shown and a monthly limit | A press gives a draft that passes the same checks, and the limit stops a press |
 
-The order is A0, L, A, B, C, D, E. A0 is separate so the MetaRoad data leaves the files before the rest is built; the Git history still has it, and the repository is private. L needs nothing from A, and every day without it is a day the "rising" list comes later, so it goes second. B before C, so that opening a build from the overview leads somewhere.
+The order is A0, L, A, B, C, D, E1, E2. A0 is separate so the MetaRoad data leaves the files before the rest is built; the Git history still has it, and the repository is private. L needs nothing from A, and every day without it is a day the "rising" list comes later, so it goes second. B before C, so that opening a build from the overview leads somewhere.
 
 ## Not now
 
