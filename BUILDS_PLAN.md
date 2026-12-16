@@ -21,9 +21,9 @@ Written 16 December 2026, revised the same day after a review of the code. Steps
 
 A build is known by the game's own ids for the skill and the ascendancy, not by the names on the cards. Two spellings of one skill must not become two builds. A build file will name the key it belongs to; `eviscerate.yaml` will name Eviscerate on Duelist1. Display names are only for the page.
 
-On the published list, 141 of 144 skill headings match a skill in the game data. "Companion", "Mana Flare" and "Uncategorized" match none, and six names, such as Spark, belong to two ids. A short hand-made table settles these; a heading it does not know is kept in the record and shown as unmatched, never guessed.
+On the published list, 142 of 144 skill headings match a skill in the game data; "Companion" matches none, and "Uncategorized" is the site's heading for videos without a skill. Many names, such as Spark, belong to several ids: the gem, what it triggers, or its totem. All the ids with one gem name count as the same build, so no hand-made table is needed. A heading that matches nothing is kept in the record and shown as unmatched, never guessed.
 
-A card that names only a class (44 of 465, such as "Shadow") is listed under that class and counts for no ascendancy and no top 3.
+A video that names only a class (49 of 691, such as "Shadow") is listed under that class and counts for no ascendancy and no top 3.
 
 A build has one of three depths, and the page always says which:
 
@@ -70,7 +70,7 @@ It measures what is *published*, not what is *played*, and the page must say so.
 
 The lists are a sample. A build with no entry may simply not have been read yet.
 
-A one-off trial on 16 December (465 builds read, not yet stored):
+A one-off trial on 16 December (now day 1 of our own record: 544 cards, 691 videos, 258 creators):
 
 | Top | Creators | New | Creators in 3 days | Before |
 |---|---|---|---|---|
@@ -85,7 +85,7 @@ Freezing Trap (Infiltrator) and Viper Strike (Assassin) also have 7. Sunder on M
 | Source | Use | Verdict |
 |---|---|---|
 | poebuilds.cc `/poe2/skills` | The list: one page, once a day | robots.txt allows it and only closes `/top` and `/new`. No rule against it on its About and Privacy pages; it has no terms page. **The user said yes on 16 December** to reading the list page once a day. Keep it to the list page and never walk the build pages. robots.txt allowing it is not the same as permission, so write to its owner if that seems right; do not hold up the work waiting for a reply. |
-| poebuilds.cc build page | A creator's Path of Building code, for a build the user opens | Same. One page for one press, and only when the player asks for more of that build. 75 of the 465 cards link a code directly, and 148 have a build page. Both Eviscerate creators have no link on their card, and their codes came from their build pages, so a press tries the build page too. How many of the 148 hold a code is not known yet. |
+| poebuilds.cc build page | A creator's Path of Building code, for a build the user opens | Same. One page for one press, and only when the player asks for more of that build. 74 of the 691 videos link a code directly, and 180 have a build page. Both Eviscerate creators have no link on their card, and their codes came from their build pages, so a press tries the build page too. How many of the 180 hold a code is not known yet. |
 | poe.ninja builds | Who really plays what | Still blocked. The Chrome button stays: one press, one character. |
 | MetaRoad | Ladder shares | **Removed on 16 December.** Its terms forbid collecting or reusing its data "by automated or manual means" without permission. This is more than the ladder numbers: it also covers the ascendancy text, the listed guides, the header fields and the "?" source row. Record in `sources.yaml` that it was removed for its terms. |
 | YouTube API | New videos | Its policy forbids making new metrics from its data, so it cannot drive the rising list. |
@@ -123,7 +123,7 @@ A Path of Building code does not name its league; only a poe.ninja address does.
 
 ## What the code will need
 
-- One fixed build and one prepared thing per request cannot serve 465 builds. Split the cheap catalog and counts from preparing a build; prepare a build only when it is opened, and keep it until its data changes.
+- One fixed build and one prepared thing per request cannot serve hundreds of builds. Split the cheap catalog and counts from preparing a build; prepare a build only when it is opened, and keep it until its data changes.
 - A build's own address, and the same key passed through the build, drop and items endpoints.
 - The comparison code assumes a build file (`s.build`). A basic build has none, so it must work without one. Most of what a basic page needs already exists in `character.compare` and `gear.compare`.
 - Saved characters need a stored main-skill correction, and the existing Eviscerate build file needs an alias to its key so the current page does not change identity.

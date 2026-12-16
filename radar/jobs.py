@@ -4,14 +4,14 @@ import sqlite3
 from collections.abc import Callable
 from datetime import datetime
 
-from . import art, builds, character, facts, minifilter, neversink, prices, trade, view
+from . import art, builds, character, facts, minifilter, neversink, prices, published, trade, view
 from .collector import Collector, FetchFailed, SourceStopped
 from .db import current_version
 from .paths import ART_DIR, BUILDS_DIR, CHARACTERS_DIR
 from .sources import SourceList, SourceRefused
 
 EXPECTED = (SourceRefused, SourceStopped, FetchFailed, facts.ImportRefused, prices.PricesRefused, builds.BuildInvalid,
-            neversink.FilterChanged, minifilter.NotWritten)
+            neversink.FilterChanged, minifilter.NotWritten, published.ListChanged)
 
 
 def run_all(
@@ -39,6 +39,9 @@ def run_all(
     def community_filter() -> str:
         return neversink.update(collector, db, sources, started)
 
+    def published_builds() -> str:
+        return published.update(collector, db, started)
+
     def build_records() -> str:
         version = current_version(db)
         if version is None:
@@ -63,7 +66,7 @@ def run_all(
         return "; ".join([f"{added} added", *filter(None, problems)])
 
     steps = (("game facts", game_facts), ("exchange prices", exchange), ("unique prices", uniques),
-             ("NeverSink filter", community_filter), ("builds", build_records), ("pictures", pictures))
+             ("NeverSink filter", community_filter), ("published builds", published_builds), ("builds", build_records), ("pictures", pictures))
     ok, lines = True, []
     for name, job in steps:
         try:

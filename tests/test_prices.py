@@ -1,6 +1,7 @@
 import json
 import sqlite3
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
@@ -29,7 +30,7 @@ class FakeSite:
 
     def __init__(self, markets=(), unfinished=(), uniques=None, broken=()):
         self.markets, self.unfinished, self.uniques, self.broken = list(markets), set(unfinished), uniques, set(broken)
-        self.asked = []
+        self.asked, self.raw_dir = [], Path("no-such-folder")
 
     def fetch(self, source, path="", params=None, keep=True):
         self.asked.append(path)

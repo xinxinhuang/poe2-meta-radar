@@ -190,6 +190,25 @@ CREATE TABLE trade_codes (
 );
 CREATE INDEX trade_codes_by_line ON trade_codes (version, line);
 """,
+    """
+-- The list of published builds, read once a day. The page itself is kept as a file, so a day can be read again.
+CREATE TABLE published_days (
+    source TEXT NOT NULL, day TEXT NOT NULL, read_at TEXT NOT NULL, file TEXT NOT NULL, videos INTEGER NOT NULL,
+    PRIMARY KEY (source, day)
+);
+-- `creator` is the site's own id for one. `published` is worked out from an age, so it can be a day off.
+CREATE TABLE published_videos (
+    source TEXT NOT NULL, video TEXT NOT NULL, title TEXT NOT NULL, creator TEXT NOT NULL, creator_name TEXT NOT NULL,
+    class_name TEXT NOT NULL, ascendancy TEXT, league TEXT NOT NULL, published TEXT NOT NULL,
+    code_url TEXT, has_page INTEGER NOT NULL, first_seen TEXT NOT NULL, last_seen TEXT NOT NULL,
+    PRIMARY KEY (source, video)
+);
+CREATE TABLE published_skills (
+    source TEXT NOT NULL, video TEXT NOT NULL, skill TEXT NOT NULL,
+    PRIMARY KEY (source, video, skill),
+    FOREIGN KEY (source, video) REFERENCES published_videos ON DELETE CASCADE
+);
+""",
 ]
 
 

@@ -27,6 +27,7 @@ class Source(BaseModel):
     status: Status
     base_url: str | None = None
     needs_contact: bool = False
+    only: list[str] | None = None      # the only pages we may ask for; leave it out for the whole address
 
 
 class CollectorSettings(BaseModel):
@@ -69,6 +70,8 @@ class SourceList(BaseModel):
         parts = urlsplit(path)
         if parts.scheme or parts.netloc or path.startswith("/") or ".." in path or "\\" in path:
             raise SourceRefused(f"{path!r} is outside the approved address for {name}")
+        if source.only is not None and path not in source.only:
+            raise SourceRefused(f"{name} may only be asked for {', '.join(source.only)}, not {path!r}")
         return source.base_url.rstrip("/") + "/" + path
 
     def user_agent_for(self, name: str) -> str:

@@ -6,7 +6,7 @@ Written 15 December 2026, 14:45 local time; Step 7 added shortly after; the auto
 
 A personal Path of Exile 2 app that runs on the user's PC. It turns how one build works (Duelist, Master at Arms, Eviscerate / Engage) into a list of drops worth picking up, with the reason and source for each. Facts come first and opinions later.
 
-**Next:** [BUILDS_PLAN.md](BUILDS_PLAN.md), the plan of 16 December for any build instead of only Eviscerate. Not started; revised the same day after a review of the code. It now starts with removing MetaRoad (A0), keeps the published list as a daily record (L), and tightens the confidence rules, the AI check and the build key. The user has not yet said yes to automatic reading of poebuilds.cc.
+**Next:** [BUILDS_PLAN.md](BUILDS_PLAN.md), the plan of 16 December for any build instead of only Eviscerate. A0 (MetaRoad removed) and L (the published list, read once a day and kept as our own record) are done; A (any build fits) is next, and B to E still need the user's go. The user said yes on 16 December to reading poebuilds.cc's list page once a day, and only that page.
 
 ## Where it stands
 
