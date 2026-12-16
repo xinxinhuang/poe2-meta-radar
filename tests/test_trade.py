@@ -2,6 +2,7 @@ import json
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from radar import builds, trade
+from radar.db import connect
 from radar.paths import BUILDS_DIR
 
 
@@ -40,3 +41,63 @@ def test_a_level_keeps_out_what_needs_more():
 def test_stronger_weapons_are_searched_by_damage():
     filters = opened(trade.stronger("L", "Two Hand Sword", 106.7))[1]["query"]["filters"]
     assert filters["equipment_filters"]["filters"]["pdps"]["min"] == 107
+
+
+def test_modifier_numbers_match_the_ones_the_site_uses():
+    known = {("base_maximum_life",): 3299347043, ("base_fire_damage_resistance_%",): 3372524247, ("local_attack_speed_+%",): 210067635,
+             ("local_minimum_added_physical_damage", "local_maximum_added_physical_damage"): 1940865751,
+             ("local_physical_damage_+%", "local_weapon_no_physical_damage"): 1509134228, ("melee_skill_gem_level_+",): 9187492}
+    assert {stats: trade.code(list(stats)) for stats in known} == known
+
+
+def test_wording_is_compared_without_its_numbers():
+    assert trade.family("+26 to Dexterity") == trade.family("+(15-17) to Dexterity") == "# to dexterity"
+    assert trade.family("Adds 4 to 6.5 Fire Damage") == "adds # to # fire damage"
+
+
+def test_what_the_item_can_roll_decides_between_two_numbers():
+    db = connect(":memory:")
+    db.execute("INSERT INTO game_versions VALUES ('1', 'now')")
+    for mod, line, number, pool in (("Own", "#% speed", 1, "sword"), ("All", "#% speed", 2, "gloves"), ("Life", "# life", 3, "gloves")):
+        db.execute("INSERT INTO trade_codes VALUES ('1', ?, ?, ?)", (mod, line, number))
+        db.execute("INSERT INTO pool_mods VALUES ('1', ?, 'suffix', 'F', ?, 1)", (pool, mod))
+    assert trade.codes(db, "1", "sword") == {"#% speed": 1, "# life": 3}
+    assert trade.codes(db, "1", "gloves") == {"#% speed": 2, "# life": 3}
+    assert trade.codes(db, "1", None) == {"# life": 3}
+
+
+def test_only_modifiers_an_item_can_roll_get_a_number():
+    class Site:
+        asked = []
+
+        def fetch(self, source, path=""):
+            self.asked.append(path)
+            return json.dumps([{"English": [], "ids": ["low", "high"]}]).encode()
+
+    db = connect(":memory:")
+    db.execute("INSERT INTO game_versions VALUES ('1', 'now')")
+    db.execute("""INSERT INTO bases VALUES ('1', 'b', 'B', 'Ring', 'item', 'released', 1, '{}', '{}', '[]', '[]', '[]', 'ring')""")
+    for mod, domain, text, names in (("Damage", "item", "Adds (1-2) to (3-4) Damage", ["low", "high"]), ("Old", "item", "(1-2) Old", ["old"]),
+                                     ("Dark", "desecrated", "(1-2) Dark", ["dark"]), ("Both", "item", "(1-2) A\n(1-2) B", ["a", "b"])):
+        db.execute("INSERT INTO mods VALUES ('1', ?, '', ?, 'prefix', 'F', 1, ?, ?)", (mod, domain, text, json.dumps([{"id": name} for name in names])))
+        if mod in ("Damage", "Both"):
+            db.execute("INSERT INTO pool_mods VALUES ('1', 'ring', 'prefix', 'F', ?, 1)", (mod,))
+    trade.update(Site(), db, "1")
+    trade.update(Site(), db, "1")
+    assert dict(db.execute("SELECT line, code FROM trade_codes").fetchall()) == {"adds # to # damage": trade.code(["low", "high"]), "# dark": trade.code(["dark"])}
+    assert Site.asked == ["stat_translations/stat_descriptions.min.json"]
+
+
+def test_something_similar_is_searched_by_share():
+    known = {"# to maximum life": 1, "adds # to # cold damage": 2, "#% to fire resistance": 3, "#% reduced cost": 4}
+    mods = trade.wanted(["+101 to maximum Life", "Adds 10 to 20 Cold Damage", "+20% to Fire Resistance", "+10% to Fire Resistance", "15% reduced Cost", "Corrupted"], known)
+    assert [(mod.code, mod.amount) for mod in mods] == [(1, 101), (2, 15), (3, 30)]
+    assert trade.wanted(["-11% to Fire Resistance"], known) == []
+
+    query = opened(trade.similar("L", 50, mods, 69, item_class="Ring"))[1]["query"]
+    assert query["stats"] == [{"type": "count", "value": {"min": 2}, "filters": [
+        {"id": "explicit.stat_1", "value": {"min": 50.5}}, {"id": "explicit.stat_2", "value": {"min": 7.5}}, {"id": "explicit.stat_3", "value": {"min": 15}}]}]
+    assert query["filters"]["type_filters"]["filters"]["category"]["option"] == "accessory.ring" and query["filters"]["req_filters"]["filters"]["lvl"]["max"] == 69
+    same = opened(trade.similar("L", 100, mods, base="Gold Ring"))[1]["query"]
+    assert same["type"] == "Gold Ring" and same["stats"][0]["value"]["min"] == 3 and same["stats"][0]["filters"][0]["value"]["min"] == 101
+    assert opened(trade.similar("L", 80, [], name="Mageblood", base="Utility Belt"))[1]["query"]["stats"] == [{"type": "and", "filters": []}]

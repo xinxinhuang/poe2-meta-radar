@@ -61,14 +61,39 @@ class TradeSearch(Strict):
         return self
 
 
-class Option(Strict):
+class Claim(Strict):
+    """Something the build can use, told in a sentence or two. The highlights are the words in it to see first."""
     name: str = Text
     gives: str = Text
+    highlights: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def highlights_are_in_the_sentence(self):
+        marked = [False] * len(self.gives)
+        for words in self.highlights:
+            start = self.gives.find(words) if words.strip() else -1
+            if start < 0:
+                raise ValueError(f"{self.name}: \"{words}\" is highlighted but is not in what it gives")
+            if any(marked[start:start + len(words)]):
+                raise ValueError(f"{self.name}: \"{words}\" overlaps another highlight")
+            marked[start:start + len(words)] = [True] * len(words)
+        return self
+
+
+class Seen(Strict):
+    """A page, read by a person, that says or shows something."""
+    name: str = Text
+    url: str = Field(pattern=r"^https://")
+    read: str = Text                           # when it was read
+
+
+class Option(Claim):
     needs: list[str] = Field(min_length=1)     # the conditions; say "nothing extra" rather than leave it out
     evidence: list[Evidence] = Field(min_length=1)
     untested: str | None = None                # our own conclusion, which the game data does not state
     pictures: list[str] = Field(default_factory=list)  # skill or passive ids, unique or base names; else taken from the evidence
     trade: TradeSearch | None = None           # without it, the pictured items are what to search for
+    seen_in: list[Seen] = Field(default_factory=list)    # guides that use it or explain it
 
 
 class Want(Strict):
@@ -115,10 +140,8 @@ class RouteStep(Strict):
     does: str = Text                           # what this option contributes on this route
 
 
-class Route(Strict):
+class Route(Claim):
     """Options from several jobs that work as one setup."""
-    name: str = Text
-    gives: str = Text
     steps: list[RouteStep] = Field(min_length=2)
     needs: list[str] = Field(min_length=1)
     costs: list[str] = Field(min_length=1)     # what you give up; every setup gives up something
@@ -126,6 +149,7 @@ class Route(Strict):
     untested: str | None = None
     pictures: dict[str, str] = Field(default_factory=dict)  # caption: skill id, unique or base name
     buy: dict[str, int] = Field(default_factory=dict)       # priced unique: how many
+    seen_in: list[Seen] = Field(default_factory=list)
 
 
 class LootRule(Strict):
@@ -154,10 +178,8 @@ class LootRule(Strict):
         return self
 
 
-class Choice(Strict):
+class Choice(Claim):
     """One of the things an ascendancy point lets you pick."""
-    name: str = Text
-    gives: str = Text
     because: str = ""                          # what it does for this build
     picture: str | None = None                 # a skill or passive id
     evidence: list[Evidence] = Field(default_factory=list)
@@ -185,11 +207,9 @@ class Point(Choice):
         return len(self.through) + 1
 
 
-class Guide(Strict):
-    """A published build or guide, read by a person, and what it takes."""
-    name: str = Text
-    url: str = Field(pattern=r"^https://")
-    read: str = Text                           # when it was read
+class Guide(Seen):
+    """A published build or guide, and what it takes."""
+    opened: bool = True                        # false when we only know it second-hand, such as from a search summary
     same_build: bool = False                   # it plays this build, not just this ascendancy
     takes: list[str] = Field(min_length=1)     # names of points and choices
     note: str = ""
@@ -232,12 +252,51 @@ class Ascendancy(Strict):
         return [f"Ascendancy{self.id}Start", *filter(None, things)]
 
 
-class Survey(Strict):
-    """A count of published builds by ascendancy, made by hand: no source we may collect from gives it."""
+class Passive(Choice):
+    """A passive worth knowing about. Which trees take it, and for which weapon set, is read from the trees."""
+    passive: str = Text
+
+
+class Amulet(Passive):
+    """The notable to instill on the amulet, which then costs no passive point."""
+    emotions: list[str] = Field(min_length=3, max_length=3)   # what it takes, in order
+    recipe: Seen                               # the game files do not hold the recipes
+    seen_in: list[Seen] = Field(min_length=1)
+
+
+class WeaponSet(Strict):
+    holds: str = Text
+    nodes: list[int] = Field(default_factory=list)
+
+
+class Tree(Seen):
+    """The passives one published character took, as the numbers the game gives them."""
+    level: int = Field(ge=1, le=100)
+    note: str = ""
+    character: str = ""                        # its Path of Building code, a file in builds/characters, to compare yours with
+    main: list[int] = Field(min_length=1)      # used with every weapon set
+    sets: dict[int, WeaponSet] = Field(default_factory=dict)  # used only while that set is out
+
+    @model_validator(mode="after")
+    def each_passive_is_taken_once(self):
+        taken = [*self.main, *(node for weapons in self.sets.values() for node in weapons.nodes)]
+        if len(taken) != len(set(taken)):
+            raise ValueError(f"{self.name}: a passive is listed twice")
+        if not set(self.sets) <= {1, 2, 3}:
+            raise ValueError(f"{self.name}: weapon sets are 1, 2 and 3")
+        return self
+
+
+class Passives(Strict):
+    """The passive tree: what to head for, and the published trees that show where it is."""
+    nodes: list[Passive] = Field(min_length=1)
+    amulet: Amulet | None = None
+    trees: list[Tree] = Field(min_length=1)
+
+
+class Survey(Seen):
+    """A count of builds or characters, read by hand: no source we may collect from gives it."""
     listed: int = Field(ge=1)
-    name: str = Text
-    url: str = Field(pattern=r"^https://")
-    read: str = Text
     about: str = Text
 
 
@@ -251,8 +310,10 @@ class Build(Strict):
     states: dict[str, State] = Field(default_factory=dict)  # what passes between jobs
     jobs: list[Job] = Field(min_length=1)
     routes: list[Route] = Field(default_factory=list)
-    survey: Survey | None = None
+    survey: Survey | None = None               # published builds
+    ladder: Survey | None = None               # characters people really play, as someone else counted them
     ascendancies: list[Ascendancy] = Field(default_factory=list)
+    passives: Passives | None = None
     filter: list[LootRule] = Field(default_factory=list)    # the mini filter, first match first
     questions: list[str] = Field(default_factory=list)
 
@@ -375,13 +436,16 @@ class Report:
     findings: list[tuple[Job, Option, list[Finding]]]
     routes: list[tuple[Route, list[Finding]]]
     ascendancies: list[tuple[Ascendancy, Choice, list[Finding]]] = field(default_factory=list)   # points and their choices
+    passives: list[tuple[Passive, list[Finding]]] = field(default_factory=list)     # the amulet's too
+    lost: list[str] = field(default_factory=list)         # passives in a published tree that the game no longer has
 
     @property
     def problems(self) -> list[str]:
         claims = [(f"{job.name} > {option.name}", findings) for job, option, findings in self.findings]
         claims += [(f"Route > {route.name}", findings) for route, findings in self.routes]
         claims += [(f"{ascendancy.name} > {thing.name}", findings) for ascendancy, thing, findings in self.ascendancies]
-        return [
+        claims += [(f"Passive tree > {passive.name}", findings) for passive, findings in self.passives]
+        return self.lost + [
             f"{where}: {finding.evidence.kind} {finding.evidence.id} "
             + ("no longer says" if finding.state == "changed" else "was not found; expected")
             + f" \"{finding.evidence.says}\""
@@ -398,15 +462,30 @@ class Report:
             return f"REVIEW {self.build.name}: {len(self.problems)} claims no longer match the game data"
         if self.unreviewed:
             return f"REVIEW {self.build.name}: wording still matches, but the game is now {self.version}"
-        claims = sum(len(findings) for *_, findings in [*self.findings, *self.routes, *self.ascendancies])
+        claims = sum(len(findings) for *_, findings in [*self.findings, *self.routes, *self.ascendancies, *self.passives])
         return f"{self.build.name}, all {claims} claims match {self.version}"
 
 
+def _lost_passives(db: sqlite3.Connection, version: str, passives: Passives) -> list[str]:
+    known = {row["number"]: row["id"] for row in db.execute("SELECT number, id FROM passive_nodes WHERE version = ?", (version,))}
+    named = [(thing.name, thing.passive) for thing in (*passives.nodes, passives.amulet) if thing]
+    lost = [f"Passive tree > {name}: passive {id} is not on the tree" for name, id in named if id not in set(known.values())]
+    for tree in passives.trees:
+        taken = {*tree.main, *(node for weapons in tree.sets.values() for node in weapons.nodes)}
+        if gone := taken - set(known):
+            lost.append(f"Passive tree > {tree.name}: {len(gone)} of its passives are no longer on the tree")
+    return lost
+
+
 def review(db: sqlite3.Connection, version: str, build: Build) -> Report:
+    passives = build.passives
     return Report(build, version, [
         (job, option, [check(db, version, evidence) for evidence in option.evidence])
         for job in build.jobs for option in job.options
     ], [(route, [check(db, version, evidence) for evidence in route.evidence]) for route in build.routes], [
         (ascendancy, thing, [check(db, version, evidence) for evidence in thing.evidence])
         for ascendancy in build.ascendancies for point in ascendancy.points for thing in (point, *point.choices)
-    ])
+    ], [
+        (thing, [check(db, version, evidence) for evidence in thing.evidence])
+        for thing in (*passives.nodes, passives.amulet) if thing
+    ] if passives else [], _lost_passives(db, version, passives) if passives else [])

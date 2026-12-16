@@ -3,12 +3,14 @@
   color-scheme: light;
   --plane: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666; --line: #b9b6ae;
   --grid: #e7e7e7; --border: rgba(11,11,11,.10); --accent: #1f6cc4; --wash: rgba(11,11,11,.05); --warn: #9a5200;
+  --mark: #ffec99; --mark-ink: #191919; --asc: #805a14; --asc-soft: rgba(128,90,20,.09); --asc-line: rgba(128,90,20,.45);
 }
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
     --plane: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --line: #55524b;
     --grid: #303030; --border: rgba(255,255,255,.10); --accent: #62a8f5; --wash: rgba(255,255,255,.07); --warn: #efac58;
+    --mark: rgba(255,221,64,.17); --mark-ink: #ffe36e; --asc: #e2b368; --asc-soft: rgba(226,179,104,.12); --asc-line: rgba(226,179,104,.5);
   }
 }
 * { box-sizing: border-box; }
@@ -29,6 +31,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .muted { color: var(--ink-2); }
 .small { font-size: 13px; }
 .warn { color: var(--warn); font-weight: 600; }
+/* The words to see first in a sentence */
+mark { padding: 1px 3px; border-radius: 4px; background: var(--mark); color: var(--mark-ink); font-weight: 600; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .summary { margin-bottom: 20px; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
 .needs { padding-left: 18px; list-style: disc; font-size: 13px; color: var(--ink-2); }
@@ -43,6 +47,8 @@ summary { cursor: pointer; width: fit-content; color: var(--ink-2); }
 .art[data-kind="skill"] img, .art[data-kind="support"] img, .art[data-kind="passive"] img, .art[data-kind="state"] img { padding: 0; object-fit: cover; }
 .art[data-kind="unique"] { border-color: #b8682a; }
 .art[data-kind="skill"], .art[data-kind="support"], .art[data-kind="gem"] { border-color: #1f9c95; }
+.art[data-kind="ascendancy"] { border-radius: 50%; border-color: #8a6f47; }
+.art[data-kind="ascendancy"] img { padding: 0; object-fit: cover; }
 /* Your level */
 .player { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: flex-start; margin: 0 0 18px; }
 .player form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; width: 100%; }
@@ -65,3 +71,34 @@ summary { cursor: pointer; width: fit-content; color: var(--ink-2); }
 .advice { border-left: 3px solid var(--accent); padding: 2px 0 2px 10px; margin-top: 12px; font-size: 13px; }
 .advice div + div { margin-top: 4px; }
 [hidden] { display: none !important; }
+/* The passive tree's board, on the Map and Characters pages. It is dark in both themes, like the game's. */
+.tree-board { --set0: #f2c14e; --set1: #ff7a6b; --set2: #5ed08b; --set3: #62b0ff; position: relative; min-width: 0; overflow: hidden; border: 1px solid #35312a; border-radius: 12px; background: radial-gradient(circle at 50% 45%, #1c1a17, #0d0c0b 78%); }
+[data-set="0"] { --set: var(--set0); } [data-set="1"] { --set: var(--set1); } [data-set="2"] { --set: var(--set2); } [data-set="3"] { --set: var(--set3); }
+[data-set="none"] { --set: var(--ink-2); } .tree-board [data-set="none"] { --set: #a9a294; }
+.tree-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); gap: 18px; margin-top: 14px; align-items: start; }
+@media (min-width: 901px) { .tree-board { position: sticky; top: 14px; } }
+.tree-board svg { display: block; width: 100%; height: min(700px, 78vh); cursor: grab; touch-action: pan-y; user-select: none; }
+.tree-board.moved svg { touch-action: none; }
+.tree-board svg:active { cursor: grabbing; }
+.tree-board path { fill: none; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.tree-board .rest { stroke: #37332c; stroke-width: 1; }
+.tree-board .rest.dots { stroke: #4a453c; vector-effect: none; }
+.tree-board .taken { stroke: var(--set); stroke-width: 2.5; }
+.tree-board .taken.dots { vector-effect: none; }
+.tree-board .spot { cursor: pointer; outline: none; }
+.tree-board .spot circle { fill: #14120f; stroke: var(--set); stroke-width: 2.5; transition: r .15s; }
+.tree-board .lead { stroke: var(--set); stroke-width: 1.5; }
+.tree-board .spot text { fill: var(--set); font: 700 12px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
+.tree-board .spot[data-set="none"] circle { stroke-dasharray: 3 3; }
+.tree-board .spot .name { display: none; fill: #f4efe4; stroke: #0d0c0b; stroke-width: 4; paint-order: stroke; font-size: 13px; }
+.tree-board .spot:is(.on, :hover, :focus-visible) circle { fill: var(--set); }
+.tree-board .spot:is(.on, :hover, :focus-visible) text:not(.name) { fill: #14120f; }
+.tree-board .spot:is(.on, :hover, :focus-visible) .name { display: block; }
+.tree-board .home { fill: #cfc8b8; font: 600 12px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; stroke: #0d0c0b; stroke-width: 4; paint-order: stroke; }
+.tree-zoom { position: absolute; right: 10px; top: 10px; display: flex; gap: 6px; }
+.tree-zoom button { min-width: 34px; height: 34px; padding: 0 10px; border: 1px solid #4a453c; border-radius: 8px; background: #1c1a17; color: #efe9dc; font-size: 13px; }
+.tree-zoom button:hover { border-color: #a9a294; }
+@media (max-width: 900px) {
+  .tree-layout { grid-template-columns: minmax(0, 1fr); }
+  .tree-board svg { height: min(440px, 62vh); }
+}

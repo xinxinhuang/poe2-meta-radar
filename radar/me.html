@@ -1,0 +1,1757 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Characters</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  main { max-width: 1400px; }
+  .steps { margin: 12px 0 0; padding-left: 22px; }
+  .steps li { margin-top: 6px; max-width: 72ch; }
+  textarea { display: block; width: 100%; height: 92px; margin-top: 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--plane); color: var(--ink); font: 13px/1.5 ui-monospace, Consolas, monospace; resize: vertical; }
+  #problem { margin: 10px 0 0; }
+  #problem:empty { display: none; }
+  #add details { margin-top: 14px; }
+  select, #name { max-width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--plane); color: var(--ink); font: inherit; }
+  #name { display: block; width: 320px; margin-top: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+  .row button, .chip { padding: 7px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+  .row button:hover, .chip:hover { border-color: var(--line); }
+  .row .go { background: var(--ink); color: var(--surface); }
+  .pick { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px 18px; align-items: center; }
+  .pick > span { font-size: 13px; color: var(--ink-2); }
+  .pick + details { margin-top: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { border-radius: 999px; font-size: 14px; }
+  .chip[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--wash); }
+  .chip .small { margin-left: 6px; }
+  .chip.add { border-style: dashed; }
+  /* The menu stays at the top of the window while the page scrolls under it */
+  .bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; margin: 0 -12px 14px; padding: 10px 12px; background: color-mix(in srgb, var(--plane) 90%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; }
+  .tabs button { padding: 9px 18px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 16px; font-weight: 600; white-space: nowrap; }
+  .tabs button:hover { border-color: var(--line); }
+  .tabs button[aria-selected="true"] { border-color: var(--ink); background: var(--ink); color: var(--surface); }
+  #result { scroll-margin-top: 76px; }
+  .like { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; font-size: 14px; color: var(--ink-2); }
+  .switch { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .switch button { padding: 8px 14px; border: 0; background: var(--surface); color: var(--ink); font-weight: 600; }
+  .switch button + button { border-left: 1px solid var(--border); }
+  .switch button[aria-pressed="true"] { background: var(--accent); color: var(--surface); }
+  .main-pick { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; font-size: 14px; }
+
+  /* The main character is gold wherever it stands beside others: a solid tag for its name, a frame around its column or row */
+  :root { --you: #f2c14e; --you-ink: #7d5a08; --you-line: #c99a2a; }
+  @media (prefers-color-scheme: dark) { :root { --you-ink: #f2c14e; --you-line: #b98f33; } }
+  .you { display: inline-block; padding: 1px 9px; border-radius: 6px; background: var(--you); color: #14120f; font-weight: 700; }
+  .you-name { color: var(--you-ink); font-weight: 700; }
+  .main-pick select { border-color: var(--you-line); font-weight: 600; }
+  .chip.main { border-color: var(--you-line); color: var(--you-ink); font-weight: 700; }
+  .chip.main[aria-pressed="true"] { border-color: var(--you); box-shadow: 0 0 0 1px var(--you); background: var(--you); color: #14120f; }
+  .chip.main .you-name { color: inherit; }
+
+  /* Elements: a plate in the element's colour with its sign */
+  .art[data-kind="element"] svg { width: 62%; height: 62%; }
+  .art[data-element="Fire"] { background: radial-gradient(circle at 50% 60%, #c8431c, #4d130a 80%); border-color: #e0632f; color: #ffd08a; }
+  .art[data-element="Cold"] { background: radial-gradient(circle at 50% 45%, #2b76b8, #0d2a4a 80%); border-color: #57a6e0; color: #dff3ff; }
+  .art[data-element="Lightning"] { background: radial-gradient(circle at 50% 45%, #8a7413, #2e2506 80%); border-color: #d9bb35; color: #fff07a; }
+  [data-tint="Fire"] { --tint: #bf3f0b; } [data-tint="Cold"] { --tint: #14679f; } [data-tint="Lightning"] { --tint: #7d6000; }
+  @media (prefers-color-scheme: dark) { [data-tint="Fire"] { --tint: #ff8a5c; } [data-tint="Cold"] { --tint: #62cdf3; } [data-tint="Lightning"] { --tint: #f3df4b; } }
+  .tint { color: var(--tint); font-weight: 700; }
+  mark.tint { padding: 1px 6px; background: color-mix(in srgb, var(--tint) 20%, transparent); }
+  .art.tiny { width: 24px; height: 24px; border-width: 1px; border-radius: 6px; margin-right: 8px; vertical-align: middle; }
+
+  /* Points: one bar for each character, made of four parts */
+  .points { --damage: #257de0; --survival: #f47230; --resistances: #00b894; --level: #f2a600; }
+  @media (prefers-color-scheme: dark) { .points { --damage: #338ced; --survival: #e76624; --resistances: #00a888; --level: #d28e05; } }
+  .points [data-part="Damage"] { --part: var(--damage); } .points [data-part="Survival"] { --part: var(--survival); }
+  .points [data-part="Resistances"] { --part: var(--resistances); } .points [data-part="Level"] { --part: var(--level); }
+  .points ol { margin: 14px 0 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+  .points li { display: grid; grid-template-columns: minmax(130px, 220px) minmax(0, 1fr) 56px; gap: 14px; align-items: center; }
+  .points li.main { margin: 0 -12px; padding: 10px; border: 1px solid var(--you-line); border-radius: 10px; }
+  .points .track { display: flex; gap: 2px; height: 24px; border-radius: 4px; background: var(--wash); overflow: hidden; }
+  .points .track i { display: grid; place-items: center; min-width: 0; background: var(--part); color: #fff; font: 600 12px/1 system-ui, sans-serif; }
+  .points .track i[data-part="Level"] { color: #0b0b0b; }
+  .points .total { font-size: 22px; font-weight: 700; text-align: right; }
+  .points .keys { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 14px; font-size: 13px; color: var(--ink-2); }
+  .points .keys i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; background: var(--part); }
+
+  .elements { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 18px 28px; margin-top: 14px; }
+  .elements h3 { display: flex; align-items: center; gap: 10px; }
+  .elements .art { width: 38px; height: 38px; }
+  .elements table { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: 14px; }
+  .elements :is(th, td) { padding: 6px 8px 6px 0; border-top: 1px solid var(--grid); text-align: left; font-weight: 400; }
+  .elements thead th { border-top: 0; font-size: 12px; color: var(--ink-2); }
+  .elements :is(th, td):not(:first-child) { text-align: right; padding-right: 0; padding-left: 8px; white-space: nowrap; }
+  .pill { display: inline-flex; margin-left: 8px; padding: 1px 7px; border: 1px solid var(--border); border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 1.5; color: var(--ink-2); vertical-align: 1px; white-space: nowrap; }
+  .next { margin: 8px 0 0; padding: 0; list-style: none; counter-reset: step; }
+  .next li { counter-increment: step; display: grid; grid-template-columns: 26px 46px minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--grid); }
+  .next li::before { content: counter(step); color: var(--ink-2); font-weight: 600; text-align: center; }
+  .next .art { width: 46px; height: 46px; }
+  .next p { margin: 2px 0 0; font-size: 14px; color: var(--ink-2); }
+  .next .side { text-align: right; font-size: 13px; }
+  /* Which kind of point: gold for a main one, and each weapon set in its own colour, as on the Map page and in the game */
+  :root { --set0: #8a6410; --set1: #c0392f; --set2: #1c7f45; --set3: #1f6cc4; }
+  @media (prefers-color-scheme: dark) { :root { --set0: #f2c14e; --set1: #ff7a6b; --set2: #5ed08b; --set3: #62b0ff; } }
+  .kinds { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 10px 0 14px; font-size: 13px; }
+  .kinds b, .spent b { color: var(--set); }
+  .kinds i, .spent i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; background: var(--set); }
+  .next .spend { margin: 6px 0 4px; color: inherit; }
+  .spend b { display: inline-block; margin-right: 8px; padding: 1px 9px; border: 1.5px solid var(--set); border-radius: 6px; color: var(--set); }
+  .spent { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: 5px; font-size: 13px; }
+  .spent [data-set="none"] i { background: none; box-shadow: inset 0 0 0 1.5px var(--set); }
+  /* The way from your tree to a passive. Dark in both themes, like the big tree. */
+  .way { display: block; padding: 0; border: 1px solid #35312a; border-radius: 10px; overflow: hidden; background: radial-gradient(circle at 50% 45%, #1c1a17, #0d0c0b 85%); }
+  .way:hover { border-color: #a9a294; }
+  .way svg { display: block; width: 300px; height: 150px; }
+  .way path, .route path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .way .rest { stroke: #4a453c; }
+  .way { --set0: #f2c14e; --set1: #ff7a6b; --set2: #5ed08b; --set3: #62b0ff; }
+  .way .own { stroke: var(--set); opacity: .5; }
+  .tree-board .route * { vector-effect: none; }
+  .tree-board.playing .route { display: none; }
+  .route .track { stroke: var(--set); opacity: .4; }
+  .route .line { stroke: var(--set); }
+  .route .stop { fill: #14120f; stroke: var(--set); }
+  .route .from { fill: none; stroke: #fff; }
+  .route .goal { fill: var(--set); stroke: #fff; }
+  .route .head { fill: #fff; }
+  .route text { fill: #0d0c0b; font-family: system-ui, sans-serif; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+  .no { color: var(--warn); font-weight: 600; }
+
+  /* One column for each character. With many of them the table scrolls sideways and the first column stays. */
+  .wide { overflow-x: auto; margin-top: 10px; }
+  .many { width: 100%; border-collapse: collapse; }
+  .many :is(th, td) { min-width: 190px; padding: 8px 14px 8px 0; border-top: 1px solid var(--grid); text-align: left; vertical-align: top; font-weight: 400; overflow-wrap: anywhere; }
+  .many thead :is(th, td) { border-top: 0; font-weight: 600; }
+  .many tr > :first-child { position: sticky; left: 0; z-index: 1; background-color: var(--surface); }
+  .many .label { min-width: 130px; width: 150px; font-weight: 600; }
+  /* The main character's column */
+  .many:not(.skills) tr > :nth-child(2), .elements tr > :nth-child(4), .skills :is(.who, .gem) > :first-child {
+    --side: linear-gradient(var(--you-line) 0 0); --top: 0; --bottom: 0;
+    background-image: var(--side), var(--side), var(--side), var(--side); background-repeat: no-repeat;
+    background-position: left, right, top, bottom; background-size: 1px 100%, 1px 100%, 100% var(--top), 100% var(--bottom); }
+  :is(.many:not(.skills) thead tr > :nth-child(2), .elements thead tr > :nth-child(4), .skills .who > :first-child) { --top: 1px !important; }
+  :is(.many:not(.skills) tbody tr:last-child > :nth-child(2), .elements tbody tr:last-child > :nth-child(4), .skills tbody tr:last-child > :first-child) { --bottom: 1px !important; }
+  .many:not(.skills) tr > :nth-child(2) { padding-left: 14px; }
+  .many:not(.skills) tr > :nth-child(3) { padding-left: 14px; }
+  .elements tr > :nth-child(4):nth-child(n) { padding-right: 10px; padding-left: 10px; }
+  .elements tr > :nth-child(3) { padding-right: 10px; }
+
+  /* Gear: the mods most of them have, then everyone's item on one card, as the game shows it. Purple is harder to get, so it never means whose it is. */
+  .gear { --hard: #7a3cc2; --hard-soft: #f1e8fb; --pop: #c99a2a; --prefix: #4d4dc9; --suffix: #0c7a72;
+    --room: min(1720px, calc(100vw - 48px)); width: var(--room); margin-inline: calc((100% - var(--room)) / 2); }      /* wider than the rest of the page, so more cards fit side by side */
+  @media (prefers-color-scheme: dark) { .gear { --hard: #c79bff; --hard-soft: #2c2140; --pop: #f2c14e; --prefix: #a3a3ff; --suffix: #6fcfc6; } }
+  .slots { margin-top: 12px; }
+  .slot { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 5px; }
+  .slot .art { width: 28px; height: 28px; border-width: 1px; border-radius: 50%; }
+  .lacks { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--mark); color: var(--mark-ink); font-size: 12px; font-weight: 700; text-align: center; }
+  .planner { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; margin-top: 16px; }
+
+  /* The popular mods */
+  .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(400px, 40%)), 1fr)); gap: 0 28px; }
+  .board-head { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+  .board section { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-content: start; margin-top: 10px; }
+  .board .pop { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; column-gap: 12px; min-height: 40px; padding: 4px 8px; border-top: 1px solid var(--grid); }
+  .board .pop.titles { min-height: 0; border-top: 0; font-size: 12px; color: var(--ink-2); }
+  .board .titles h4 { grid-column: 1 / 3; margin: 0; font-size: 14px; color: var(--ink); }
+  .gear h4[data-side="prefix"] { color: var(--prefix); } .gear h4[data-side="suffix"] { color: var(--suffix); }
+  .board .pop.hit { background: color-mix(in srgb, var(--pop) 13%, transparent); }
+  .board .pop.pinned { background: color-mix(in srgb, var(--pop) 22%, transparent); box-shadow: inset 3px 0 var(--pop); }
+  .board .name { padding: 2px 0; border: 0; background: none; text-align: left; font-size: 14px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+  .board .name:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .board .pop a { font-size: 12px; white-space: nowrap; }
+  .board .none { color: var(--ink-2); font-size: 13px; }
+  .board details { grid-column: 1 / -1; padding: 8px; }
+  .board details section { margin-top: 4px; }
+  .who-has { display: inline-flex; gap: 2px; align-items: center; font-size: 12px; font-weight: 700; color: var(--ink-2); white-space: nowrap; }
+  .who-has i { width: 9px; height: 16px; border-radius: 2px; background: var(--grid); }
+  .who-has i.on { background: var(--pop); }
+  .who-has b { min-width: 24px; margin-left: 5px; color: var(--ink); }
+  .source { margin-left: 6px; color: var(--hard); font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .facts .source, .legend .source { margin-left: 0; }
+  .roll { display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); font-size: 13px; white-space: nowrap; cursor: grab; }
+  .roll:hover { border-color: var(--ink-2); }
+  .roll b { font-weight: 600; }
+  .roll small { color: var(--ink-2); font-size: 11px; }
+  .roll[data-hard="1"] { border-color: var(--hard); color: var(--hard); }
+  .roll[data-hard="1"] small { color: inherit; }
+  .roll[data-hard="2"] { border-color: var(--hard); background: var(--hard-soft); color: var(--hard); }
+  .facts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--ink-2); }
+  .planned .name::before { content: "✓ "; color: var(--you-ink); }
+
+  /* Everyone's item on one card: a column for each character, and a straight row for each modifier. `fitCards` cuts it in even parts when there are too many to stand side by side. */
+  .items { display: grid; gap: 16px; margin-top: 18px; }
+  .sheet { --rarity-ink: #c8c8c8; --rarity-line: #55524b; --rarity-bg: #2a2825; --label: #8f8a80; --size: 14px;
+    --dmg-phys: #96a4ff; --dmg-fire: #f0604f; --dmg-cold: #4fb9f3; --dmg-light: #f3d23e; --dmg-chaos: #d264e8;
+    position: relative; display: grid; grid-template-columns: 40px repeat(var(--n), minmax(0, 340px)); width: fit-content; max-width: 100%; overflow: hidden; border: 1px solid #6b5a22; border-radius: 6px;
+    background: #0c0b0a; color: #f1ece0; text-align: center; font: 400 var(--size)/1.3 "Fontin SmallCaps", Fontin, "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; font-variant: small-caps lining-nums; }
+  .sheet > * { min-width: 0; }
+  .sheet b { font-weight: 400; font-variant-caps: normal; }       /* small capitals would shrink the numbers too */
+  .sheet [data-rarity="Rare"]   { --rarity-ink: #ffff8a; --rarity-line: #7d6a26; --rarity-bg: linear-gradient(#2c2408, #4a3d10 50%, #2c2408); }
+  .sheet [data-rarity="Unique"] { --rarity-ink: #f0853a; --rarity-line: #85451d; --rarity-bg: linear-gradient(#2b1206, #4d230d 50%, #2b1206); }
+  .sheet [data-rarity="Magic"]  { --rarity-ink: #a3a3ff; --rarity-line: #454a8c; --rarity-bg: linear-gradient(#12132e, #23264f 50%, #12132e); }
+  .sheet .whose { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; padding: 8px 6px; font: 600 14px/1.3 system-ui, sans-serif; font-variant-caps: normal; overflow-wrap: anywhere; }
+  .sheet .pill { margin-left: 0; color: #a39c8d; }
+  .divide { z-index: 2; border-left: 1px solid #39321f; pointer-events: none; }
+  .frame { z-index: 3; border: 2px solid var(--you); border-radius: 5px; pointer-events: none; }
+  body[data-holding] .frame { border-style: dashed; }
+  .sheet.over .frame { background: rgba(242,193,78,.16); }
+  .poe-head { display: grid; align-content: center; padding: 7px 8px 8px; background: var(--rarity-bg); border-block: 1px solid var(--rarity-line); color: var(--rarity-ink); font-size: 17px; line-height: 1.15; overflow-wrap: anywhere; }
+  .poe-base { font-size: 15px; }
+  .prop { padding: 2px 6px; color: var(--label); }
+  .prop b { color: #fff; }
+  .sheet [class^="c-"] { white-space: nowrap; }
+  .c-magic { color: #a3a3ff !important; }
+  .c-phys  { color: var(--dmg-phys) !important; }
+  .c-Fire  { color: var(--dmg-fire) !important; }
+  .c-Cold  { color: var(--dmg-cold) !important; }
+  .c-Lightning { color: var(--dmg-light) !important; }
+  .c-Chaos { color: var(--dmg-chaos) !important; }
+
+  /* The line where a new sort of modifier starts */
+  .strip { margin-top: 7px; border-top: 1px solid #6b5a22; }
+  .strip-title { margin-top: 8px; padding: 4px 8px 3px 10px; color: var(--tone, var(--label)); font: 700 11px/1.3 system-ui, sans-serif; font-variant-caps: normal; text-align: left; }
+  [data-tone="prefix"] { --tone: #a3a3ff; --bright: #d6d6ff; }
+  [data-tone="suffix"] { --tone: #6fcfc6; --bright: #c2f2ed; }
+  [data-tone="base"]   { --tone: #b9b2a3; --bright: #ebe5d8; }
+  [data-tone="added"]  { --tone: #b9c4ea; --bright: #e6ecff; }
+  [data-tone="unique"] { --tone: #a3a3ff; --bright: #d6d6ff; }
+
+  /* Behind a row: how many of the others have it. All of them is the brightest gold, and each one fewer is a clear step down. */
+  .band { display: flex; align-items: center; padding-left: 7px; border-top: 1px solid rgba(255,255,255,.055); background: rgb(242 193 78 / var(--gold, 0)); color: rgb(255 211 105 / var(--ink-gold, 1)); font: 700 12px/1 system-ui, sans-serif; font-variant-caps: normal; transition: background .12s; }
+  .band.planned::before { content: "✓"; position: absolute; left: 1px; font-size: 8px; transform: translateY(-9px); }
+  .band.hit { background: rgba(242,193,78,.42); }
+
+  /* One modifier of one item, with its tier on the left */
+  .mod { position: relative; display: grid; grid-template-columns: 19px minmax(0, 1fr); align-items: center; min-height: 29px; padding: 3px 4px; color: var(--tone); transition: opacity .12s; }
+  .mod[role="button"] { cursor: grab; }
+  .mod[role="button"]:hover { box-shadow: inset 0 0 0 1px rgba(242,193,78,.6); }
+  .mod span { display: block; white-space: nowrap; }
+  .mod.wraps span { white-space: normal; overflow-wrap: anywhere; }
+  .sheet.measure .mod span { width: max-content; white-space: nowrap; }
+  .mod small { font: 600 10.5px/1 system-ui, sans-serif; font-variant-caps: normal; color: #a39c8d; text-align: left; white-space: nowrap; }
+  .mod[data-hard="1"] small, .mod[data-hard="2"] small { color: #cfa6ff; }
+  .mod b { color: var(--bright); }
+  .mod.flat { grid-template-columns: minmax(0, 1fr); }      /* nothing to say beside it */
+  .mod.hit, .mod.hit b { color: #fff; }
+  .mod.alone.hit { background: rgba(242,193,78,.34); }
+  .mod.alone.planned::after { content: "✓"; position: absolute; right: 4px; color: #f2c14e; font: 700 10px/1 system-ui, sans-serif; }
+  .lack-cell { display: grid; place-items: center; color: #5d574b; }
+  .lack-cell.no { color: #efac58; font: 600 12px/1 system-ui, sans-serif; font-variant-caps: normal; }
+  .items.pinned :is(.mod:not(.hit), .lacking) { opacity: .34; }
+  .whole { z-index: 1; display: grid; align-content: start; margin-top: 8px; padding-top: 22px; background: #0c0b0a; }
+  .whole.blank { align-content: center; color: #8f8a80; }
+  .poe-flag { padding: 4px; color: #e0443a; }
+
+  /* Damage per second, with everyone's bar on one scale, then the picture */
+  .poe-dps { display: grid; align-content: end; gap: 5px; width: 100%; padding: 8px 10px; border: 0; background: none; color: var(--label); font: inherit; font-variant-caps: inherit; text-align: center; }
+  button.poe-dps { cursor: pointer; }
+  button.poe-dps:hover { background: #211d16; }
+  .poe-dps-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 6px; }
+  .poe-dps-line span { font-variant-caps: normal; }
+  .poe-dps-line strong { font: 700 19px/1.2 system-ui, sans-serif; color: #fff; }
+  .poe-dps[data-baseline="true"] .poe-dps-line strong { color: var(--you); }
+  .floor { margin-top: 7px; border-top: 1px solid #6b5a22; background: #14120f; }
+  .poe-bar { display: block; height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
+  .poe-bar span { display: flex; height: 100%; border-radius: 3px; overflow: hidden; }
+  .poe-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; font: 600 11px/1.5 system-ui, sans-serif; font-variant-caps: normal; }
+  .poe-tag { padding: 0 5px; border-radius: 4px; background: rgba(255,255,255,.08); color: #cfc8b8; white-space: nowrap; }
+  .poe-tag.life { background: rgba(220,75,65,.2); color: #ff9f96; }
+  .poe-tag.res  { background: rgba(85,180,140,.2); color: #8ae5be; }
+  .poe-tag.move { background: rgba(95,165,245,.2); color: #99cdff; }
+  .poe-tag.spirit { background: rgba(205,145,245,.2); color: #dfb6ff; }
+  .poe-visual { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 8px; background: radial-gradient(ellipse at 50% 60%, rgba(150,125,75,.28), transparent 70%); }
+  .poe-visual .art { width: 76px; height: 76px; border: 0; border-radius: 0; background: none; }
+  .poe-visual .art.tall { width: 80px; height: 132px; }
+  .poe-visual .art img { padding: 0; filter: brightness(1.2) contrast(1.05) drop-shadow(0 4px 6px #000); }
+  .poe-sockets { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+  .poe-socket { position: relative; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid #6b6456; background: radial-gradient(circle, #23201b, #0c0b09); display: grid; place-items: center; overflow: hidden; }
+  .poe-socket[data-kind="rune"]  { border-color: #6ea8d9; }
+  .poe-socket[data-kind="jewel"] { border-radius: 6px; border-color: #d9a84e; }
+  .poe-socket.empty { border-style: dashed; opacity: .55; }
+  .poe-socket img { width: 88%; height: 88%; object-fit: contain; filter: brightness(1.18); }
+  .poe-socket i { font: 700 10px/1 system-ui, sans-serif; color: #a79f90; }
+  .poe-foot a { color: #7db8f7; }
+  .poe-foot { padding: 6px 4px 9px; font-family: system-ui, sans-serif; font-variant-caps: normal; font-size: 13px; text-align: center; }
+
+  .baseline { margin-top: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--wash); font-size: 12px; }
+  .baseline .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 13px; }
+  .baseline .top .actions { display: flex; gap: 4px; align-items: center; }
+  .baseline .summary-line { margin-top: 4px; color: var(--ink-2); line-height: 1.35; }
+  .baseline .summary-line b { color: var(--ink); font-weight: 700; }
+  .baseline .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+  .baseline .switch { flex: none; }
+  .baseline .switch button { padding: 4px 10px; font-size: 12px; }
+  .baseline input { width: 80px; padding: 4px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--plane); color: var(--ink); font: 600 13px/1.3 inherit; }
+  .baseline select { padding: 4px 7px; border-radius: 6px; font-size: 12px; }
+  .baseline details { margin-top: 6px; }
+  .baseline summary { cursor: pointer; color: var(--ink-2); font-size: 11px; user-select: none; }
+  .baseline .presets { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+  .baseline .presets button { padding: 2px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font-size: 11px; }
+  .baseline .presets button[aria-pressed="true"] { border-color: var(--you-line); background: var(--you); color: #14120f; font-weight: 700; }
+
+  .plan { position: sticky; top: 78px; max-height: calc(100vh - 92px); overflow-y: auto; padding: 14px; border: 1px solid var(--you-line); border-radius: 12px; }
+  body[data-holding] .plan { border-style: dashed; border-color: var(--you); }
+  .plan.over { box-shadow: 0 0 0 2px var(--you); }
+  .plan .head { display: flex; gap: 12px; align-items: flex-start; }
+  .plan .head > div { flex: 1; min-width: 0; }
+  .plan .head .art { width: 40px; height: 40px; }
+  .plan .head .art.tall { height: 70px; }
+  .plan h3 { overflow-wrap: anywhere; }
+  .plan ul { display: grid; gap: 6px; margin-top: 6px; }
+  .plan li { display: flex; align-items: center; gap: 4px; min-height: 40px; padding: 6px 4px 6px 10px; border: 1px solid var(--border); border-left: 3px solid var(--line); border-radius: 8px; font-size: 13px; }
+  .plan li > div { flex: 1; min-width: 0; }
+  .plan li b { font-weight: 600; }
+  .plan li:is([data-hard="1"], [data-hard="2"]) { border-left-color: var(--hard); }
+  .plan li[data-hard="2"] { background: var(--hard-soft); }
+  .plan li[data-hard="1"] small { color: var(--hard); font-weight: 700; }
+  .plan li { position: relative; cursor: grab; }
+  .plan li.over { outline: 2px dashed var(--you); }
+  .plan li.over::after { content: "or"; position: absolute; right: 10px; bottom: -11px; z-index: 1; padding: 1px 9px; border-radius: 10px; background: var(--you); color: #1b1500; font-size: 12px; font-weight: 700; }
+  .plan .either { margin: -3px 0 0 32px; }
+  .plan .or { position: absolute; right: calc(100% + 10px); font-size: 12px; color: var(--ink-2); opacity: .75; }
+  .plan li.latest { animation: landed 1.2s ease-out; }
+  @keyframes landed { from { background: color-mix(in srgb, var(--you) 45%, var(--surface)); } }
+  .plan .empty { cursor: default; border-style: dashed; color: var(--ink-2); }
+  .plan li button { flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; font-size: 16px; color: var(--ink-2); }
+  .plan li .also { width: auto; height: auto; padding: 1px 6px; font-size: 12px; }
+  .plan li .also[aria-pressed="true"] { background: var(--you); color: #1b1500; }
+  .plan li button:hover { background: var(--wash); color: var(--ink); }
+  .plan .must[aria-pressed="true"] { color: var(--you-ink); }
+  body[data-holding="prefix"] .group[data-generation="suffix"], body[data-holding="suffix"] .group[data-generation="prefix"] { opacity: .35; }
+  .plan :is(.again, .only button) { padding: 3px 9px; border: 1px solid var(--border); border-radius: 7px; background: none; font-size: 12px; white-space: nowrap; }
+  .plan .note { padding: 7px 10px; border-radius: 8px; background: var(--wash); }
+  .plan .only { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-weight: 600; }
+  .plan .find { display: block; margin-top: 14px; padding: 10px; border-radius: 10px; background: var(--ink); color: var(--surface); font-weight: 600; text-align: center; text-decoration: none; }
+  .plan .chip { padding: 4px 10px; font-size: 12px; text-align: left; }
+  .plan .taken-out .chips { margin-top: 6px; }
+  @media (max-width: 860px) { .planner { grid-template-columns: minmax(0, 1fr); } .plan { position: static; max-height: none; order: -1; } }
+  @media (max-width: 600px) { .slots { flex-wrap: nowrap; overflow-x: auto; padding: 3px; } .slot { flex: none; } .gear { --room: 100%; }
+    .board section { grid-template-columns: auto auto minmax(0, 1fr); } .board .pop:not(.titles) > :nth-child(2) { grid-column: 1 / -1; grid-row: 1; } .board .pop > .roll { justify-self: start; } .board .titles h4 { grid-column: 1 / -1; } .board .titles span { display: none; } }
+
+  /* Skills: every gem keeps its row, so what matches lines up */
+  .sort-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+  .skills .match b { color: var(--you-ink); }
+  .skills { table-layout: fixed; }
+  .skills tbody + tbody::before { content: ""; display: block; height: 24px; }
+  .skills .skill th { border-top: 0; padding-bottom: 4px; }
+  .skills .skill th > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 16px; font-weight: 600; }
+  .skills .skill .pill { margin-left: 0; }
+  .skills .skill .art { width: 44px; height: 44px; }
+  .skills col.one { width: 220px; }
+  .skills col.tag { width: 92px; }
+  .skills :is(.who, .gem) td { min-width: 0; padding: 5px 12px 5px 8px; }
+  .skills .gem div { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+  .skills .gem .art { width: 30px; height: 30px; border-width: 1px; border-radius: 6px; }
+  .skills .gem .tag { font-size: 13px; font-weight: 600; white-space: nowrap; vertical-align: middle; color: var(--ink-2); }
+  .skills .same td { background-color: color-mix(in srgb, #f2c14e 27%, var(--surface)); }
+  .skills .some td { background-color: color-mix(in srgb, #f2c14e 10%, var(--surface)); }
+  .skills .same .tag { color: var(--ink); }
+  /* The main character's column only has the frame here, as a gold background already means a gem they share */
+
+  /* The stacked tree. Gold is shared with your main character, blue is what others have, red is only theirs; stronger means more characters. */
+  .stack { --shared: #8a6410; --others: #1f6cc4; --mine: #c0392f; }
+  @media (prefers-color-scheme: dark) { .stack { --shared: #f2c14e; --others: #62b0ff; --mine: #ff7a6b; } }
+  .stack .tree-board { --shared: #f2c14e; --others: #62b0ff; --mine: #ff7a6b; }
+  .stack [data-tone="shared"] { --set: var(--shared); }
+  .stack [data-tone="others"] { --set: var(--others); }
+  .stack [data-tone="mine"] { --set: var(--mine); }
+  .stack [data-tone="set0"] { --set: var(--set0); } .stack [data-tone="set1"] { --set: var(--set1); }
+  .stack [data-tone="set2"] { --set: var(--set2); } .stack [data-tone="set3"] { --set: var(--set3); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 10px 0 0; font-size: 13px; max-width: none; }
+  .legend i { display: inline-block; width: 22px; height: 5px; margin-right: 7px; border-radius: 3px; background: var(--set); vertical-align: 3px; }
+  .stack .tree-board { top: 76px; }
+  .stack .tree-board svg { height: min(700px, calc(100vh - 190px)); min-height: 340px; }
+  .player-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 14px; }
+  .player-bar button { padding: 8px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-weight: 600; }
+  .player-bar .go { min-width: 96px; background: var(--ink); color: var(--surface); }
+  .player-bar input { flex: 1 1 180px; max-width: 420px; accent-color: var(--accent); }
+  .player-bar output { flex: 1 1 260px; font-size: 14px; }
+  .tree-board .whole { transition: opacity .3s; }
+  .tree-board.playing .whole { opacity: .1; }
+  .tree-board .grow { display: none; } .tree-board.playing .grow { display: inline; }
+  .tree-board .grow .taken { stroke-width: 4; }
+  .tree-board .grow .head { stroke: #fff; stroke-width: 130; vector-effect: none; filter: drop-shadow(0 0 5px #fff); }
+  .tree-board .grow .ripple { fill: none; stroke: var(--others); stroke-width: 3; vector-effect: non-scaling-stroke; }
+  .tree-board.playing .spot:not(.reached) { display: none; }
+  .tree-board.playing .spot.fresh .name { display: block; }
+  .tree-board.playing .spot.fresh circle { fill: var(--set); }
+  .tree-board.playing .spot.fresh text:not(.name) { fill: #14120f; }
+  .stack .filters { display: grid; gap: 8px; margin-top: 12px; }
+  .stack .filters .chip { padding: 4px 12px; font-size: 13px; }
+  .nodes { display: grid; gap: 18px; min-width: 0; }
+  .nodes h3 { padding-bottom: 5px; border-bottom: 1px solid var(--border); }
+  .node { display: grid; grid-template-columns: 26px 38px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 4px; border-radius: 8px; cursor: pointer; }
+  .node:is(:hover, .on) { background: var(--wash); }
+  .node button { padding: 0; border: 0; background: none; text-align: left; font-weight: 600; font-size: 15px; }
+  .node .art { width: 38px; height: 38px; border-radius: 50%; }
+  .node .art[data-kind="keystone"] { border-radius: 8px; }
+  .node p { margin: 0; font-size: 13px; line-height: 1.45; }
+  .node > b { display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--set); border-radius: 50%; color: var(--set); font-size: 12px; line-height: 1; }
+  .node a { font-size: 13px; white-space: nowrap; }
+  @media (max-width: 720px) {
+    .pick { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+    .many :is(th, td) { min-width: 158px; }
+    .many .label { min-width: 96px; width: 96px; font-size: 13px; }
+    .skills col.one { width: 168px; }
+    .next li { grid-template-columns: 20px 40px minmax(0, 1fr); gap: 4px 10px; }
+    .next .art { width: 40px; height: 40px; }
+    .next .side { grid-column: 3; text-align: left; }
+    .way svg { width: 100%; height: auto; aspect-ratio: 2; }
+    .card { padding: 16px; }
+    .tabs { flex: 1 1 100%; gap: 4px; }
+    .tabs button { flex: 1 1 auto; padding: 9px 5px; font-size: 13px; }
+    .like { margin-left: 0; font-size: 13px; }
+    .like .end { display: none; }
+    .points li { grid-template-columns: minmax(0, 1fr) 44px; gap: 4px 10px; }
+    .points .track { grid-row: 2; grid-column: 1 / -1; }
+    .stack .tree-board { top: 0; }
+    .stack .tree-board svg { height: min(440px, 62vh); }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title">Characters</h1><span class="muted" id="character"></span>
+    <nav aria-label="Pages"><a href="/">Map</a><a href="/items">Items</a><a href="/prices">Prices</a><a href="/me" aria-current="page">Characters</a></nav>
+  </header>
+  <p class="summary" id="summary"></p>
+  <section class="card" id="add" aria-label="Add your character" hidden></section>
+  <div id="pick"></div>
+  <div class="bar" id="bar" hidden><div class="tabs" id="tabs" role="tablist" aria-label="What to compare"></div><div class="like" id="like" hidden></div></div>
+  <div id="result" role="tabpanel"></div>
+</main>
+<script src="/app.js"></script>
+<script src="/tree.js"></script>
+<script>
+// `others` is null until it was chosen here, so the first visit starts with the published characters
+const state = { you: "", others: null, adding: false, data: null, tab: "overview", layout: null, view: null, show: "all", person: null, like: 50, tour: [], way: null, slot: "", pinned: null, sort: false, plans: {}, held: null, joining: null };
+const remembered = "meta-radar.compare";
+const tabs = { overview: "Overview", tree: "Passive tree", skills: "Skills and gems", gear: "Gear" };
+const away = (href, textContent, ariaLabel = textContent) => el("a", { href, target: "_blank", rel: "noopener noreferrer", textContent: `${textContent} ↗`, ariaLabel });
+const money = price => price.exalted === null || price.divine >= 1 ? `${+price.divine.toPrecision(3)} Divine` : `${Math.round(price.exalted).toLocaleString("en")} Exalted`;
+const signs = {
+  Fire: '<path fill="currentColor" d="M12.5 1.5c.9 4.2-5.9 6.6-5.9 12.6 0 1.5.5 2.7 1.3 3.7-.1-2.6 1.4-4.2 3.2-5.9.3 2 2.6 2.7 2.6 5 0 1-.3 1.7-.8 2.4 2.6-.5 4.5-2.7 4.5-5.4 0-2.3-1.2-3.6-1.4-5.8 2.6 1.7 4 4.400 4 7.200a8 8 0 0 1-16 0C4 8.500 11.500 7.500 12.500 1.500z"/>',
+  Cold: '<path fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round" d="M12 2v20M3.300 7l17.400 10M20.700 7L3.300 17M9.500 3.500L12 6l2.500-2.500M9.500 20.500L12 18l2.500 2.500M3.500 10.500l3.300-.9-.9-3.300M20.500 13.500l-3.300.9.9 3.300M18.100 6.300l-.9 3.300 3.300.9M5.900 17.700l.9-3.300-3.300-.9"/>',
+  Lightning: '<path fill="currentColor" d="M13.500 1.500L4.500 13.500h6L9 22.500l10.500-13h-6.500z"/>',
+};
+const sign = (name, className = "") => el("span", { className: `art ${className}`, data: { kind: "element", element: name }, innerHTML: `<svg viewBox="0 0 24 24" aria-hidden="true">${signs[name]}</svg>` });
+const points = count => `${count} ${count === 1 ? "point" : "points"}`;
+const none = text => el("div", { className: "muted", textContent: text });
+const people = () => state.data.people;
+
+// --- Choosing characters ---
+async function send(code, name = "") {
+  const answer = await fetch("/api/characters", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, name }) });
+  const kept = await answer.json();
+  if (!answer.ok) throw new Error(typeof kept.detail === "string" ? kept.detail : "That name is too long.");
+  state.adding = false;
+  await load(kept.id);
+}
+
+function drawAdd(first) {
+  const box = el("textarea", { id: "code", ariaLabel: "Path of Building code", placeholder: "Paste the code here. It is one long line.", spellcheck: false });
+  const name = el("input", { id: "name", type: "text", maxLength: 60, placeholder: "Character name", ariaLabel: "Character name", autocomplete: "off" });
+  const problem = el("p", { className: "no", id: "problem", role: "alert" });
+  $("add").hidden = false;
+  $("add").replaceChildren(...[el("h2", { textContent: first ? "Add your character" : "Add or update a character" }),
+    el("ol", { className: "steps" },
+      el("li", {}, "Open any character on ", away("https://poe.ninja/poe2/builds", "poe.ninja"), ": yours, or a player you want to learn from."),
+      el("li", { textContent: "Press the gold arrow in Chrome's toolbar. The character is saved here and this page opens." })),
+    el("p", { className: "muted small", textContent: "Pressing it on a character you already have updates that one. Everything stays on this PC." }),
+    el("details", {}, el("summary", { textContent: "Paste a Path of Building code instead" }), name, box, problem,
+      el("div", { className: "row" }, el("button", { className: "go", textContent: "Load this code", onclick: async () => {
+        problem.textContent = "";
+        try { await send(box.value, name.value); } catch (error) { problem.textContent = error instanceof TypeError ? "The app is not responding. Is it still running?" : error.message; }
+      } }))),
+    first ? null : el("div", { className: "row" }, el("button", { textContent: "Close", onclick: () => { state.adding = false; $("add").hidden = true; } }))].filter(Boolean));
+}
+
+function drawPick() {
+  const { choices, build } = state.data, [main, ...others] = people(), chosen = new Set(others.map(one => one.id));
+  const toggle = id => {
+    if (!chosen.delete(id)) chosen.add(id);
+    state.others = [...chosen];
+    load().catch(failed);
+  };
+  const chip = one => el("button", { className: "chip", ariaPressed: String(chosen.has(one.id)), onclick: () => toggle(one.id),
+    // The last one stays, as there has to be someone to compare with
+    disabled: chosen.has(one.id) && chosen.size === 1 }, `${chosen.has(one.id) ? "✓ " : ""}${one.name}`,
+    el("span", { className: "muted small", textContent: `${one.level}${one.saved ? "" : `, ${build} creator`}` }));
+  $("pick").replaceChildren(el("section", { className: "card" },
+    el("div", { className: "pick" },
+      el("span", { textContent: "Main character" }),
+      el("div", { className: "main-pick" }, el("select", { ariaLabel: "Main character", onchange: event => {
+        // The old main character takes the new one's place beside it
+        const next = event.target.value;
+        state.others = chosen.has(next) ? [main.id, ...[...chosen].filter(id => id !== next)] : [...chosen];
+        state.you = next;
+        load().catch(failed);
+      } }, ...choices.map(one => el("option", { value: one.id, selected: one.id === main.id, textContent: `${one.name}, level ${one.level} ${one.class}` }))),
+        main.url && main.saved_at ? away(main.url, `Update ${main.name} on poe.ninja`) : null, away("https://poe.ninja/poe2/builds", "Find players on poe.ninja")),
+      el("span", { textContent: "Compared with" }),
+      el("div", { className: "chips", role: "group", ariaLabel: "Compared with" }, ...choices.filter(one => one.id !== main.id).map(chip),
+        el("button", { className: "chip add", textContent: "+ Add a character", onclick: () => { state.adding = true; drawAdd(false); $("add").scrollIntoView({ block: "nearest" }); } }))),
+    el("details", {}, el("summary", { textContent: "Remove a saved character" }), el("div", { className: "row" }, ...choices.filter(one => one.saved).map(one => el("button", { textContent: `Remove ${one.name}`, onclick: async () => {
+      if (!confirm(`Remove ${one.name} from this app? You can load it again from poe.ninja.`)) return;
+      await fetch(`/api/characters/${one.id}`, { method: "DELETE" });
+      load().catch(failed);
+    } }))))));
+}
+
+// The main character's name in gold wherever a sentence says it (skipping big modifier/gem tables and SVGs)
+function markMain(root) {
+  const { name } = people()[0], found = new RegExp(`(?<![\\p{L}\\p{N}])(${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})(?![\\p{L}\\p{N}])`, "u");
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: node => node.parentElement.closest(".you, .you-name, svg, output, .items, .skills tbody") ? NodeFilter.FILTER_REJECT
+      : node.data.includes(name) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+  }), texts = [];
+  while (walker.nextNode()) texts.push(walker.currentNode);
+  for (const text of texts) text.replaceWith(...text.data.split(found).map((part, index) => index % 2 ? el("span", { className: "you-name", textContent: part }) : part));
+}
+
+// --- Tables with one column for each character ---
+const tag = (name, index) => el("strong", { className: index ? "" : "you", textContent: name });
+const named = (one, index) => el("div", {}, tag(one.name, index), index ? null : el("span", { className: "pill", textContent: "Main" }));
+const wide = (className, ...parts) => el("div", { className: "wide" }, el("table", { className: `many ${className}` }, ...parts));
+const headings = () => el("thead", {}, el("tr", {}, el("td", { className: "label" }), ...people().map((one, index) => el("th", { scope: "col" }, named(one, index)))));
+const tableRow = (label, cells) => el("tr", {}, el("th", { className: "label", scope: "row" }, label), ...cells.map(cell => el("td", {}, cell)));
+
+function drawOverview() {
+  const data = state.data, all = people(), when = time => new Date(time).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const number = (value, { unit, wanted, notes }, index) => value === null ? none("Not in its code")
+    : el("div", {}, el("div", { className: wanted && value < wanted ? "no" : "", textContent: value.toLocaleString("en") + unit }), notes[index] ? line(notes[index], "muted small") : null);
+  const label = row => row.element ? el("span", {}, sign(row.element, "tiny"), row.element) : row.name;
+  const has = have => have === null ? none("Another ascendancy") : have ? line("Yes") : el("div", { className: "no", textContent: "Not taken" });
+  return [drawPoints(), drawNext(), drawResistances(), el("section", { className: "card" }, el("h2", { textContent: "Side by side" }), wide("", headings(), el("tbody", {},
+    tableRow("Level and class", all.map(one => `${one.level} ${one.class}`)), tableRow("Passives taken", all.map(one => String(one.points))),
+    ...data.numbers.map(row => tableRow(label(row), row.values.map((value, index) => number(value, row, index)))),
+    ...data.ascendancy.map(point => tableRow(point.name, point.have.map(has))),
+    tableRow("From", all.map(one => el("div", {}, one.url ? away(one.url, one.saved_at ? "poe.ninja" : "Its page") : null, line(one.saved_at ? `Loaded ${when(one.saved_at)}` : `Read ${one.read}`, "muted small")))))))];
+}
+
+// Who is furthest along, at a glance
+function drawPoints() {
+  const all = people(), [main] = all, scored = state.data.points.map((row, index) => ({ ...row, index, name: all[index].name })).filter(row => row.total !== null).sort((a, b) => b.total - a.total);
+  const left = all.filter((_, index) => state.data.points[index].total === null).map(one => one.name);
+  const without = left.length ? el("p", { className: "muted small", textContent: `${list(left)} ${left.length === 1 ? "has" : "have"} no points, as ${left.length === 1 ? "that code does" : "those codes do"} not hold damage or health. Characters loaded from poe.ninja do.` }) : null;
+  if (scored.length < 2) return el("section", { className: "card" }, el("h2", { textContent: "Points" }), el("p", { className: "muted", textContent: "Put a player from poe.ninja beside you to see who is furthest along." }), without);
+  const [best] = scored, mine = scored.find(row => row.index === 0);
+  const gap = mine && best.index ? mine.parts.map((part, at) => ({ ...part, short: best.parts[at].points - part.points })).sort((a, b) => b.short - a.short)[0] : null;
+  return el("section", { className: "card points" }, el("h2", { textContent: "Points" }),
+    el("p", {}, best.index ? el("mark", { textContent: `Study ${best.name}` }) : `${main.name} is ahead of everyone here.`, best.index ? ", who has the most points here." : "",
+      gap ? ` ${main.name} is furthest behind on ${gap.name.toLowerCase()}: ${gap.points} of ${gap.most}.` : ""),
+    el("ol", {}, ...scored.map(row => el("li", { className: row.index ? "" : "main" }, el("div", {}, tag(row.name, row.index), row.index ? null : el("span", { className: "pill", textContent: "Main" })),
+      el("div", { className: "track", role: "img", ariaLabel: row.parts.map(part => `${part.name} ${part.points} of ${part.most}`).join(", ") },
+        ...row.parts.filter(part => part.points).map(part => { const bar = el("i", { data: { part: part.name }, title: `${part.name}: ${part.points} of ${part.most}`, textContent: part.points > 3 ? part.points : "" }); bar.style.width = `${part.points}%`; return bar; })),
+      el("div", { className: "total", textContent: row.total })))),
+    el("div", { className: "keys" }, ...best.parts.map(part => el("span", { data: { part: part.name } }, el("i"), `${part.name}, up to ${part.most}`))),
+    el("p", { className: "muted small", textContent: "A rough guide. Damage and survival are measured against the best one here, so points change with who you compare. The numbers come from Path of Building." }), without,
+    best.index ? el("div", { className: "row" }, el("button", { textContent: `Play ${best.name}'s passive tree`, onclick: () => { state.person = best.index; openTab("tree"); play(); } })) : null);
+}
+
+// Where the others get each resistance, the place that gives the most first
+function drawResistances() {
+  const [main, ...others] = people(), many = others.length;
+  return el("section", { className: "card" }, el("h2", { textContent: "Where resistance comes from" }),
+    el("p", { className: "muted small", textContent: `The place that gives the others the most comes first, with what it gives on average. Finishing the campaign takes 60% away from each, so 75% on the character screen needs 135% in total.` }),
+    el("div", { className: "elements" }, ...state.data.resistances.map(({ element, places }) => el("div", { data: { tint: element } }, el("h3", {}, sign(element), el("span", { className: "tint", textContent: `${element} resistance` })),
+      el("table", {}, el("thead", {}, el("tr", {}, ...["From", "Used by", "Gives", main.name].map(text => el("th", { scope: "col", textContent: text })))),
+        el("tbody", {}, ...places.map((place, index) => el("tr", {}, el("td", {}, index === 0 ? el("mark", { className: "tint", textContent: place.source }) : place.source),
+          el("td", { textContent: `${place.count} of ${many}` }), el("td", { className: "tint", textContent: `+${place.average}%` }),
+          el("td", { className: place.yours > 0 ? "" : "no", textContent: place.yours ? `${place.yours > 0 ? "+" : ""}${place.yours}%` : "None" }))))),
+      places.length ? null : none("None of the others have any.")))));
+}
+
+// --- Kinds of passive points: a main one works with every weapon, the others only with one weapon set ---
+const kindName = set => set ? `Weapon set ${set}` : "Main";
+const pointsOf = (count, set) => `${count} ${set ? ["", "red", "green", "blue"][set] : "main"} ${count === 1 ? "point" : "points"}${set ? ` (weapon set ${set})` : ""}`;
+const setsOf = person => new Map(people()[person].sets.flatMap(({ number, nodes }) => nodes.map(node => [node, number])));
+const holds = set => people()[0].sets.find(one => one.number === set)?.holds ?? "";
+
+// How many points of each kind the main character has spent. Every weapon set has the same number of points to spend,
+// so what one set uses less than the fullest one is still free.
+function kindsSpent() {
+  const passives = new Set(state.layout?.nodes.filter(node => node[3] !== "start").map(node => node[0])), main = people()[0], apart = setsOf(0);
+  const sets = main.sets.map(({ number, holds, nodes }) => ({ number, holds, count: nodes.filter(node => passives.has(node)).length })), most = Math.max(0, ...sets.map(set => set.count));
+  return [{ number: 0, holds: "every weapon", count: main.nodes.filter(node => passives.has(node) && !apart.has(node)).length, spare: 0 }, ...sets.map(set => ({ ...set, spare: most - set.count }))];
+}
+
+// The key to the colours, with what the main character spent so far
+const kindsKey = () => el("div", { className: "kinds" }, ...kindsSpent().map(({ number, holds, count, spare }) => el("span", { data: { set: number } }, el("i"), el("b", { textContent: kindName(number) }),
+  ` ${holds} · ${points(count)}${spare ? ", " : ""}`, spare ? el("strong", { textContent: `${spare} unused` }) : null)));
+
+// Who spent which kind of point on a passive, in the main character's sets. Whoever keeps those weapons in another set has that set's number beside the name.
+function spentBy(node, missing = false) {
+  const all = people(), groups = new Map();
+  for (const [at, index] of node.who.entries()) {
+    const set = node.as_yours[at], own = node.spent[at];
+    const name = set === null ? `${all[index].name} (set ${own}: ${(all[index].sets.find(one => one.number === own)?.holds || "No weapon").replace("No weapon", "no weapon listed")})` : set !== own ? `${all[index].name} (their set ${own})` : all[index].name;
+    groups.set(set, [...groups.get(set) ?? [], name]);
+  }
+  const without = missing ? all.filter((_, index) => index && !node.who.includes(index)).map(one => one.name) : [];
+  const group = (set, title, names) => el("span", { data: { set: set ?? "none" } }, el("i"), el("b", { textContent: title }), ` ${names.join(", ")}`);
+  return el("div", { className: "spent" }, ...[...groups].sort(([a], [b]) => (a ?? 9) - (b ?? 9)).map(([set, names]) => group(set, set === null ? "Another weapon set" : kindName(set), names)),
+    without.length ? el("span", { className: "muted", textContent: `Not taken: ${without.join(", ")}` }) : null);
+}
+
+const passiveOf = number => state.data.passives.find(node => node.number === number);
+
+// What to spend on a passive, and the other kind of point when that takes fewer
+function spendOn(node) {
+  const { set, points: count, cheaper } = node.take, spare = set => kindsSpent().find(one => one.number === set)?.spare ?? 0;
+  const free = (set, count) => !spare(set) ? "" : spare(set) >= count ? ` You have ${spare(set)} of these unused, so it costs nothing extra.` : ` You have ${spare(set)} of these unused.`;
+  const only = set => `${holds(set) && holds(set) !== "No weapon" ? `while you hold ${holds(set)}` : `with weapon set ${set}`}`;
+  const who = cheaper ? node.who.filter((_, at) => node.as_yours[at] === cheaper.set).map(index => people()[index].name) : [];
+  return [el("p", { className: "spend", data: { set } }, el("b", { textContent: `Spend ${pointsOf(count, set)}` }), set ? `Works only ${only(set)}.${free(set, count)}` : "Works with every weapon."),
+    cheaper ? el("p", { className: "spend", data: { set: cheaper.set } }, el("b", { textContent: `Or ${pointsOf(cheaper.points, cheaper.set)}` }),
+      cheaper.set ? `Fewer points for you, but works only ${only(cheaper.set)}. ${list(who)} ${who.length === 1 ? "does" : "do"} this.${free(cheaper.set, cheaper.points)}` : "Fewer points for you, and works with every weapon.") : null].filter(Boolean);
+}
+
+// --- The way from your tree to a passive you do not have ---
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+
+// The shortest way there with the kind of point to spend: the passive of yours it leaves from, then each one to take.
+// It leaves from a main passive or one of that weapon set, and goes around what the other sets took, as the game asks.
+function wayTo(number) {
+  const set = passiveOf(number)?.take?.set ?? 0, apart = setsOf(0), open = node => [undefined, set].includes(apart.get(node));
+  const nodes = new Map(state.layout.nodes.map(node => [node[0], node])), own = new Set(people()[0].nodes), near = new Map();
+  for (const [a, b, bend] of state.layout.links) for (const [from, to, turn] of [[a, b, bend], [b, a, -bend]]) near.set(from, [...near.get(from) ?? [], [to, turn]]);
+  const back = new Map([[number, null]]), edge = [number];       // walked from the goal, so the first passive of yours is the nearest
+  for (const at of edge) {
+    if (own.has(at)) {
+      const stops = [nodes.get(at)];
+      let d = `M${stops[0][1]},${stops[0][2]}`;
+      for (let step = back.get(at); step; step = back.get(step.to)) {
+        const next = nodes.get(step.to);
+        d += pathOf(stops.at(-1), next, step.turn).replace(/^M[^AL]+/, "");
+        stops.push(next);
+      }
+      return { number, set, stops, d, own, apart, nodes };
+    }
+    for (const [to, turn] of near.get(at) ?? []) if (!back.has(to) && open(to)) { back.set(to, { to: at, turn: -turn }); edge.push(to); }
+  }
+  return null;
+}
+
+// A line that runs there again and again. `unit` is how much of the tree one pixel covers.
+function drawRoute(way, unit) {
+  const count = way.stops.length - 1, [, x, y] = way.stops.at(-1), [, fromX, fromY] = way.stops[0], run = .5 + count * .35, whole = run + 1.3, part = run / whole;
+  const line = svgNode("path", { class: "line", d: way.d, pathLength: 1, "stroke-width": 4 * unit, ...(still.matches ? {} : { "stroke-dasharray": "1 1" }) });
+  const head = svgNode("circle", { class: "head", r: 4.5 * unit });
+  const goal = svgNode("circle", { class: "goal", cx: x, cy: y, r: 11 * unit, "stroke-width": 2 * unit }), from = svgNode("circle", { class: "from", cx: fromX, cy: fromY, r: 8 * unit, "stroke-width": 2.5 * unit });
+  if (!still.matches) {
+    const beat = { dur: `${whole}s`, repeatCount: "indefinite", calcMode: "linear" };
+    line.append(svgNode("animate", { ...beat, attributeName: "stroke-dashoffset", values: "1;0;0", keyTimes: `0;${part};1` }));
+    head.append(svgNode("animateMotion", { ...beat, path: way.d, keyPoints: "0;1;1", keyTimes: `0;${part};1` }));
+    from.append(svgNode("animate", { ...beat, attributeName: "r", values: `${5 * unit};${15 * unit};${8 * unit};${8 * unit}`, keyTimes: "0;.12;.25;1" }));
+    goal.append(svgNode("animate", { ...beat, attributeName: "r", values: `${11 * unit};${11 * unit};${15 * unit};${11 * unit}`, keyTimes: `0;${part};${part + (1 - part) / 3};1` }));
+  }
+  const number = svgNode("text", { x, y, "font-size": 13 * unit });
+  number.textContent = count;
+  return svgNode("g", { class: "route", "data-set": way.set }, svgNode("path", { class: "track", d: way.d, "stroke-width": 4 * unit }), line, from,
+    ...way.stops.slice(1, -1).map(([, cx, cy]) => svgNode("circle", { class: "stop", cx, cy, r: 4 * unit, "stroke-width": 2 * unit })), ...(still.matches ? [] : [head]), goal, number);
+}
+
+// The part of the tree a way runs through, with enough of your own around it to know where you are
+function around(way, shape) {
+  const xs = way.stops.map(node => node[1]), ys = way.stops.map(node => node[2]), left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
+  const width = Math.max(3400, right - left + 1300, (bottom - top + 1000) * shape);
+  return { x: (left + right) / 2, y: (top + bottom) / 2, width, height: width / shape };
+}
+
+// A line has the colour of the set it leads into. Two different sets are never joined.
+const linkSet = (apart, from, to) => { const one = apart.get(from) ?? 0, two = apart.get(to) ?? 0; return one === two || !one || !two ? Math.max(one, two) : null; };
+
+function drawWay(step) {
+  const way = state.layout && wayTo(step.number);
+  if (!way) return line(`${points(step.points)} away`);
+  const { x, y, width, height } = around(way, 2), unit = width / 300, seen = ([, at, down]) => Math.abs(at - x) < width * .75 && Math.abs(down - y) < height * .75;
+  const links = { rest: "" }, dots = { rest: "" }, add = (map, key, d) => { map[key] = (map[key] ?? "") + d; };   // yours by kind of point
+  for (const [from, to, bend] of state.layout.links) {
+    const a = way.nodes.get(from), b = way.nodes.get(to), mine = [a, b].every(node => way.own.has(node[0]) || node[3] === "start") && [a, b].some(node => way.own.has(node[0]));
+    if (seen(a) || seen(b)) add(links, mine ? linkSet(way.apart, from, to) ?? "rest" : "rest", pathOf(a, b, bend));
+  }
+  for (const node of way.nodes.values()) if (seen(node) && node[3] !== "start") add(dots, way.own.has(node[0]) ? way.apart.get(node[0]) ?? 0 : "rest", `M${node[1]},${node[2]}h0`);
+  const kinds = map => ["rest", 0, 1, 2, 3].filter(kind => map[kind]), path = (kind, d, own, rest) => svgNode("path", { class: kind === "rest" ? "rest" : "own", ...(kind === "rest" ? {} : { "data-set": kind }), d, "stroke-width": (kind === "rest" ? rest : own) * unit });
+  return el("button", { className: "way", ariaLabel: `${step.title}: ${pointsOf(step.points, way.set)}. Open it on the big tree.`, title: `${pointsOf(step.points, way.set)}. Open it on the big tree.`,
+    onclick: () => { Object.assign(state, { way: step.number, person: 0, show: "all" }); openTab("tree"); } },
+    svgNode("svg", { viewBox: `${x - width / 2} ${y - height / 2} ${width} ${height}`, "aria-hidden": "true" },
+      ...kinds(links).map(kind => path(kind, links[kind], 3.5, 1)), ...kinds(dots).map(kind => path(kind, dots[kind], 7, 4)),
+      drawRoute(way, unit)));
+}
+
+// The numbers in a sentence in the element's colour. The first one is your own, so it stands out most.
+const tinted = (text, own = false) => text.split(/(-?\d+%)/).map((part, index) => index % 2 ? el(own && index === 1 ? "mark" : "span", { className: "tint", textContent: part }) : part);
+
+function drawNext() {
+  const steps = state.data.next, [main, ...others] = people();
+  const from = others.length > 1 ? `A suggestion needs more than half of the ${others.length} others to agree.` : others.length ? `They come from ${others[0].name}.` : "";
+  return el("section", { className: "card" }, el("h2", { textContent: `What ${main.name} could do next` }),
+    el("p", { className: "muted small", textContent: steps.length ? `In the order we would do it. ${from} For passives, the colour is the kind of point most of them spent. Weapon sets are matched by the weapons in them, as not everyone keeps them in the same set. The moving line on each small map is the way from ${main.name}'s tree, and the number is how many points it takes.` : "Nothing big is missing. The other tabs show the smaller differences." }),
+    steps.some(step => step.number) ? kindsKey() : null,
+    el("ol", { className: "next" }, ...steps.map(step => el("li", { data: step.element ? { tint: step.element } : {} }, step.element ? sign(step.element) : art(step.url, "passive", step.title),
+      el("div", {}, el("strong", {}, ...(step.element ? tinted(step.title) : [step.title])), el("span", { className: "pill", textContent: step.kind }), ...(step.number ? spendOn(passiveOf(step.number)) : []), el("p", {}, ...(step.element ? tinted(step.why, true) : [step.why])),
+        step.number ? spentBy(passiveOf(step.number), true) : null),
+      el("div", { className: "side" },
+        step.points ? drawWay(step) : null,
+        step.price ? line(`about ${money(step.price)} each`) : null,
+        step.trade ? tradeLink(step.trade, "Trade site", step.title) : null)))));
+}
+
+// --- Skills and gems: each gem has one row, so the same gem lines up across the characters ---
+// Sorted: the one whose gems for this skill match the main character's most stands beside it, then down to the least.
+// Each skill has an order of its own. Without the skill on the main character, nobody can match, so it stays as it is apart from who does not use it.
+const matches = (skill, at) => skill.gems.filter(gem => gem.cells[0] && gem.cells[at]).length;
+function sortedSkill(skill) {
+  const exact = at => skill.gems.filter(gem => gem.cells[0] && gem.cells[0].name === gem.cells[at]?.name).length;
+  const others = skill.cells.map((_, at) => at).slice(1).sort((a, b) => Boolean(skill.cells[b]) - Boolean(skill.cells[a]) || matches(skill, b) - matches(skill, a) || exact(b) - exact(a));
+  // The main character's own gems come first, so that what matches is one block
+  return { order: [0, ...others], gems: [...skill.gems].sort((a, b) => Boolean(b.cells[0]) - Boolean(a.cells[0]) || b.count - a.count) };
+}
+function setSort(sort) {
+  state.sort = sort;
+  try { localStorage.setItem(`${remembered}.sort`, sort ? "match" : ""); } catch { /* it only has to be picked again */ }
+  drawTab();
+}
+
+function drawSkills() {
+  const all = people(), total = all.length;
+  const laidOut = skill => state.sort ? sortedSkill(skill) : { order: all.map((_, at) => at), gems: skill.gems };
+  const gemRow = (gem, skill, order) => {
+    const everyone = skill.count > 1 && gem.count === skill.count;
+    return el("tr", { className: `gem ${everyone ? "same" : gem.count > 1 ? "some" : ""}` },
+      ...order.map(at => gem.cells[at]).map(one => el("td", {}, one ? el("div", {}, art(one.url, "support", one.name), el("span", { textContent: one.name })) : null)),
+      el("td", { className: "tag", textContent: everyone ? gem.exact ? "Same" : "Same gem" : gem.count > 1 ? `${gem.count} of ${skill.count}` : "" }));
+  };
+  const own = skill => skill.gems.filter(gem => gem.cells[0]).length;
+  const block = skill => { const { order, gems } = laidOut(skill); return el("tbody", {},
+    el("tr", { className: "skill" }, el("th", { colSpan: total + 1, scope: "rowgroup" }, el("span", {}, art(skill.url, "skill", skill.name), skill.name,
+      el("span", { className: "pill", textContent: skill.count === total ? `All ${total} use it` : `${skill.count} of ${total} use it` })))),
+    el("tr", { className: "who" }, ...order.map(index => [skill.cells[index], index]).map(([cell, index]) => el("td", {}, tag(all[index].name, index),
+      line(cell ? `Level ${cell.level}${cell.quality ? `, ${cell.quality}% quality` : ""}${skill.gems.some(gem => gem.cells[index]) ? "" : ", no supports"}` : "Not used", "muted small"),
+      state.sort && index && cell && own(skill) ? el("div", { className: "small match" }, el("b", { textContent: `${matches(skill, index)} of ${own(skill)}` }), " gems match") : null)), el("td")),
+    ...gems.map(gem => gemRow(gem, skill, order))); };
+  const columns = () => el("colgroup", {}, ...all.map(() => el("col", { className: "one" })), el("col", { className: "tag" }));
+  const several = state.data.skills.filter(skill => skill.count > 1), single = state.data.skills.filter(skill => skill.count === 1);
+  return [el("section", { className: "card" }, el("div", { className: "sort-head" }, el("h2", { textContent: "Skills in common" }),
+      el("button", { type: "button", className: "chip", ariaPressed: String(state.sort), title: `Puts whoever's gems match ${all[0].name}'s most right beside it, skill by skill`, textContent: `${state.sort ? "✓ " : ""}Sort by most matches`, onclick: () => setSort(!state.sort) })),
+    el("p", { className: "muted small", textContent: "Each support gem keeps its own row. A strong yellow row means everyone who uses the skill links that gem. A pale one means some of them do. Levels are the gem's own, without bonuses from gear." }),
+    several.length ? wide("skills", columns(), ...several.map(block)) : none("No skill is used by more than one of them.")),
+    single.length ? el("details", { className: "card" }, el("summary", { textContent: `Used by one character only (${single.length})` }), wide("skills", columns(), ...single.map(block))) : null];
+}
+
+// --- Gear: one slot at a time, with a row for each modifier and a plan for a better item ---
+const sources = { essence: ["Essence only", "Does not roll on drops. An essence puts it on."], desecrated: ["Desecrated only", "Does not roll on drops. Desecrating an item can add it."], special: ["Special source", "Does not roll on drops."] };
+const slotName = slot => slot.replace(" Swap", ", set 2").replace(" Set 3", ", set 3");
+const slotRow = () => state.data.gear.find(row => row.slot === state.slot) ?? state.data.gear[0];
+const isCommon = (row, { wearers }) => row.count > 0 && row.count * 2 >= wearers && (wearers === 1 || row.count > 1);
+const weaponPicture = item => {
+  const plate = art(item.url, item.kind, item.name), image = plate.querySelector("img");
+  image?.addEventListener("load", () => plate.classList.toggle("tall", image.naturalHeight > image.naturalWidth * 1.3));   // weapons are drawn tall
+  return plate;
+};
+
+// One modifier as one character has it, ready to be put in the plan
+const piece = (row, from) => ({ id: row.id, base: slotRow().items[from].type, text: row.text, generation: row.generation, source: row.source, count: row.count, ...row.cells[from], must: false });
+
+// Median equipment stat (weapon DPS or armour/shield defence) of the compared players (index >= 1, excluding your own item at index 0)
+const BASELINE_KINDS = {
+  dps:   { label: "Total DPS",     short: "DPS",   group: "weapon",  title: "Search DPS baseline" },
+  pdps:  { label: "Physical DPS",  short: "pDPS",  group: "weapon",  title: "Search DPS baseline" },
+  ar:    { label: "Armour",        short: "AR",    group: "defence", title: "Search defence baseline" },
+  ev:    { label: "Evasion",       short: "EV",    group: "defence", title: "Search defence baseline" },
+  es:    { label: "Energy Shield", short: "ES",    group: "defence", title: "Search defence baseline" },
+  block: { label: "Block %",       short: "% Block", group: "defence", title: "Search defence baseline" },
+};
+
+function itemMetric(item, kind) {
+  if (!item) return 0;
+  if (kind === "dps" || kind === "pdps") return item.weapon?.[kind] ?? 0;
+  return item.defence?.[kind] ?? 0;
+}
+
+function medianValue(values) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b), mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+}
+
+function availableBaselineKinds(slot) {
+  const items = slot.items.filter(Boolean);
+  if (items.some(one => one.weapon)) return ["dps", "pdps"];
+  const def = ["ar", "ev", "es", "block"].filter(k => items.some(one => (one.defence?.[k] ?? 0) > 0));
+  return def;
+}
+
+function defaultBaselineKind(pool, kinds) {
+  if (!kinds.length) return "dps";
+  if (kinds[0] === "dps") return pool.some(one => (one.weapon?.edps ?? 0) > 0) ? "dps" : "pdps";
+  // Pick the defence that most compared players use, breaking ties by highest median value
+  const scored = kinds.map(k => {
+    const vals = pool.map(one => itemMetric(one, k)).filter(v => v > 0);
+    return { k, count: vals.length, med: medianValue(vals) ?? 0 };
+  }).sort((a, b) => b.count - a.count || b.med - a.med);
+  return scored[0]?.k ?? kinds[0];
+}
+
+function slotEquipmentReference(slot, kind = null) {
+  const kinds = availableBaselineKinds(slot);
+  if (!kinds.length) return null;
+  const isWeapon = kinds[0] === "dps";
+  const hasStat = one => isWeapon ? Boolean(one?.weapon) : Boolean(one?.defence);
+  const othersRare = slot.items.slice(1).filter(one => hasStat(one) && one.kind !== "unique");
+  const othersAny = slot.items.slice(1).filter(hasStat);
+  const pool = othersRare.length ? othersRare : othersAny;
+  const source = pool.length ? pool : hasStat(slot.items[0]) ? [slot.items[0]] : [];
+  if (!source.length) return null;
+  const resolvedKind = kind && kinds.includes(kind) ? kind : defaultBaselineKind(source, kinds);
+  const values = source.map(one => itemMetric(one, resolvedKind)).filter(v => v > 0);
+  const median = medianValue(values);
+  return median ? { median, kind: resolvedKind, kinds, count: values.length, fromOthers: pool.length > 0 } : { median: null, kind: resolvedKind, kinds, count: 0, fromOthers: pool.length > 0 };
+}
+
+function effectivePlanBaseline(plan, slot) {
+  const kinds = availableBaselineKinds(slot);
+  const fallbackKind = kinds[0] ?? "dps";
+  const pickedKind = plan.dps_kind && kinds.includes(plan.dps_kind) ? plan.dps_kind : null;
+  if (!kinds.length || plan.dps_mode === "off") return { min: null, ref: null, auto: false, kind: pickedKind ?? fallbackKind, kinds };
+  if (plan.dps_mode === "custom" || (!plan.dps_mode && plan.dps != null)) {
+    const ref = plan.dps_ref ?? plan.dps;
+    const scaled = plan.dps_scaled ?? false;
+    const kind = pickedKind ?? fallbackKind;
+    return { min: ref ? (scaled ? Math.floor(ref * state.like / 100) : ref) : null, ref, auto: false, scaled, kind, kinds, from: plan.dps_from || "" };
+  }
+  const info = slotEquipmentReference(slot, pickedKind);
+  if (!info || !info.median) return { min: null, ref: null, auto: true, kind: info?.kind ?? fallbackKind, kinds };
+  return { min: Math.floor(info.median * state.like / 100), ref: info.median, auto: true, scaled: true, kind: info.kind, kinds, count: info.count, fromOthers: info.fromOthers };
+}
+
+// What you plan for a slot starts as what you wear there, with weapon DPS or armour defence anchored to the median of the compared players
+function startPlan(slot) {
+  const own = slot.items[0], like = own ?? slot.items.find(Boolean), info = slotEquipmentReference(slot);
+  return { class: like.class, words: like.class_words, type: like.type, only: false, changed: false, out: [], note: "",
+    dps_mode: info?.median ? "auto" : "off", dps_kind: info?.kind ?? "dps", dps: null, dps_ref: null, dps_scaled: true,
+    mods: own && own.kind !== "unique" ? slot.rows.filter(row => row.cells[0] && row.generation).map(row => piece(row, 0)) : [] };
+}
+const choices = mod => [mod, ...mod.or ?? []];      // a modifier, and those that would do as well
+const said = mod => choices(mod).map(one => one.lines.join(" and ")).join(" or ");
+// Takes one modifier out. If it had alternatives, the next one moves up into its place.
+const without = (mods, id) => mods.flatMap(mod => {
+  const [first, ...rest] = choices(mod).filter(one => one.id !== id);
+  return first ? [{ ...first, must: mod.must, or: rest }] : [];
+});
+const planId = () => `${state.you}/${slotRow().slot}`;
+const planNow = () => state.plans[planId()] ?? startPlan(slotRow());
+
+const roomIn = slot => /^(Charm|Flask)/.test(slot.slot) ? 1 : 3;       // of prefixes, and the same of suffixes
+
+function keepPlan(plan) {
+  if (plan) state.plans[planId()] = { ...plan, changed: true };
+  else delete state.plans[planId()];
+  try { localStorage.setItem(`${remembered}.plans`, JSON.stringify(state.plans)); } catch { /* it is only lost when the page closes */ }
+  state.joining = null;
+  redrawPlan();
+}
+function redrawPlan() {
+  $("plan").replaceWith(drawPlan());
+  markPlanned();
+}
+
+// Puts a modifier in the plan: one that somebody has (`from`, `row`), or one that was in the plan already (`mod`).
+// `over` is the planned one it was dropped on. Either of the two will do then.
+function putIn({ from, row, mod }, over = null) {
+  const slot = slotRow(), item = slot.items[from], plan = planNow(), room = roomIn(slot);
+  let mods = [...plan.mods], out = plan.out, note = "";
+  if (item && item.class !== plan.class) {
+    const info = slotEquipmentReference(slot);
+    Object.assign(plan, { class: item.class, words: item.class_words, type: item.type, only: false,
+      dps_mode: info?.median ? "auto" : "off",
+      dps_kind: info?.kind ?? "dps",
+      dps_ref: null, dps_scaled: true, dps: null });
+    mods = []; out = []; over = null;
+    note = `Now a ${item.class_words}, as that is what the modifier was on.`;
+  }
+  if (row?.generation === "base") {
+    Object.assign(plan, { type: item.type, only: true });
+    note = `That is built into ${item.type}, so the search is for that base.`;
+  } else {
+    const fresh = mod ?? piece(row, from), ids = choices(fresh).map(one => one.id), kin = mods.filter(one => one.generation === fresh.generation);
+    const holds = `an item holds ${room === 1 ? `one ${fresh.generation}` : `${room} ${fresh.generation}es`}`;
+    const place = mods.find(one => choices(one).some(choice => choice.id === fresh.id));
+    const join = over?.generation === fresh.generation && over.id !== fresh.id && mods.find(one => one.id === over.id);
+    if (mod && !join && place?.id === mod.id) return;      // it is where it was
+    out = ids.reduce(without, out);
+    if (join) {
+      mods = ids.reduce(without, mods);
+      const at = mods.findIndex(one => one.id === join.id), all = [...mods[at].or ?? [], ...choices(fresh).map(one => ({ ...one, must: false, or: [] }))];
+      if (all.length > 5) return keepPlan({ ...plan, note: "Six in one “or” is the most." });
+      mods[at] = { ...mods[at], or: all };
+    } else if (place && mod) {
+      // One of several choices gets a place of its own
+      if (kin.length >= room) return keepPlan({ ...plan, note: `No room for it on its own, as ${holds}.` });
+      mods = [...without(mods, fresh.id), { ...fresh, or: [] }];
+    } else if (place) {
+      const [first, ...rest] = choices(place).map(one => one.id === fresh.id ? fresh : one);
+      mods[mods.indexOf(place)] = { ...first, must: place.must, or: rest };
+    } else if (kin.length < room) mods.push(fresh);
+    else {
+      // The one the others use least makes room
+      const loser = [...kin].sort((a, b) => a.must - b.must || choices(a).length - choices(b).length || a.count - b.count || a.hard - b.hard || (b.tier ?? 0) - (a.tier ?? 0))[0];
+      mods[mods.indexOf(loser)] = fresh;
+      out = [loser, ...out];
+      note = `“${said(loser)}” came out, as ${holds}.`;
+    }
+    plan.latest = fresh.id;
+  }
+  keepPlan({ ...plan, mods, out, note });
+}
+
+// Anything that takes a dropped modifier. A planned one only takes its own kind; the rest goes to the panel around it.
+function takes(node, over = null, within = () => true) {
+  const fits = event => within(event) && state.held && (!over || document.body.dataset.holding === over.generation && state.held.mod?.id !== over.id);
+  node.addEventListener("dragover", event => { const fit = Boolean(fits(event)); if (fit) event.preventDefault(); node.classList.toggle("over", fit); });
+  node.addEventListener("dragleave", event => { if (!node.contains(event.relatedTarget)) node.classList.remove("over"); });
+  node.addEventListener("drop", event => {
+    if (!fits(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    node.classList.remove("over");
+    const held = state.held;
+    letGo();
+    putIn(held, over);
+  });
+  return node;
+}
+function letGo() { state.held = null; delete document.body.dataset.holding; }
+
+// Anything that can be dragged into the plan
+function drags(node, held, { generation, lines }) {
+  node.draggable = true;
+  node.addEventListener("dragstart", event => {
+    event.dataTransfer.setData("text/plain", lines.join("\n"));
+    event.dataTransfer.effectAllowed = "copy";
+    state.held = held;
+    document.body.dataset.holding = generation;
+  });
+  node.addEventListener("dragend", letGo);
+  return node;
+}
+
+const tierWords = cell => cell.tier ? `Tier ${cell.tier} of ${cell.tiers}, from item level ${cell.level}` : "";
+const badge = source => source ? el("span", { className: "source", title: sources[source][1], textContent: `◆ ${sources[source][0]}` }) : null;
+
+// A modifier on someone's item. Drag it onto your own item, or press it.
+function roll(row, from) {
+  const cell = row.cells[from], item = slotRow().items[from], held = { from, row };
+  const put = () => putIn(held, state.joining?.plan === planId() ? state.joining : null);
+  return drags(el("div", { className: "roll", role: "button", tabIndex: 0, data: { hard: cell.hard ?? 0 },
+    title: [cell.lines.join("\n"), tierWords(cell), cell.about ? "Two modifiers were added up here, so this is an estimate." : "", "Drag it onto your item, or click, to plan with it."].filter(Boolean).join("\n"),
+    ariaLabel: `Plan with ${cell.lines.join(" and ")}, from ${item.name}`,
+    onclick: put, onkeydown: event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); put(); } } },
+    el("b", { textContent: `${cell.about ? "≈ " : ""}${cell.amount}` }), cell.tier ? el("small", { textContent: `T${cell.tier}` }) : null), held, { generation: row.generation, lines: cell.lines });
+}
+
+function setLike(share) {
+  state.like = share;
+  try { localStorage.setItem(`${remembered}.like`, share); } catch { /* it only has to be picked again */ }
+  drawTab();
+}
+
+function likeSwitch() {
+  return el("span", { className: "switch", role: "group", ariaLabel: "How alike" }, ...[50, 80, 100].map(share =>
+    el("button", { type: "button", textContent: `${share}%`, ariaPressed: String(state.like === share), onclick: () => setLike(share) })));
+}
+
+const DAMAGE_COLOURS = { Physical: "var(--dmg-phys)", Fire: "var(--dmg-fire)", Cold: "var(--dmg-cold)", Lightning: "var(--dmg-light)", Chaos: "var(--dmg-chaos)" };
+
+function drawSockets(sockets) {
+  if (!sockets?.length) return null;
+  return el("div", { className: "poe-sockets", ariaLabel: "Sockets" }, ...sockets.map(sock => {
+    const empty = sock.kind.startsWith("empty");
+    const label = empty ? (sock.kind === "empty_jewel" ? "Empty jewel socket" : "Empty rune socket")
+      : [sock.name + (sock.base ? ` (${sock.base})` : ""), ...(sock.lines || [])].join("\n");
+    return el("span", { className: `poe-socket${empty ? " empty" : ""}`, data: { kind: sock.kind.replace("empty_", "") }, title: label },
+      sock.url ? el("img", { src: sock.url, alt: sock.name, loading: "lazy" })
+        : el("i", { textContent: empty ? "" : sock.kind === "jewel" ? "J" : "R" }));
+  }));
+}
+
+function summaryTags(chips) {
+  if (!chips?.length) return null;
+  const tone = text => /Life/.test(text) ? "life" : /res/.test(text) ? "res" : /move/.test(text) ? "move" : /Spirit/.test(text) ? "spirit" : "";
+  return el("div", { className: "poe-tags" }, ...chips.map(text => el("span", { className: `poe-tag ${tone(text)}`, textContent: text })));
+}
+
+const NUMBERS = /([+-]?\d+(?:\.\d+)?%?)/;
+const numbered = text => text.split(NUMBERS).map((part, index) => index % 2 ? el("b", { textContent: part }) : part);
+const prop = (label, ...value) => el("div", { className: "prop", data: { prop: label } }, value.length ? `${label}: ` : label, value.length ? el("b", {}, ...value) : null);
+const coloured = (text, tone) => el("span", { className: `c-${tone}`, textContent: text });
+// The most anyone's item in this slot has of something, so that all bars are on one scale
+const mostOf = read => Math.max(1, ...slotRow().items.map(item => (item && read(item)) || 0));
+const scaleBar = (value, most, parts) => {
+  const whole = parts.reduce((sum, [, amount]) => sum + amount, 0) || 1, inner = el("span", {}, ...parts.map(([colour, amount]) => {
+    const seg = el("i");
+    Object.assign(seg.style, { width: `${amount / whole * 100}%`, background: colour });
+    return seg;
+  }));
+  inner.style.width = `${value / most * 100}%`;
+  return el("span", { className: "poe-bar", ariaHidden: "true" }, inner);
+};
+// Pressing the figure under a card makes it the least that the search asks for
+const anchor = (who, kind, value) => keepPlan({ ...planNow(), dps_mode: "custom", dps_ref: value, dps_scaled: true, dps: null, dps_kind: kind, dps_from: who,
+  note: `Anchored to ${who}'s ${value} ${BASELINE_KINDS[kind].label} (${state.like}% = ${Math.floor(value * state.like / 100)} min).` });
+
+// What each sort of item says about itself: the lines at the top of its card, and the figure at the foot
+function weaponFacts({ weapon: w }, who) {
+  const added = Object.entries(w.added || {}), chaosOnly = added.length === 1 && added[0][0] === "Chaos", middle = ([low, high]) => (low + high) / 2 * w.aps;
+  const parts = [...(w.physical ? [["var(--dmg-phys)", middle(w.physical)]] : []), ...added.map(([kind, range]) => [DAMAGE_COLOURS[kind], middle(range)])];
+  return {
+    lines: [w.physical ? prop("Physical Damage", coloured(`${w.physical[0]}–${w.physical[1]}`, "magic")) : null,
+      added.length ? prop(chaosOnly ? "Chaos Damage" : "Elemental Damage", ...added.flatMap(([kind, [low, high]], index) => [index ? ", " : "", coloured(`${low}–${high}`, kind)])) : null,
+      prop("Critical Hit Chance", `${w.crit.toFixed(2)}%`), prop("Attacks per Second", w.aps.toFixed(2))],
+    foot: el("button", { className: "poe-dps", type: "button", title: "Ask for a weapon like this in your search", onclick: () => anchor(who, w.edps ? "dps" : "pdps", w.edps ? w.dps : w.pdps) },
+      el("span", { className: "poe-dps-line" }, "DPS", el("strong", { textContent: w.dps.toLocaleString("en") }),
+        w.edps && w.pdps ? el("span", {}, "(", coloured(`${w.pdps}p`, "phys"), " / ", coloured(`${w.edps}e`, added[0]?.[0] ?? "Lightning"), ")") : null),
+      scaleBar(w.dps, mostOf(item => item.weapon?.dps), parts)),
+  };
+}
+
+function defenceFacts({ defence: d, summary }, who) {
+  const pairs = [["ar", "Armour", d.ar], ["ev", "Evasion Rating", d.ev], ["es", "Energy Shield", d.es]].filter(([, , value]) => value > 0);
+  const [kind, , best] = [...pairs, ...(d.block ? [["block", "Block", d.block]] : [])].sort((a, b) => b[2] - a[2])[0];
+  const colours = { ar: "#c9a27a", ev: "#7fc98a", es: "#8fb8ff" };
+  return {
+    lines: [d.block ? prop("Block chance", `${d.block}%`) : null, ...pairs.map(([, label, value]) => prop(label, coloured(value.toLocaleString("en"), "magic")))],
+    foot: el("button", { className: "poe-dps", type: "button", title: "Ask for defences like these in your search", onclick: () => anchor(who, kind, best) },
+      summaryTags(summary),
+      el("span", { className: "poe-dps-line" }, pairs.length > 1 ? "Defences" : pairs.length ? pairs[0][1] : "Block", el("strong", { textContent: pairs.length ? d.total.toLocaleString("en") : `${d.block}%` })),
+      pairs.length ? scaleBar(d.total, mostOf(item => item.defence?.total), pairs.map(([key, , value]) => [colours[key], value])) : null),
+  };
+}
+
+function flaskFacts({ flask: f }) {
+  return { lines: [f.recovered ? prop(`Recovers ${f.kind}`, coloured(f.recovered.toLocaleString("en"), f.kind === "Life" ? "Fire" : "Cold")) : null,
+    prop("Duration", f.instant ? "Instant" : `${f.duration}s${f.per_sec ? ` (${f.per_sec}/s)` : ""}`), prop("Uses", `${f.uses} (${f.charges_per_use} of ${f.charges_max} charges)`)] };
+}
+
+// One modifier on a card. Those that can be planned can be dragged or pressed.
+function modLine(row, from, tone, alone) {
+  const slot = slotRow(), cell = row.cells[from], tier = cell.source || row.source ? "◆" : cell.tier ? `T${cell.tier}` : "";
+  const usable = ["prefix", "suffix", "base"].includes(row.generation) && !row.unique && slot.items[from].kind !== "unique";
+  const held = { from, row }, put = () => putIn(held, state.joining?.plan === planId() ? state.joining : null);
+  const node = el("div", { className: `mod ${tier ? "" : "flat"} ${alone ? "alone" : ""}`, data: { id: row.id, hard: cell.hard ?? 0, tone },
+    title: [cell.lines.join("\n"), tierWords(cell), row.source ? sources[row.source][1] : "", slot.wearers && usable ? `${row.count} of the ${slot.wearers} others have it.` : "", cell.about ? "Two modifiers were added up here, so this is an estimate." : "",
+      usable ? "Drag it onto your item, or click, to plan with it." : ""].filter(Boolean).join("\n") },
+    tier ? el("small", { textContent: tier }) : null, el("div", {}, ...cell.lines.map((text, index) => el("span", { data: { full: `${cell.about && !index ? "≈ " : ""}${text}` } }))));
+  if (!usable) return node;
+  Object.assign(node, { role: "button", tabIndex: 0, ariaLabel: `Plan with ${cell.lines.join(" and ")}, from ${slot.items[from].name}`, onclick: put,
+    onkeydown: event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); put(); } } });
+  return drags(node, held, { generation: row.generation, lines: cell.lines });
+}
+
+// Everything on one item, before it is laid out: the lines about it, the figure at its foot, and a unique's own modifiers
+function cardFacts(worn, from) {
+  const who = people()[from].name, quality = worn.weapon?.quality || worn.defence?.quality || worn.flask?.quality || 0;
+  const facts = worn.weapon ? weaponFacts(worn, who) : worn.defence ? defenceFacts(worn, who) : worn.flask ? flaskFacts(worn) : { lines: [] };
+  const foot = facts.foot ?? (worn.summary?.length ? el("div", { className: "poe-dps" }, summaryTags(worn.summary)) : null);
+  if (foot) Object.assign(foot.dataset, { baseline: "false" }, worn.weapon ? { dps: worn.weapon.dps, pdps: worn.weapon.pdps }
+    : worn.defence ? { ar: worn.defence.ar, ev: worn.defence.ev, es: worn.defence.es, block: worn.defence.block } : {});
+  const kind = worn.class_words ? prop(worn.class_words[0].toUpperCase() + worn.class_words.slice(1)) : null;
+  if (kind) kind.dataset.prop = "class";
+  return { foot, lines: [kind, quality ? prop("Quality", coloured(`+${quality}%`, "magic")) : null, ...facts.lines,
+    worn.item_level ? prop("Item Level", String(worn.item_level)) : null, worn.needs_level ? prop("Requires", `Level ${worn.needs_level}`) : null].filter(Boolean),
+    parts: worn.kind === "unique" ? worn.parts ?? { added: [], base: [], own: worn.lines ?? [] } : null };
+}
+const PROPS = ["class", "Quality", "Block chance", "Armour", "Evasion Rating", "Energy Shield", "Physical Damage", "Elemental Damage", "Chaos Damage", "Critical Hit Chance", "Attacks per Second",
+  "Recovers Life", "Recovers Mana", "Duration", "Uses", "Item Level", "Requires"];
+
+// The server has no rows for what is on a unique, so its lines join the rows with the same wording here, or make new ones
+function withUniques(rows, part, facts) {
+  const all = rows.map(row => ({ ...row, cells: [...row.cells] }));
+  facts.forEach((one, at) => { for (const text of one?.parts?.[part] ?? []) {
+    const id = `${part}/${text.replace(/[+-]?\d+(?:\.\d+)?/g, "#").toLowerCase()}`;
+    let row = all.find(other => other.id === id);
+    if (!row) all.push(row = { id, generation: part === "own" ? "unique" : part, unique: true, count: 0, cells: facts.map(() => null) });
+    row.cells[at] = { lines: [...row.cells[at]?.lines ?? [], text] };
+  } });
+  return all;
+}
+
+// A row of its own for each modifier that two or more have. What only one has needs no row across everyone, so those share the rows after it.
+function arrange(rows) {
+  const holders = row => row.cells.filter(Boolean).length;
+  const shared = rows.filter(row => holders(row) > 1).sort((a, b) => b.count - a.count || holders(b) - holders(a)).map(row => ({ row, cells: row.cells.map(cell => cell && row) }));
+  const loose = people().map((_, at) => rows.filter(row => row.cells[at] && holders(row) === 1));
+  return [...shared, ...Array.from({ length: Math.max(0, ...loose.map(one => one.length)) }, (_, index) => ({ row: null, cells: loose.map(one => one[index] ?? null) }))];
+}
+
+// One card with these characters' items side by side
+function drawSheet(ats) {
+  const slot = slotRow(), all = people(), facts = slot.items.map((worn, at) => worn && cardFacts(worn, at)), last = ats.length;
+  const sheet = el("div", { className: "sheet" });
+  sheet.style.setProperty("--n", last);
+  let at = 0;                             // the row being filled
+  const place = (node, column, { wide = 1, row = at, tall = 1 } = {}) => {
+    node.style.gridArea = `${row} / ${column} / span ${tall} / span ${wide}`;
+    if (wide === 1 && column > 1) node.dataset.at = ats[column - 2];
+    sheet.append(node);
+    return node;
+  };
+  // A row with one cell for each item, if any of them has something to put there
+  const across = (cell, behind = "") => {
+    const cells = ats.map(cell);
+    if (!cells.some(Boolean)) return;
+    at++;
+    if (behind) place(el("div", { className: behind }), 1, { wide: last + 1 });
+    cells.forEach((node, index) => node && place(node, index + 2));
+  };
+  const strip = (title, tone) => { at++; place(el("div", { className: "strip" }), 1, { wide: last + 1 });
+    // A unique's own modifiers cover its part of the prefixes and suffixes, so the title goes to the first column beside it
+    const free = tone === "unique" || tone === "added" ? 0 : ats.findIndex(from => slot.items[from] && !facts[from].parts);
+    place(el("div", { className: "strip-title", textContent: title, data: { tone } }), Math.max(0, free) + 2); };
+  const section = (title, tone, rows) => {
+    const lines = arrange(rows).filter(({ cells }) => ats.some(from => cells[from]));
+    if (!lines.length) return;
+    strip(title, tone);
+    for (const { row, cells } of lines) {
+      const rolled = tone === "prefix" || tone === "suffix", counted = row && rolled && row.count > 0, popular = counted && isCommon(row, slot), share = row && slot.wearers ? row.count / slot.wearers : 0;
+      at++;
+      const band = place(el("div", { className: "band", data: row ? { id: row.id } : {}, title: counted ? `${row.count} of the ${slot.wearers} others have it` : "", textContent: counted ? `${row.count}/${slot.wearers}` : "" }), 1, { wide: last + 1 });
+      if (popular) band.style.setProperty("--gold", (.34 * share ** 2.2).toFixed(3));
+      band.style.setProperty("--ink-gold", (.35 + .65 * share ** 2).toFixed(2));
+      ats.forEach((from, index) => {
+        if (cells[from]) place(modLine(cells[from], from, tone, !row), index + 2);
+        else if (row && slot.items[from] && !facts[from].parts) place(el("div", { className: `lack-cell ${!from && popular ? "no" : ""}`, textContent: !from && popular ? "Missing" : "–" }), index + 2);
+      });
+    }
+  };
+
+  at++;
+  ats.forEach((from, index) => place(el("div", { className: "whose" }, tag(all[from].name, from), from ? null : el("span", { className: "pill", textContent: "Main" })), index + 2));
+  across(from => slot.items[from] && el("div", { className: "poe-head", data: { rarity: slot.items[from].rarity || "Rare" } }, el("span", { textContent: slot.items[from].name }),
+    slot.items[from].base ? el("span", { className: "poe-base", textContent: slot.items[from].base }) : null));
+  const start = at;
+  const labels = [...new Set(ats.flatMap(from => facts[from]?.lines.map(node => node.dataset.prop) ?? []))].sort((a, b) => PROPS.indexOf(a) - PROPS.indexOf(b));
+  for (const label of labels) across(from => facts[from]?.lines.find(node => node.dataset.prop === label));
+  section("Runes and enchantments", "added", withUniques(slot.added, "added", facts));
+  section("Built into the base", "base", withUniques(slot.built_in, "base", facts));
+
+  const rolledFrom = at + 1, rolled = generation => slot.rows.filter(row => row.generation === generation);
+  section("Prefixes", "prefix", rolled("prefix"));
+  section("Suffixes", "suffix", rolled("suffix"));
+  section("Other modifiers", "base", rolled(""));
+  // Beside rare items, a unique has that whole space for its own modifiers. Between uniques they line up like any other.
+  if (at >= rolledFrom) ats.forEach((from, index) => facts[from]?.parts && place(el("div", { className: "whole" },
+    ...facts[from].parts.own.map(text => modLine({ id: `own/${from}/${text}`, generation: "unique", unique: true, cells: { [from]: { lines: [text] } } }, from, "unique", true))), index + 2, { row: rolledFrom, tall: at - rolledFrom + 1 }));
+  else section("Unique modifiers", "unique", withUniques([], "own", facts));
+  across(from => slot.items[from]?.flags?.length ? el("div", { className: "poe-flag", textContent: slot.items[from].flags.join(", ") }) : null);
+
+  across(from => facts[from]?.foot, "floor");
+  across(from => slot.items[from] && el("div", { className: "poe-visual" }, weaponPicture(slot.items[from]), drawSockets(slot.items[from].sockets)));
+  ats.forEach((from, index) => slot.items[from] || place(el("div", { className: "whole blank", textContent: "Empty" }), index + 2, { row: start, tall: at - start + 1 }));
+  across(from => slot.items[from]?.similar && el("div", { className: "poe-foot" }, tradeLink(slot.items[from].similar.links[state.like].url, similarLabel(slot.items[from]), `something like ${slot.items[from].name}`)));
+
+  ats.forEach((from, index) => place(el("div", { className: from ? "divide" : "frame" }), index + 2, { row: 1, tall: at }));
+  if (!ats.includes(0)) return sheet;
+  // Only the main character's column takes a dropped modifier
+  const frame = sheet.querySelector(".frame");
+  return takes(sheet, null, event => { const box = frame.getBoundingClientRect(); return event.clientX >= box.left && event.clientX <= box.right; });
+}
+
+// Each modifier on one line where that can still be read: first smaller letters, then shorter words, and only then a second line
+const SHORTER = [[], [[/increased/g, "inc."], [/reduced/g, "red."], [/maximum/g, "max"], [/Resistances?/g, "Res"], [/additional/g, "add."]],
+  [[/Physical/g, "Phys"], [/Damage/g, "Dmg"], [/Accuracy Rating/g, "Accuracy"], [/Evasion Rating/g, "Evasion"], [/Energy Shield/g, "ES"]]];
+function fitLines(sheet) {
+  const full = 14, usual = 12.5, least = 11.5, mods = [...sheet.querySelectorAll(".mod")].map(node => ({ node, spans: [...node.lastElementChild.children], level: 0 }));
+  const say = ({ node, spans, level }) => { for (const span of spans) span.replaceChildren(...numbered(SHORTER.slice(0, level + 1).flat().reduce((text, [word, short]) => text.replace(word, short), span.dataset.full))); node.style.fontSize = ""; node.classList.remove("wraps"); };
+  const measure = some => { for (const one of some) one.size = full * (one.node.lastElementChild.clientWidth - 1) / Math.max(1, ...one.spans.map(span => span.offsetWidth)); };
+  mods.forEach(say);
+  sheet.style.setProperty("--size", `${full}px`);
+  sheet.classList.add("measure");
+  measure(mods);
+  for (const level of [1, 2]) {
+    // One modifier is worded the same for everyone
+    const long = new Set(mods.filter(one => one.size < least).map(one => one.node.dataset.id)), some = mods.filter(one => long.has(one.node.dataset.id));
+    for (const one of some) { one.level = level; say(one); }
+    measure(some);
+  }
+  sheet.classList.remove("measure");
+  const common = Math.min(full, Math.max(usual, [...mods].sort((a, b) => a.size - b.size)[Math.floor(mods.length * .12)]?.size ?? full));
+  sheet.style.setProperty("--size", `${common}px`);
+  for (const { node, size, spans } of mods) {
+    if (size >= common) continue;
+    if (size >= least) node.style.fontSize = `${size}px`;
+    else {
+      for (const span of spans) span.replaceChildren(...numbered(span.dataset.full));      // with a second line there is room for all of it
+      node.classList.add("wraps");
+    }
+  }
+}
+
+// --- Finding one modifier on everyone's card: pointing at it lights it up, and pressing its name keeps it lit ---
+function trace(id) {
+  const shown = id ?? state.pinned, items = document.querySelector(".items");
+  if (!items) return;
+  for (const node of document.querySelectorAll(".gear [data-id]")) {
+    node.classList.toggle("hit", Boolean(shown) && node.dataset.id === shown);
+    if (node.matches(".pop")) {
+      node.classList.toggle("pinned", node.dataset.id === state.pinned);
+      node.querySelector(".name").ariaPressed = String(node.dataset.id === state.pinned);
+    }
+  }
+  items.classList.toggle("pinned", Boolean(state.pinned) && shown === state.pinned);
+  const having = new Set([...items.querySelectorAll(".mod.hit")].map(node => node.dataset.at ?? node.parentElement.dataset.at));
+  for (const node of items.querySelectorAll("[data-at]:not(.mod, .frame, .divide)")) node.classList.toggle("lacking", Boolean(state.pinned) && shown === state.pinned && !having.has(node.dataset.at));
+}
+const pin = id => { state.pinned = state.pinned === id ? null : id; trace(); };
+document.addEventListener("keydown", event => { if (event.key === "Escape" && state.pinned) pin(state.pinned); });
+
+// The strongest one the others have: the best tier, then the biggest number
+function bestOf(row) {
+  const size = cell => parseFloat(cell.amount.replace(/^[^\d-]+/, "")) || 0;
+  return row.cells.map((cell, from) => ({ cell, from })).slice(1).filter(one => one.cell)
+    .sort((a, b) => (a.cell.tier ?? 99) - (b.cell.tier ?? 99) || size(b.cell) - size(a.cell))[0]?.from ?? null;
+}
+
+function drawBoard(slot) {
+  const all = people(), others = slot.wearers, own = slot.items[0];
+  if (!others) return el("p", { className: "muted", textContent: "None of the others has a rare or magic item here, so there are no popular mods." });
+  const worn = slot.items.map((item, at) => ({ item, at })).slice(1).filter(({ item }) => item && item.kind !== "unique");      // in the order of the cards
+  const pop = row => {
+    const best = bestOf(row), usable = row.generation !== "added", show = from => usable ? roll(row, from) : el("span", { className: "none", textContent: row.cells[from].amount });
+    return el("div", { className: "pop", data: { id: row.id } },
+      el("span", { className: "who-has", role: "img", ariaLabel: `${row.count} of ${others} others have it` },
+        ...worn.map(({ at }) => el("i", { className: row.cells[at] ? "on" : "", title: `${all[at].name}: ${row.cells[at]?.amount ?? "does not have it"}` })), el("b", { textContent: `${row.count}/${others}` })),
+      el("div", {}, el("button", { className: "name", type: "button", ariaPressed: "false", title: "Show it on the card", textContent: row.text, onclick: () => pin(row.id) }),
+        el("div", { className: "facts" }, badge(row.source), row.price ? tradeLink(row.price, "Prices", `prices for ${row.text}`) : null)),
+      row.cells[0] ? show(0) : isCommon(row, slot) && usable && row.generation !== "base" && own?.kind !== "unique" ? el("span", { className: "no small", textContent: "Missing" }) : el("span", { className: "none", textContent: "–" }),
+      best === null ? el("span") : show(best));
+  };
+  const group = (title, rows) => {
+    if (!rows.length) return null;
+    // With a few to compare, what only one of them has is not popular
+    const popular = rows.filter(row => others === 1 || row.count > 1), rest = rows.filter(row => !popular.includes(row));
+    return el("section", {}, el("div", { className: "pop titles" }, el("h4", { textContent: title, data: { side: title === "Prefixes" ? "prefix" : "suffix" } }), el("span", { textContent: all[0].name }), el("span", { textContent: "Best" })),
+      ...popular.map(pop), popular.length ? null : el("div", { className: "pop" }, el("span", { className: "none", style: "grid-column: 1 / -1", textContent: "No two of them share one." })),
+      rest.length ? el("details", {}, el("summary", { textContent: `${rest.length} more that only one of them has` }), el("section", {}, ...rest.map(pop))) : null);
+  };
+  const having = rows => rows.filter(row => row.count), of = generation => having(slot.rows.filter(row => row.generation === generation));
+  const extra = [...having(slot.built_in), ...having(slot.added)];
+  return el("div", { className: "board" }, el("div", { className: "board-head" }, el("h3", { textContent: "Popular mods" }),
+      el("span", { className: "muted small", textContent: "Press a name to find it on the card. Press or drag a value to plan with it." })),
+    group("Prefixes", of("prefix")), group("Suffixes", of("suffix")),
+    extra.length ? el("details", {}, el("summary", { textContent: "Runes, enchantments and what the base has" }), el("section", {}, ...extra.map(pop))) : null);
+}
+
+function similarLabel(worn) {
+  if (worn.kind === "unique") return "Find another";
+  if (worn.similar?.dps) return `Find ≥ ${Math.floor(worn.similar.dps * state.like / 100)} DPS`;
+  if (worn.similar?.defence) {
+    const parts = [["ar", "AR"], ["ev", "EV"], ["es", "ES"], ["block", "% Blk"]]
+      .filter(([k]) => worn.similar.defence[k] > 0)
+      .map(([k, tag]) => `${Math.floor(worn.similar.defence[k] * state.like / 100)}${tag.startsWith("%") ? tag : ` ${tag}`}`);
+    if (parts.length) return `Find ≥ ${parts.slice(0, 2).join(" / ")}`;
+  }
+  return "Find similar";
+}
+
+// One card while each character keeps 165px. After that in even parts, so ten are five and five rather than nine and one.
+let cardWatch = null;
+function fitCards(items, count) {
+  let before = 0, shown = 0;
+  const fit = () => {
+    const width = items.clientWidth;
+    if (!width || width === before) return;
+    before = width;
+    let parts = 1;
+    while (parts < count && (width - 42) / Math.ceil(count / parts) < (width < 500 ? 130 : 165)) parts++;
+    const columns = Math.ceil(count / parts);
+    if (columns !== shown) {
+      shown = columns;
+      items.replaceChildren(...Array.from({ length: parts }, (_, part) => drawSheet(Array.from({ length: count }, (_, at) => at).slice(part * columns, (part + 1) * columns))).filter(sheet => sheet.querySelector(".whose")));
+      markPlanned();
+      trace();
+    }
+    for (const sheet of items.children) fitLines(sheet);
+  };
+  queueMicrotask(fit);       // once it is on the page
+  cardWatch?.disconnect();
+  cardWatch = new ResizeObserver(fit);
+  cardWatch.observe(items);
+}
+
+function drawGear() {
+  const slot = slotRow(), all = people(), others = slot.wearers;
+  const missing = one => one.items[0]?.kind === "unique" ? 0 : one.rows.filter(row => isCommon(row, one) && !row.cells[0]).length;
+  const chips = state.data.gear.map(one => {
+    const shown = one.items.find(Boolean), lacks = missing(one);
+    return el("button", { className: "chip slot", ariaPressed: String(one === slot), onclick: () => { state.slot = one.slot; drawTab(); } }, art(shown.url, shown.kind, shown.name), slotName(one.slot),
+      lacks ? el("span", { className: "lacks", title: `${lacks} modifiers most of the others have and ${all[0].name} does not`, textContent: lacks }) : null);
+  });
+  const items = el("div", { className: "items" });
+  fitCards(items, all.length);
+  state.pinned = null;
+  queueMicrotask(markPlanned);       // once this is on the page
+  return [el("section", { className: "card gear",
+      onmouseover: event => trace(event.target.closest("[data-id]")?.dataset.id), onmouseleave: () => trace() }, el("h2", { textContent: "Gear" }),
+    el("div", { className: "chips slots", role: "group", ariaLabel: "Which slot" }, ...chips),
+    el("div", { className: "planner" }, el("div", {}, drawBoard(slot), items,
+      el("p", { className: "legend" }, others ? el("span", { textContent: `${others}/${others} on the left: how many of the others have that mod. The brighter the gold, the more.` }) : null,
+        el("span", {}, el("strong", { textContent: "T1" }), " is the best tier, purple is hard to get"),
+        el("span", {}, el("span", { className: "source", textContent: "◆" }), " does not roll by itself"),
+        el("span", { textContent: "✓ is in your plan" }))), drawPlan()))];
+}
+
+// The ticks beside modifiers that are in your plan, and the active equipment baseline highlight
+function markPlanned() {
+  const slot = slotRow(), plan = planNow(), inside = new Set(plan.mods.flatMap(choices).map(mod => mod.id));
+  const eff = effectivePlanBaseline(plan, slot);
+  for (const row of document.querySelectorAll(".gear [data-id]")) row.classList.toggle("planned", Boolean(plan.changed) && inside.has(row.dataset.id));
+  for (const box of document.querySelectorAll(".items [data-baseline]")) {
+    if (!(eff.kind in box.dataset)) { box.dataset.baseline = "false"; continue; }
+    const val = +box.dataset[eff.kind];
+    box.dataset.baseline = String(Boolean(!eff.auto && eff.ref && eff.ref === val));
+  }
+}
+
+function drawBaseline(plan, slot, change) {
+  const all = people(), eff = effectivePlanBaseline(plan, slot);
+  if (!eff.kinds.length) {
+    // Non-weapon/non-defence slots (Rings, Amulets, Belts, Charms, Flasks): still surface the 50/80/100% dial right in the planner
+    return el("div", { className: "baseline" },
+      el("div", { className: "controls", style: "margin-top:0" }, el("span", { className: "muted", textContent: "Modifier strength:" }), likeSwitch()));
+  }
+  const meta = BASELINE_KINDS[eff.kind], refInfo = slotEquipmentReference(slot, eff.kind);
+  const candidates = all.map((who, at) => ({ who, at, val: itemMetric(slot.items[at], eff.kind) })).filter(one => one.val > 0);
+  const box = el("input", { type: "number", min: 0, max: 50000, step: eff.kind === "block" ? 1 : 10, value: eff.min ?? "", placeholder: "Off", ariaLabel: `Minimum ${meta.label}`,
+    onchange: event => {
+      const val = event.target.value.trim() === "" ? null : Math.max(0, Math.round(+event.target.value));
+      change(val ? { dps_mode: "custom", dps_ref: val, dps_scaled: false, dps: val, dps_from: "" } : { dps_mode: "off", dps: null, dps_ref: null });
+    } });
+  const mode = eff.kinds.length > 1
+    ? el("select", { ariaLabel: "Baseline stat type", onchange: event => {
+        const nextKind = event.target.value;
+        if (eff.auto) change({ dps_mode: "auto", dps_kind: nextKind, dps: null, dps_ref: null });
+        else change({ dps_mode: "auto", dps_kind: nextKind, dps: null, dps_ref: null });
+      } }, ...eff.kinds.map(k => el("option", { value: k, selected: eff.kind === k, textContent: BASELINE_KINDS[k].label })))
+    : el("span", { className: "muted", textContent: meta.label });
+  const othersPresets = candidates.filter(one => one.at > 0).map(({ who, val }) =>
+    el("button", { type: "button", ariaPressed: String(!eff.auto && eff.ref === val && eff.scaled),
+      title: `Anchor to ${who.name}'s ${val} ${meta.label} (${state.like}% = ${Math.floor(val * state.like / 100)} min)`,
+      textContent: `${who.name}: ${val}`,
+      onclick: () => change({ dps_mode: "custom", dps_ref: val, dps_scaled: true, dps: null, dps_kind: eff.kind, dps_from: who.name }) }));
+  const ownVal = itemMetric(slot.items[0], eff.kind);
+  const summary = eff.min
+    ? eff.auto && refInfo?.median
+      ? el("div", { className: "summary-line" }, `${state.like}% of others' `, el("b", { textContent: `${refInfo.median} ${meta.short} median` }),
+          refInfo.fromOthers ? (ownVal ? ` (${all[0].name}'s ${ownVal} excluded)` : ` (${all[0].name} has 0 ${meta.short}, excluded)`) : "")
+      : eff.scaled && eff.ref
+        ? el("div", { className: "summary-line" }, `${state.like}% of ${eff.from ? `${eff.from}'s ` : ""}`, el("b", { textContent: `${eff.ref} ${meta.short}` }))
+        : el("div", { className: "summary-line" }, "Custom fixed floor (dial does not scale)")
+    : el("div", { className: "summary-line" }, `No minimum ${meta.label} filter`);
+  return el("div", { className: "baseline" },
+    el("div", { className: "top" }, el("span", { textContent: meta.title }),
+      el("div", { className: "actions" },
+        !eff.auto && refInfo?.median ? el("button", { type: "button", className: "again", title: `Reset to ${state.like}% of compared players' median (${refInfo.median} ${meta.short})`, textContent: "Median",
+          onclick: () => change({ dps_mode: "auto", dps: null, dps_ref: null, dps_scaled: true, dps_from: "" }) }) : null,
+        eff.min ? el("button", { type: "button", className: "again", textContent: "Off", onclick: () => change({ dps_mode: "off", dps: null, dps_ref: null }) }) : null)),
+    el("div", { className: "controls" }, likeSwitch(), "→ Min", box, mode),
+    summary,
+    othersPresets.length ? el("details", {}, el("summary", { textContent: "Or anchor to one compared player" }), el("div", { className: "presets" }, ...othersPresets)) : null);
+}
+
+function drawPlan() {
+  const plan = planNow(), slot = slotRow(), own = slot.items[0], room = roomIn(slot), what = plan.only ? plan.type : plan.words;
+  const change = changes => keepPlan({ ...plan, note: "", ...changes });
+  // `first` is the one this is an alternative to, or the modifier itself
+  const planned = (mod, first) => drags(takes(el("li", { className: `${mod === first ? "" : "either"} ${mod.id === plan.latest && plan.changed ? "latest" : ""}`, data: { hard: mod.hard ?? 0 } },
+    mod === first ? null : el("span", { className: "or", textContent: "or" }),
+    el("div", {}, el("b", { textContent: mod.lines.join(" and ") }), el("div", { className: "facts" }, mod.tier ? el("small", { title: tierWords(mod), textContent: `T${mod.tier}` }) : null, badge(mod.source),
+      slot.wearers ? el("span", { className: "muted", textContent: mod.count ? `${mod.count} of ${slot.wearers} have it` : "Only you" }) : null,
+      mod === choices(first).at(-1) ? el("button", { className: "also", ariaPressed: String(joining(first)), title: "Add one that would do as well: click this, then a modifier on a card. Or drop one here.", ariaLabel: `Or something else than ${said(first)}`, textContent: "+ or",
+        onclick: () => { state.joining = joining(first) ? null : { plan: planId(), id: first.id, generation: first.generation }; redrawPlan(); } }) : null)),
+    plan.changed && !first.or?.length ? el("button", { className: "must", ariaPressed: String(mod.must), title: "Must have: the search never leaves this one out", ariaLabel: `Must have ${mod.text}`, textContent: mod.must ? "★" : "☆",
+      onclick: () => change({ mods: plan.mods.map(one => one.id === mod.id ? { ...mod, must: !mod.must } : one) }) }) : null,
+    el("button", { className: "out", ariaLabel: `Take out ${mod.text}`, title: "Take it out", textContent: "×", onclick: () => change({ mods: without(plan.mods, mod.id), out: [{ ...mod, or: [] }, ...plan.out] }) })), first), { mod }, mod);
+  const joining = mod => state.joining?.plan === planId() && state.joining.id === mod.id;
+  const group = generation => {
+    const mods = plan.mods.filter(mod => mod.generation === generation), empty = Math.max(0, room - mods.length);
+    return el("div", { className: "group", data: { generation } }, el("h4", { data: { side: generation }, textContent: `${generation === "prefix" ? "Prefixes" : "Suffixes"} ${mods.length} of ${room}` }),
+      el("ul", {}, ...mods.flatMap(mod => choices(mod).map(one => planned(one, mod))), ...Array.from({ length: empty }, () => el("li", { className: "empty", textContent: `Room for a ${generation}` }))));
+  };
+  const back = mod => drags(el("button", { className: "chip", title: "Put it back, or drag it onto one that it could stand in for", textContent: `↩ ${said(mod)}`, onclick: () => putIn({ mod }) }), { mod }, mod);
+  const search = el("div", { className: "search", ariaLive: "polite" }), eff = effectivePlanBaseline(plan, slot);
+  if (plan.mods.length + plan.only || eff.min) findPlan(plan, what, search, eff);
+  return takes(el("aside", { id: "plan", className: `plan ${plan.changed ? "changed" : ""}`, ariaLabel: "Your plan for this slot" },
+    el("div", { className: "head" }, own && !plan.changed ? weaponPicture(own) : null, el("div", {}, el("h3", { textContent: plan.changed ? `New ${what}` : own ? own.name : `No ${what} yet` }),
+      line(plan.changed ? own ? `Started from ${own.name}` : "Started from nothing" : own?.kind === "unique" ? "A unique. Drop modifiers here to plan a rare instead." : "Drop a modifier here to plan a better one. Drop it on another one to search for either.", "muted small")),
+      plan.changed ? el("button", { className: "again", textContent: "Start over", onclick: () => keepPlan(null) }) : null),
+    state.joining?.plan === planId() ? el("p", { className: "note small", textContent: `Now click the ${state.joining.generation} that would do as well.` }) : plan.note ? el("p", { className: "note small", textContent: plan.note }) : null,
+    plan.only ? el("p", { className: "only small" }, `Only the base ${plan.type}`, el("button", { textContent: `Any ${plan.words}`, onclick: () => change({ only: false }) })) : null,
+    drawBaseline(plan, slot, change),
+    group("prefix"), group("suffix"), search,
+    plan.out.length ? el("div", { className: "taken-out" }, el("h4", { textContent: "Taken out" }), el("div", { className: "chips" }, ...plan.out.map(back))) : null));
+}
+
+async function findPlan(plan, what, box, eff = effectivePlanBaseline(plan, slotRow())) {
+  const eqPayload = eff.min ? { [eff.kind]: eff.min } : {};
+  const meta = BASELINE_KINDS[eff.kind] ?? BASELINE_KINDS.dps;
+  const answer = await fetch("/api/plan", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ share: state.like, level: state.data.reach, base: plan.type, only_base: plan.only, ...eqPayload,
+      mods: plan.mods.map(({ lines, must, base, or = [] }) => ({ lines, must, base, alternatives: or.map(({ lines, base }) => ({ lines, base })) })) }) }).catch(() => null);
+  if (!answer?.ok) { box.replaceChildren(el("p", { className: "warn small", textContent: "The search could not be made. Reload the page and try again." })); return; }
+  const tag = eff.min ? ` (≥ ${eff.min}${meta.short.startsWith("%") ? meta.short : ` ${meta.short}`})` : "";
+  const found = await answer.json(), name = found.only || what, link = tradeLink(found.url, `Find ${name.endsWith("s") ? "these" : "this"} ${name}${tag}`);
+  link.className = "find";
+  const always = [plan.mods.some(mod => mod.must && !mod.or?.length) ? "the ★ ones" : "", plan.mods.some(mod => mod.or?.length) ? "one from each “or”" : ""].filter(Boolean);
+  const usable = found.needs_level ? ` ${plan.type} itself needs level ${found.needs_level}.` : ` Usable by level ${state.data.reach}.`;
+  const eqWords = eff.min ? `At least ${eff.min} ${meta.label}${found.mods ? ", plus " : "."}` : "Asks for ";
+  const modWords = found.mods ? `${found.mods === 1 ? "that modifier" : found.needs === found.mods ? `all ${found.mods}` : `${found.needs} of these ${found.mods}`}, ${state.like === 100 ? "at least as strong" : `at least ${state.like}% as strong`}${always.length ? `, always with ${list(always)}` : ""}.` : eff.min ? "" : "the base only.";
+  box.replaceChildren(link, el("p", { className: "muted small", textContent: eqWords + modWords + usable }),
+    ...found.by_dps?.length ? [el("p", { className: "muted small", textContent: `Covered by ${meta.short} baseline (star ★ to force): ${list(found.by_dps)}.` })] : [],
+    ...found.left_out.length ? [el("p", { className: "muted small", textContent: `Not searched for: ${list(found.left_out)}.` })] : []);
+}
+
+// --- The stacked tree ---
+// Everyone at once, or the main character and one other
+const group = () => state.person === null ? people().map((_, index) => index) : [...new Set([0, state.person])];
+const among = node => node.who.filter(index => group().includes(index));
+const toneOf = who => !who.includes(0) ? "others" : who.length > 1 || group().length === 1 ? "shared" : "mine";
+// Alone, the main character's tree shows which kind of point each passive took
+const shade = (who, number) => group().length === 1 && who.includes(0) ? `set${setsOf0().get(number) ?? 0}` : toneOf(who);
+let keptSets = null;
+const setsOf0 = () => (keptSets?.of === state.data ? keptSets : keptSets = { of: state.data, sets: setsOf(0) }).sets;
+// How much of the possible stack this is, from 0 to 1. What others have without the main character can never include that one.
+const shareOf = who => toneOf(who) === "mine" ? (state.person === null ? 1 : .25) : who.length / (group().length - (who.includes(0) ? 0 : 1));
+const filters = {
+  all: [() => "All", () => true],
+  missing: [name => `${name} doesn't have`, who => !who.includes(0)],
+  everyone: [() => group().length === 2 ? "Both have" : "Everyone has", who => who.length === group().length],
+  mine: [name => `Only ${name} has`, who => who.length === 1 && who[0] === 0],
+};
+
+function lightNode(number, scroll = false) {
+  for (const node of document.querySelectorAll(".stack [data-number]")) node.classList.toggle("on", +node.dataset.number === number);
+  if (!scroll) return;
+  const row = document.querySelector(`.node[data-number="${number}"]`), folded = row?.closest("details");
+  if (folded) folded.open = true;
+  row?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+function drawStack() {
+  if (!state.layout || !$("tree-board")) return;
+  const nodes = new Map(state.layout.nodes.map(node => [node[0], node])), who = new Map();
+  for (const index of group()) for (const number of people()[index].nodes) if (nodes.has(number)) who.set(number, [...who.get(number) ?? [], index]);
+  const size = dotSize, lines = new Map(), dots = new Map();
+  const add = (map, taken, kind, d, number) => {
+    const key = taken.length ? [shade(taken, number), shareOf(taken), kind].join("/") : ["rest", 0, kind].join("/");
+    map.set(key, (map.get(key) ?? "") + d);
+  };
+  const begun = new Map();   // the class starts these characters walk out from, and who uses each
+  for (const [from, to, bend] of state.layout.links) {
+    const a = nodes.get(from), b = nodes.get(to), start = [a, b].find(node => node[3] === "start");
+    let both = start ? who.get(start === a ? to : from) ?? [] : (who.get(from) ?? []).filter(index => who.get(to)?.includes(index));
+    if (group().length === 1 && linkSet(setsOf0(), from, to) === null) both = [];
+    if (start && !both.length) continue;
+    if (start) begun.set(start[0], [...new Set([...begun.get(start[0]) ?? [], ...both])]);
+    add(lines, both, "", pathOf(a, b, bend), setsOf0().has(to) ? to : from);
+  }
+  for (const node of nodes.values()) if (node[3] !== "start" || begun.has(node[0])) add(dots, begun.get(node[0]) ?? who.get(node[0]) ?? [], node[3], `M${node[1]},${node[2]}h0`, node[0]);
+  const path = ([key, d]) => {
+    const [tone, share, kind] = key.split("/");
+    if (tone === "rest") return svgNode("path", { d, class: `rest${kind ? " dots" : ""}`, ...(kind ? { style: `stroke-width:${size[kind] * .8}` } : {}) });
+    const opacity = .3 + .7 * share;
+    return svgNode("path", { d, class: `taken${kind ? " dots" : ""}`, "data-tone": tone, style: `opacity:${opacity};stroke-width:${kind ? size[kind] * (.85 + .3 * share) : 1 + 4 * share}` });
+  };
+  const order = ([key]) => { const [tone, share] = key.split("/"); return tone === "rest" ? -1 : +share; };
+  const sorted = map => [...map].sort((a, b) => order(a) - order(b)).map(path);
+
+  const shown = node => nodes.has(node.number) && among(node).length && filters[state.show][1](among(node))
+    && (state.person !== null || state.show !== "all" || node.who.length > 1 || people().length === 1);
+  const spots = state.data.passives.filter(shown).map(node => {
+    const [, x, y] = nodes.get(node.number), open = () => lightNode(node.number, true);
+    const spot = svgNode("g", { class: "spot", tabindex: 0, role: "button", "aria-label": `${node.name}, ${node.who.length} of ${people().length}`, "data-tone": shade(among(node), node.number), "data-number": node.number, "data-x": x, "data-y": y },
+      svgNode("path", { class: "lead" }), svgNode("circle", { r: 11 }), svgNode("text"), svgNode("text", { class: "name", y: -22 }));
+    spot.children[2].textContent = node.who.length;
+    spot.children[3].textContent = node.name;
+    spot.addEventListener("click", open);
+    spot.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); } });
+    return spot;
+  });
+  const svg = svgNode("svg", { role: "group", "aria-label": "The passive trees of these characters on top of each other" },
+    svgNode("g", { class: "whole" }, ...sorted(lines), ...sorted(dots)), svgNode("g", { class: "grow" }), ...spots);
+  stopPlaying();
+  $("tree-board").classList.remove("playing");
+  state.zoomed = null;
+  placeTree(svg, nodes, [...who.keys(), ...begun.keys()], group().length > 1 ? "These characters" : "This character");
+  const way = state.way && wayTo(state.way);
+  if (way) {
+    const view = around(way, svg.clientWidth / svg.clientHeight || 1);
+    state.zoomed = (board, unit) => { board.querySelector(".route")?.remove(); board.append(drawRoute(way, unit)); };   // as thick on screen at any zoom
+    showView({ ...state.view, ...view });
+  }
+  drawFilm();
+}
+
+// --- Playing a tree: it grows from the class's start, point by point ---
+const dotSize = { keystone: 210, notable: 130, jewel: 110, small: 70, start: 200 };
+const STEP = 190;   // milliseconds for each point along the path
+let film = null, frame = 0;
+
+// When each passive of one character is reached, and every line on the way
+function routeOf(person) {
+  const nodes = new Map(state.layout.nodes.map(node => [node[0], node])), has = new Set(people()[person].nodes.filter(number => nodes.has(number) && nodes.get(number)[3] !== "start")), main = new Set(people()[0].nodes);
+  const near = new Map(), links = [];
+  for (const [a, b, bend] of state.layout.links) {
+    const start = [a, b].find(number => nodes.get(number)[3] === "start"), other = start === a ? b : a;
+    if (start ? !has.has(other) : !has.has(a) || !has.has(b)) continue;
+    if (person === 0 && linkSet(setsOf0(), a, b) === null) continue;
+    links.push([a, b, bend]);
+    for (const [from, to] of [[a, b], [b, a]]) near.set(from, [...near.get(from) ?? [], to]);
+  }
+  const when = new Map([...near.keys()].filter(number => nodes.get(number)[3] === "start").map(number => [number, 0]));
+  for (const number of when.keys()) for (const next of near.get(number)) if (!when.has(next)) when.set(next, when.get(number) + 1);
+  const last = Math.max(0, ...when.values());
+  for (const number of has) if (!when.has(number)) when.set(number, last + 1);   // passives an item reaches without a path come last
+  const tone = number => person === 0 ? `set${setsOf0().get(number) ?? 0}` : main.has(number) || nodes.get(number)[3] === "start" ? "shared" : "others";
+  return {
+    person, end: Math.max(...when.values()) + 1, has,
+    nodes: [...when].map(([number, at]) => ({ number, at, x: nodes.get(number)[1], y: nodes.get(number)[2], kind: nodes.get(number)[3], tone: tone(number) })),
+    lines: links.map(([a, b, bend]) => {
+      const d = pathOf(nodes.get(a), nodes.get(b), bend), path = svgNode("path", { d }), back = when.get(b) < when.get(a);
+      return { d, at: Math.min(when.get(a), when.get(b)), tone: person === 0 ? `set${linkSet(setsOf0(), a, b)}` : tone(a) === "shared" && tone(b) === "shared" ? "shared" : "others",
+        point: (length => share => path.getPointAtLength(length * (back ? 1 - share : share)))(path.getTotalLength()) };
+    }),
+    // Where this character leaves the main character's path
+    forks: [...when].filter(([number]) => tone(number) === "shared" && near.get(number)?.some(next => tone(next) === "others" && when.get(next) > when.get(number)))
+      .map(([number, at]) => ({ at, x: nodes.get(number)[1], y: nodes.get(number)[2] })),
+    names: state.data.passives.filter(node => when.has(node.number)).map(node => ({ name: node.name, at: when.get(node.number) })).sort((a, b) => a.at - b.at),
+  };
+}
+
+// The tree as it is at one moment. It only depends on the time, so the slider can go both ways.
+function showMoment(time) {
+  const board = $("tree-board"), layer = board?.querySelector(".grow");
+  if (!layer || !film) return;
+  film.time = time;
+  board.classList.toggle("playing", time < film.end);
+  const grown = new Map(), heads = [], add = (key, d) => grown.set(key, (grown.get(key) ?? "") + d);
+  for (const one of film.lines) {
+    const share = time - one.at;
+    if (share >= 1) add(`${one.tone}/`, one.d);
+    else if (share > 0) {
+      const way = [0, .2, .4, .6, .8, 1].map(part => one.point(part * share));
+      add(`${one.tone}/`, `M${way.map(({ x, y }) => `${x},${y}`).join("L")}`);
+      heads.push(`M${way.at(-1).x},${way.at(-1).y}h0`);
+    }
+  }
+  for (const node of film.nodes) if (node.at <= time) add(`${node.tone}/${node.kind}`, `M${node.x},${node.y}h0`);
+  layer.replaceChildren(...[...grown].sort().map(([key, d]) => {
+    const [tone, kind] = key.split("/");
+    return svgNode("path", { d, class: `taken${kind ? " dots" : ""}`, "data-tone": tone, ...(kind ? { style: `stroke-width:${dotSize[kind] * 1.1}` } : {}) });
+  }), svgNode("path", { class: "head", d: heads.join("") || "M0,0" }),
+    ...film.forks.filter(fork => time >= fork.at && time < fork.at + 4).map(fork => svgNode("circle", { class: "ripple", cx: fork.x, cy: fork.y, r: 120 + (time - fork.at) * 170, opacity: 1 - (time - fork.at) / 4 })));
+  const reached = new Map(film.nodes.map(node => [node.number, node.at]));
+  for (const spot of board.querySelectorAll(".spot")) {
+    const at = reached.get(+spot.dataset.number) ?? Infinity;
+    spot.classList.toggle("reached", at <= time);
+    spot.classList.toggle("fresh", at <= time && time < at + 2.2);
+  }
+  const taken = film.nodes.filter(node => node.kind !== "start" && node.at <= time).length, latest = film.names.findLast(one => one.at <= time);
+  $("moment").value = time;
+  $("told").textContent = `${people()[film.person].name}: ${taken} of ${film.has.size} points${latest && time < film.end ? `. ${latest.name}` : ""}`;
+}
+
+function stopPlaying() {
+  cancelAnimationFrame(frame);
+  if (film) film.playing = false;
+  if ($("play")) $("play").textContent = "▶ Play";
+}
+
+function play() {
+  if (!film) return;
+  if (film.time >= film.end) film.time = 0;
+  const mine = film, from = performance.now() - film.time * STEP;
+  film.playing = true;
+  $("play").textContent = "❚❚ Pause";
+  const next = now => {
+    if (film !== mine || !mine.playing || !$("tree-board")) return;
+    showMoment(Math.min(mine.end, Math.max(0, (now - from) / STEP)));
+    if (mine.time < mine.end) { frame = requestAnimationFrame(next); return; }
+    stopPlaying();
+    if (state.tour.length) setTimeout(() => { if (film === mine && !mine.playing && state.tour.length) playOne(state.tour.shift()); }, 1200);
+  };
+  frame = requestAnimationFrame(next);
+}
+
+function playOne(person) {
+  Object.assign(state, { person, show: "all", way: null });
+  drawTab();
+  play();
+}
+
+function drawFilm() {
+  const all = people(), bar = $("player-bar");
+  film = state.person === null ? null : { ...routeOf(state.person), playing: false };
+  const tour = el("button", { textContent: "Play everyone in turn", onclick: () => { state.tour = all.map((_, index) => index).slice(1); playOne(0); } });
+  if (!film) {
+    bar.replaceChildren(tour, el("span", { className: "muted small", textContent: "Or pick one character above to watch that tree grow." }));
+    return;
+  }
+  film.time = film.end;
+  bar.replaceChildren(el("button", { id: "play", className: "go", textContent: "▶ Play", onclick: () => { if (film.playing) { state.tour = []; stopPlaying(); } else play(); } }),
+    el("input", { id: "moment", type: "range", min: 0, max: film.end, step: .05, value: film.end, ariaLabel: "Moment in the tree", oninput: event => { state.tour = []; stopPlaying(); showMoment(+event.target.value); } }),
+    el("output", { id: "told" }), tour);
+  showMoment(film.end);
+}
+
+function drawNodes() {
+  const all = people(), total = all.length;
+  const found = state.data.passives.filter(node => among(node).length && filters[state.show][1](among(node)));
+  const row = node => el("li", { className: "node", data: { number: node.number, tone: shade(among(node), node.number) }, onclick: event => { if (!event.target.closest("a")) lightNode(node.number); } },
+    el("b", { textContent: node.who.length }), art(node.url, node.kind === "keystone" ? "keystone" : "passive", node.name),
+    el("div", {}, el("button", { textContent: node.name }), node.gives ? marked(node.gives, node.highlights) : null,
+      spentBy(node), node.take ? el("p", { className: "muted", textContent: `${all[0].name} needs ${pointsOf(node.take.points, node.take.set)}` }) : null),
+    away(`https://poe2db.tw/us/${encodeURIComponent(node.name.replaceAll(" ", "_"))}`, "Read", `Read ${node.name} on poe2db`));
+  if (state.person !== null) {
+    const name = all[state.person].name, titles = { others: `${name} has, ${all[0].name} doesn't`, shared: state.person ? "Both have" : `${name} has`, mine: `Only ${all[0].name} has` };
+    return Object.entries(titles).map(([tone, title]) => [title, found.filter(node => toneOf(among(node)) === tone)]).filter(([, nodes]) => nodes.length)
+      .map(([title, nodes]) => el("section", {}, el("h3", { textContent: `${title} (${nodes.length})` }), el("ul", {}, ...nodes.map(row))));
+  }
+  const groups = new Map();
+  for (const node of found) groups.set(node.who.length, [...groups.get(node.who.length) ?? [], node]);
+  return [...groups].map(([count, nodes]) => {
+    const title = `${total === 1 ? "Taken" : count === total ? "Everyone took" : count === 1 ? "One of them took" : `${count} of ${total} took`} (${nodes.length})`;
+    const rows = el("ul", {}, ...nodes.map(row));
+    return count === 1 && groups.size > 1 ? el("details", {}, el("summary", { textContent: title }), rows) : el("section", {}, el("h3", { textContent: title }), rows);
+  });
+}
+
+function drawTree() {
+  const all = people(), chip = (text, pressed, change) => el("button", { className: change.person === 0 ? "chip main" : "chip", textContent: text, ariaPressed: String(pressed), onclick: () => { Object.assign(state, { tour: [], way: null }, change); drawTab(); if (change.person !== undefined && change.person !== null) play(); } });
+  const key = (tone, text) => el("span", { data: { tone } }, el("i"), text), rows = drawNodes(), total = all.length;
+  const other = state.person ? all[state.person].name : null, alone = state.person === 0, way = state.way && wayTo(state.way);
+  return [el("section", { className: "card stack" }, el("h2", { textContent: way ? `The way to ${way.stops.at(-1)[4]}: ${pointsOf(way.stops.length - 1, way.set)} from ${all[0].name}'s tree` : other ? `${other}'s tree beside ${all[0].name}'s` : alone ? `${all[0].name}'s tree` : "Passive trees, stacked" }),
+    el("div", { className: "filters" },
+      el("div", { className: "chips", role: "group", ariaLabel: "Whose tree" }, ...all.map((one, index) => chip(one.name, state.person === index, { person: index, show: "all" })), chip("Stack everyone", state.person === null, { person: null })),
+      alone ? null : el("div", { className: "chips", role: "group", ariaLabel: "Which passives" }, ...Object.entries(filters).map(([id, [text]]) => chip(text(all[0].name), state.show === id, { show: id })))),
+    alone ? kindsKey() : null,
+    el("p", { className: "legend" }, alone ? null : key("shared", other ? "Both have" : `${all[0].name} and others`), way ? key(`set${way.set}`, "The moving line: to take, in order") : null, alone ? null : key("others", other ? `${other} has, ${all[0].name} doesn't` : `Others, not ${all[0].name}`), alone ? null : key("mine", `Only ${all[0].name}`),
+      el("span", { className: "muted", textContent: way ? `The filled number at its end is points to spend. The other numbers are how many of the ${total} took that passive.` : `${state.person === null ? "Brighter and thicker means more of them took it. " : other ? `While it plays, a blue ring shows where ${other} branches off. ` : ""}The number is how many of the ${total} took it.` })),
+    el("div", { className: "player-bar", id: "player-bar" }),
+    el("div", { className: "tree-layout" }, el("div", { className: "tree-board", id: "tree-board" }, el("div", { className: "tree-zoom", id: "tree-zoom" })),
+      el("div", { className: "nodes" }, ...(rows.length ? rows : [none("None of the notables or keystones fit this choice.")]))))];
+}
+
+// --- Tabs ---
+const draw = { overview: drawOverview, tree: drawTree, skills: drawSkills, gear: drawGear };
+function openTab(id) {
+  if (id !== "tree" && state.way) Object.assign(state, { way: null, person: toStudy() });
+  state.tab = id;
+  state.tour = [];
+  history.replaceState(null, "", `#${id}`);
+  drawTab();
+  if ($("result").getBoundingClientRect().top < 60) $("result").scrollIntoView();
+}
+
+function drawLike() {
+  $("like").hidden = state.tab !== "gear";
+  $("like").replaceChildren("Search for gear that is", likeSwitch(), el("span", { className: "end", textContent: "like it" }));
+}
+
+function drawTab() {
+  stopPlaying();
+  $("bar").hidden = false;
+  drawLike();
+  $("tabs").replaceChildren(...Object.entries(tabs).map(([id, text]) => el("button", { textContent: text, role: "tab", ariaSelected: String(id === state.tab),
+    onclick: () => openTab(id) })));
+  $("result").replaceChildren(...draw[state.tab]().filter(Boolean));
+  markMain($("result"));
+  if (state.tab !== "tree") return;
+  drawStack();
+  // Another width needs a new drawing, which carries on where the tree was
+  watchTree(() => {
+    const before = film;
+    drawStack();
+    if (!film || !before || before.time >= before.end) return;
+    showMoment(before.time);
+    if (before.playing) play();
+  });
+}
+
+// Who was compared last is remembered in this browser. A character that was just loaded joins them.
+async function load(loaded = "") {
+  const ask = async () => {
+    const answer = await fetch(`/api/compare?${new URLSearchParams([["you", state.you], ...(state.others ?? []).map(id => ["with", id])])}`), data = await answer.json();
+    if (!answer.ok) throw new Error(data.detail);
+    return data;
+  };
+  let data = await ask();
+  if (loaded && data.people && !data.people.some(one => one.id === loaded)) {
+    Object.assign(state, { you: data.people[0].id, others: [...data.people.slice(1).map(one => one.id), loaded] });
+    data = await ask();
+  }
+  state.data = data;
+  $("summary").textContent = data.people ? "" : `See what your ${data.character} is missing, next to characters that play ${data.build}.`;
+  if (!data.people || state.adding) drawAdd(!data.people); else $("add").hidden = true;
+  if (!data.people) {
+    $("character").textContent = "";
+    $("bar").hidden = true;
+    $("pick").replaceChildren();
+    $("result").replaceChildren();
+    return;
+  }
+  const [main, ...others] = data.people;
+  $("character").textContent = others.length ? `${main.name} beside ${others.length === 1 ? others[0].name : `${others.length} others`}` : main.name;
+  markMain($("character"));
+  Object.assign(state, { you: main.id, others: others.map(one => one.id), person: toStudy(), tour: [], way: null });
+  try { localStorage.setItem(remembered, JSON.stringify({ you: state.you, others: state.others })); } catch { /* it only has to be picked again */ }
+  state.layout ??= await fetch("/api/tree").then(answer => answer.ok ? answer.json() : null);
+  drawPick();
+  drawTab();
+  if (data.fetching) setTimeout(refresh, 8000);
+}
+
+// The character to study: the most points, or else the first one beside you
+function toStudy() {
+  const others = state.data.points.map(({ total }, index) => [total ?? -1, index]).slice(1);
+  return others.length ? others.reduce((best, one) => one[0] > best[0] ? one : best)[1] : 0;
+}
+
+// Pictures of a new character arrive one by one. The page is drawn again when there are more, but never while a tree plays.
+let waiting = 0;
+async function refresh() {
+  const mine = ++waiting, asked = new URLSearchParams([["you", state.you], ...state.others.map(id => ["with", id])]);
+  const data = await fetch(`/api/compare?${asked}`).then(answer => answer.ok ? answer.json() : null).catch(() => null);
+  if (!data?.people || mine !== waiting || data.people.map(one => one.id).join() !== people().map(one => one.id).join()) return;
+  const { fetching, ...now } = data, { fetching: _, ...before } = state.data;
+  if (!film?.playing && JSON.stringify(now) !== JSON.stringify(before)) { state.data = data; drawTab(); }
+  if (fetching) setTimeout(refresh, 8000);
+}
+
+// A TypeError is either an app that does not answer, or one started before an update, which sends this page something it does not know
+async function failed(error) {
+  console.error(error);
+  const answers = error instanceof TypeError && await fetch("/style.css", { cache: "no-store" }).then(answer => answer.ok, () => false);
+  $("summary").textContent = !(error instanceof TypeError) ? error.message : answers ? "This page could not be drawn. If the app was just updated, close its window, run start.bat again and reload this page."
+    : "The app is not responding. Is it still running?";
+}
+try {
+  const { you, others } = JSON.parse(localStorage.getItem(remembered)) ?? {};
+  Object.assign(state, { you: you ?? "", others: Array.isArray(others) ? others : null });
+  state.plans = JSON.parse(localStorage.getItem(`${remembered}.plans`)) ?? {};
+  state.sort = localStorage.getItem(`${remembered}.sort`) === "match";
+  const like = +localStorage.getItem(`${remembered}.like`);
+  if ([50, 80, 100].includes(like)) state.like = like;
+} catch { /* nothing remembered */ }
+if (location.hash.slice(1) in tabs) state.tab = location.hash.slice(1);
+const loaded = new URLSearchParams(location.search).get("loaded") ?? "";
+if (loaded) history.replaceState(null, "", `/me${location.hash}`);
+load(loaded).catch(failed);
+</script>
+</body>
+</html>

@@ -57,7 +57,7 @@ The code and the data have separate protections: Git for code, the OneDrive SQLi
 
 The new `art_missing` table is keyed by game version and artwork path. When RePoE returns 404/410 or sends something that is not WebP, the path is remembered for that version. Later runs still include it in the "not available" report but do not send another request.
 
-A new game version starts a fresh check. The current 25 missing ascendancy/passive pictures will still be listed as unavailable, but they will no longer be fetched on every run.
+A new game version starts a fresh check. Later on 15 December the 25 ascendancy icons RePoE lacked were found on PoE2DB's image CDN and fetched once, together with the ascendancy class illustrations. `art_missing` remains the backstop for any path that neither source has.
 
 ## 4. Rate-limit handling and the GGG User-Agent
 

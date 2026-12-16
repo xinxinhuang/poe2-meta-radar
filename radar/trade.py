@@ -4,6 +4,12 @@ The app never visits the trade site itself: its search API is not open to apps, 
 click. The site has no documented link format. This is the one open-source price checkers use."""
 
 import json
+import math
+import re
+import sqlite3
+from dataclasses import dataclass
+from itertools import product
+from pathlib import Path
 from urllib.parse import quote
 
 # The site's own names for the item classes we search by
@@ -12,7 +18,196 @@ CATEGORIES = {
     "Buckler": "armour.buckler", "Targe": "armour.shield", "CrestShield": "armour.shield", "TowerShield": "armour.shield",
     "Body Armour": "armour.chest", "Helmet": "armour.helmet", "Gloves": "armour.gloves", "Boots": "armour.boots",
     "Belt": "accessory.belt", "Ring": "accessory.ring", "Amulet": "accessory.amulet",
+    "One Hand Axe": "weapon.oneaxe", "Two Hand Axe": "weapon.twoaxe", "One Hand Mace": "weapon.onemace", "Two Hand Mace": "weapon.twomace",
+    "Claw": "weapon.claw", "Spear": "weapon.spear", "Flail": "weapon.flail", "Bow": "weapon.bow", "Crossbow": "weapon.crossbow",
+    "Wand": "weapon.wand", "Sceptre": "weapon.sceptre", "Staff": "weapon.staff", "Warstaff": "weapon.warstaff", "Talisman": "weapon.talisman",
+    "Quiver": "armour.quiver", "Focus": "armour.focus",
 }
+DESCRIPTIONS = "stat_translations/stat_descriptions"
+NUMBER = r"\d+(?:\.\d+)?"
+
+
+# --- The site's numbers for modifiers ---
+
+def _hash(data: bytes, seed: int) -> int:
+    """MurmurHash2, which the game uses for its own names."""
+    factor, mask = 0x5BD1E995, 0xFFFFFFFF
+    found, whole = (seed ^ len(data)) & mask, len(data) - len(data) % 4
+    for at in range(0, whole, 4):
+        part = int.from_bytes(data[at:at + 4], "little") * factor & mask
+        found = found * factor & mask ^ (part ^ part >> 24) * factor & mask
+    if rest := data[whole:]:
+        found = (found ^ int.from_bytes(rest, "little")) * factor & mask
+    found = (found ^ found >> 13) * factor & mask
+    return found ^ found >> 15
+
+
+def code(stats: list[str]) -> int:
+    """The site's number for a modifier, worked out from the game's names for what it changes. Checked against known ones in the tests."""
+    return _hash(b"".join(_hash(stat.encode(), 0xC58F1A7B).to_bytes(4, "little") for stat in stats), 0x02312233)
+
+
+def family(line: str) -> str:
+    """The same modifier with other numbers: "+26 to Dexterity" and "+(15-17) to Dexterity"."""
+    return re.sub(rf"[+-]?(?:\(-?{NUMBER}-+{NUMBER}\)|{NUMBER})", "#", line).lower()
+
+
+def update(collector, db: sqlite3.Connection, version: str) -> None:
+    """Work out the numbers once for each game version. A modifier with several lines has a number for each, and a line is only kept
+    when a modifier with that line alone settles which is whose. So is whatever no item can get any more: the site does not know those, and one unknown number makes it refuse the whole search."""
+    if db.execute("SELECT 1 FROM trade_codes WHERE version = ? LIMIT 1", (version,)).fetchone():
+        return
+    together: dict[str, list[str]] = {}      # stats the game describes in one line, such as the lowest and highest damage added
+    for entry in json.loads(collector.fetch("repoe", f"{DESCRIPTIONS}.min.json")):
+        for stat in entry["ids"]:
+            together.setdefault(stat, entry["ids"])
+    rows, several, alone = [], [], {}
+    for mod in db.execute("""SELECT id, text, stats FROM mods WHERE version = :version AND text IS NOT NULL AND generation IN ('prefix', 'suffix')
+                             AND (domain = 'desecrated' OR id LIKE 'Essence%' OR id IN (SELECT mod_id FROM pool_mods WHERE version = :version AND pool IN
+                                  (SELECT pool FROM bases WHERE version = :version AND release_state = 'released')))""", {"version": version}):
+        groups = {tuple(together.get(stat["id"], [stat["id"]])) for stat in json.loads(mod["stats"])}
+        lines, numbers = [family(line) for line in mod["text"].split("\n")], {code(list(group)) for group in groups}
+        if len(lines) > 1:
+            several.append((mod["id"], lines, numbers))
+        elif len(numbers) == 1:
+            rows.append((version, mod["id"], lines[0], *numbers))
+            alone.setdefault(lines[0], set()).update(numbers)
+    for mod_id, lines, numbers in several:
+        rows += [(version, mod_id, line, *both) for line in lines if len(both := alone.get(line, set()) & numbers) == 1]
+    with db:
+        db.executemany("INSERT INTO trade_codes VALUES (?,?,?,?)", rows)
+    _codes_index.clear()
+
+
+_codes_index: dict[tuple, tuple[dict[str, int], dict[str | None, dict[str, int]]]] = {}
+
+
+def _db_tag(db: sqlite3.Connection) -> tuple[str | int, int]:
+    row = db.execute("PRAGMA database_list").fetchone()
+    if row and row[2]:
+        try:
+            return row[2], Path(row[2]).stat().st_mtime_ns
+        except OSError:
+            return row[2], 0
+    return id(db), db.total_changes
+
+
+def codes(db: sqlite3.Connection, version: str, pool: str | None) -> dict[str, int]:
+    """The number for each wording on one kind of item. Some wordings have two, one for the item itself and one for everything you do.
+    What the item can roll decides; otherwise only a wording with a single number is used."""
+    key = (*_db_tag(db), version)
+    if key not in _codes_index:
+        found: dict[str, set[int]] = {}
+        by_mod: dict[str, list[tuple[str, int]]] = {}
+        for row in db.execute("SELECT mod_id, line, code FROM trade_codes WHERE version = ?", (version,)):
+            found.setdefault(row["line"], set()).add(row["code"])
+            by_mod.setdefault(row["mod_id"], []).append((row["line"], row["code"]))
+        base = {line: next(iter(numbers)) for line, numbers in found.items() if len(numbers) == 1}
+        ambiguous = {line for line, numbers in found.items() if len(numbers) > 1}
+        by_pool: dict[str, dict[str, set[int]]] = {}
+        if ambiguous:
+            ambiguous_mods = {mod_id: [(line, num) for line, num in pairs if line in ambiguous] for mod_id, pairs in by_mod.items()}
+            ambiguous_mods = {mod_id: pairs for mod_id, pairs in ambiguous_mods.items() if pairs}
+            for row in db.execute("SELECT pool, mod_id FROM pool_mods WHERE version = ?", (version,)):
+                if pairs := ambiguous_mods.get(row["mod_id"]):
+                    target = by_pool.setdefault(row["pool"], {})
+                    for line, num in pairs:
+                        target.setdefault(line, set()).add(num)
+        merged = {
+            pool_id: base | {line: next(iter(numbers)) for line, numbers in lines.items() if len(numbers) == 1}
+            for pool_id, lines in by_pool.items()
+        }
+        _codes_index.clear()
+        _codes_index[key] = (base, merged)
+    base, merged = _codes_index[key]
+    return merged.get(pool, base) if pool is not None else base
+
+
+# --- Links ---
+
+@dataclass
+class Wanted:
+    """One modifier to look for, and how strong it is on the item it comes from."""
+    code: int
+    amount: float | None
+
+
+def wanted(lines: list[str], known: dict[str, int]) -> list[Wanted]:
+    """The modifiers of an item that the site can search for. One that takes something away is left out, as less of it is better."""
+    found = []
+    for line in lines:
+        numbers = [float(number) for number in re.findall(rf"-?{NUMBER}", line)]
+        if (number := known.get(family(line))) is None or any(amount < 0 for amount in numbers) or re.search(r"\b(reduced|less)\b", line):
+            continue
+        found.append(Wanted(number, sum(numbers) / len(numbers) if numbers else None))      # "Adds 10 to 20" is searched by its average
+    return together(found)
+
+
+def together(mods: list[Wanted]) -> list[Wanted]:
+    """The site adds up whatever has the same number on an item."""
+    found: dict[int, Wanted] = {}
+    for mod in mods:
+        before = found.get(mod.code)
+        found[mod.code] = Wanted(mod.code, (before.amount or 0) + mod.amount) if before and mod.amount is not None else before or mod
+    return list(found.values())
+
+
+def needed(share: int, count: int) -> int:
+    return math.ceil(count * share / 100)
+
+
+def _filters(mods: list[Wanted], share: int) -> list[dict]:
+    """Each modifier at least this share as strong."""
+    return [{"id": f"explicit.stat_{mod.code}", **({"value": {"min": math.floor(mod.amount * share / 10) / 10}} if mod.amount else {})} for mod in mods]
+
+
+def _equipment(dps: float | None = None, pdps: float | None = None, *,
+               ar: float | None = None, ev: float | None = None, es: float | None = None, block: float | None = None) -> dict:
+    shown = {key: {"min": value} for key, value in (("dps", dps), ("pdps", pdps), ("ar", ar), ("ev", ev), ("es", es), ("block", block))
+             if value and value > 0}
+    return {"equipment_filters": {"filters": shown}} if shown else {}
+
+
+def similar(league: str, share: int, mods: list[Wanted], level: int | None = None, *,
+            name: str = "", base: str = "", item_class: str = "", dps: float | None = None, pdps: float | None = None,
+            ar: float | None = None, ev: float | None = None, es: float | None = None, block: float | None = None) -> str:
+    """Items with at least this share of the modifiers, each at least this share as strong."""
+    query: dict = {**({"name": name} if name else {}), **({"type": base} if base else {})}
+    if mods:
+        query["stats"] = [{"type": "count", "value": {"min": needed(share, len(mods))}, "filters": _filters(mods, share)}]
+    scale = lambda val: math.floor(val * share / 100) if val else None
+    filters = (_category(item_class) if item_class else {}) | _equipment(
+        scale(dps), scale(pdps), ar=scale(ar), ev=scale(ev), es=scale(es), block=scale(block))
+    return _link(league, query, level, filters or None)
+
+
+def _any_of(choices: list[list[Wanted]], share: int) -> list[dict]:
+    """One of these modifiers is enough. The site cannot put a modifier with two numbers inside such a group, so "A, or B with C" is asked
+    as "A or B" and also "A or C", which is the same."""
+    groups = []
+    for picked in product(*choices):
+        weakest: dict[int, Wanted] = {}
+        for mod in picked:
+            if mod.code not in weakest or (mod.amount or 0) < (weakest[mod.code].amount or 0):
+                weakest[mod.code] = mod
+        groups.append({"type": "count", "value": {"min": 1}, "filters": _filters(list(weakest.values()), share)})
+    return groups
+
+
+def planned(league: str, share: int, must: list[Wanted], nice: list[Wanted], level: int | None = None, *,
+            either: list[list[list[Wanted]]] = (), base: str = "", item_class: str = "",
+            dps: float | None = None, pdps: float | None = None,
+            ar: float | None = None, ev: float | None = None, es: float | None = None, block: float | None = None) -> str:
+    """Items with all of the first modifiers, one of each `either`, and enough of the others to reach this share of them all.
+    Each `either` is a list of modifiers, and a modifier is one or more numbers."""
+    rest = needed(share, len(must) + len(nice) + len(either)) - len(must) - len(either)
+    had = {mod.code: mod.amount or 0 for mod in must}       # comes on top, as the site adds up what has the same number
+    either = [[[Wanted(one.code, one.amount and one.amount + had.get(one.code, 0)) for one in mod] for mod in choices] for choices in either]
+    stats = [{"type": "and", "filters": _filters(must, share)}, *(group for choices in either for group in _any_of(choices, share))]
+    if rest > 0:
+        stats.append({"type": "count", "value": {"min": rest}, "filters": _filters(nice, share)})
+    filters = (_category(item_class) if item_class else {}) | _equipment(dps, pdps, ar=ar, ev=ev, es=es, block=block)
+    return _link(league, {"stats": stats, **({"type": base} if base else {})}, level, filters or None)
 
 
 def _link(league: str, query: dict, level: int | None, filters: dict | None = None) -> str:

@@ -1,11 +1,14 @@
 # How the Eviscerate build works, as jobs. Each job lists ways to do it.
 #
 # gives      what the option does for the job
+# highlights the words in "gives" to see first; the page marks them in yellow, so they must match it exactly
 # needs      the conditions it depends on
 # evidence   where the game says so; "says" must be the game's own words
 # untested   our own conclusion, not stated by the game; try it in-game
 # pictures   what to show on the map: skill ids, passive ids, unique names or base names.
 #            Leave it out to show whatever the evidence points at
+#
+# seen_in    guides that use or explain it, read by hand
 #
 # trade      for an option about a modifier: the trade site search for it. The codes come from
 #            Exiled Exchange 2 (MIT), github.com/Kvan7/Exiled-Exchange-2, renderer/public/data/en/stats.ndjson
@@ -60,6 +63,7 @@ jobs:
       - name: Greentusk in the off-hand
         pictures: [Greentusk]
         gives: Engage applies Parried by itself, so you never wait for an enemy to attack.
+        highlights: [applies Parried by itself]
         needs:
           - Greentusk in the off-hand, with another one-handed weapon in the main hand
         evidence:
@@ -71,6 +75,7 @@ jobs:
       - name: Buckler or targe
         pictures: [Desert Buckler, ParryPlayer]
         gives: The Parry skill. Blocking a hit with it applies Parried.
+        highlights: [The Parry skill]
         needs:
           - An enemy must hit you while you are parrying
           - The off-hand slot
@@ -85,6 +90,7 @@ jobs:
       - name: One-handed sword in the off-hand
         pictures: [Mortuary Sword, ParrySwordPlayer]
         gives: The sword version of Parry.
+        highlights: [sword version of Parry]
         needs:
           - An enemy must hit you while you are parrying
           - Two one-handed weapons, with a sword that has this built in as the off-hand
@@ -99,6 +105,7 @@ jobs:
       - name: Parrying Dagger in the off-hand
         pictures: [Parrying Dagger, ParryDaggerPlayer]
         gives: The dagger version of Parry.
+        highlights: [dagger version of Parry]
         needs:
           - An enemy must hit you while you are parrying
           - The off-hand slot
@@ -111,6 +118,7 @@ jobs:
       - name: Balanced or Flourished Longsword
         pictures: [Balanced Longsword, ParrySwordTwoHandPlayer]
         gives: Parry on a two-handed sword, so Parry and the big weapon share one weapon set.
+        highlights: [Parry on a two-handed sword]
         needs:
           - An enemy must hit you while you are parrying
           - One of these two bases
@@ -124,6 +132,7 @@ jobs:
       - name: Arcane Parry
         pictures: [ArcaneParryPlayer]
         gives: Every 4 seconds, a successful Parry applies Parried to all enemies the wave hits.
+        highlights: [Every 4 seconds, all enemies]
         needs:
           - Another option in this list that grants the Parry skill
           - 4 seconds to imbue
@@ -158,6 +167,7 @@ jobs:
       - name: Engage
         pictures: [EngagePlayer]
         gives: 1 charge per Parried enemy hit, 2 from gem level 8, and 3 from gem level 16.
+        highlights: [3 from gem level 16]
         needs:
           - A Parried enemy
           - Gem level 16 to fill the default maximum of 3 charges in one hit
@@ -174,6 +184,7 @@ jobs:
       - name: Charge Profusion support on Engage
         pictures: [SupportChargeProfusionPlayer]
         gives: 30% chance of an extra charge.
+        highlights: ["30% chance"]
         needs:
           - A support socket on Engage
           - Room for another charge
@@ -188,6 +199,7 @@ jobs:
         pictures: [Khanda]
         trade: {item_class: Two Hand Sword, mods: {Extra Frenzy Charge chance: explicit.stat_2916861134}}
         gives: 30-50% chance of an extra charge whenever you gain one.
+        highlights: ["30-50% chance"]
         needs:
           - One of the weapon's suffixes
           - Room for another charge
@@ -199,6 +211,7 @@ jobs:
       - name: Higher maximum charges
         pictures: [Darkray Vectors]
         gives: Darkray Vectors raise the maximum by 1, for 3 more strikes per Eviscerate.
+        highlights: [maximum by 1, 3 more strikes]
         needs:
           - The boots slot
           - A way to gain the 4th charge
@@ -211,6 +224,7 @@ jobs:
       - name: Rending Dash
         pictures: [RendingDashPlayer]
         gives: 1 to 3 charges per enemy killed by the dash, by rarity. No Parried needed.
+        highlights: [1 to 3 charges]
         needs:
           - An enemy weak enough to cull
         evidence:
@@ -220,6 +234,7 @@ jobs:
       - name: Combat Frenzy
         pictures: [CombatFrenzyPlayer]
         gives: A charge at most every 8 seconds at level 1, faster with level. No Parried needed.
+        highlights: [every 8 seconds]
         needs:
           - A way to Freeze, Electrocute or Pin
           - The resources to keep it active
@@ -245,6 +260,7 @@ jobs:
       - name: Eviscerate
         pictures: [EvisceratePlayer]
         gives: 3 strikes per charge, plus 1 to 3 more for each enemy killed, by rarity.
+        highlights: [3 strikes per charge]
         needs:
           - At least 1 Frenzy Charge
           - All your charges first, because you cannot gain any during it
@@ -261,6 +277,7 @@ jobs:
       - name: Perpetual Charge support on Eviscerate
         pictures: [SupportPerpetualChargePlayer]
         gives: 25% chance to keep the charges, so you can use Eviscerate again straight away.
+        highlights: ["25% chance to keep the charges"]
         needs:
           - A support socket on Eviscerate
         evidence:
@@ -272,6 +289,7 @@ jobs:
       - name: Heightened Charges support on Eviscerate
         pictures: [SupportHeightenedChargesPlayer]
         gives: 25% chance to double what the spent charges give.
+        highlights: ["25% chance to double"]
         needs:
           - A support socket on Eviscerate
         evidence:
@@ -313,11 +331,16 @@ jobs:
         skip: [Allies]
         list_uniques: false
         classes: [Two Hand Sword, One Hand Sword, Gloves]
+      - name: Speed to carry over from a roar
+        because: Skill Speed counts for attacks too. Roar with this equipped, then swap back to your swords.
+        finds: [Gain 1 Druidic Prowess]
+        classes: [Talisman]
     options:
       - name: Two-handed sword with high physical damage
         pictures: [Greatsword]
         trade: {item_class: Two Hand Sword, mods: {increased Physical Damage: explicit.stat_1509134228, added Physical Damage: explicit.stat_1940865751}}
         gives: Up to 179% increased Physical Damage, plus added Physical Damage.
+        highlights: ["179% increased Physical Damage"]
         needs:
           - Item level 82 for the top physical tier, and 75 for the top added damage
           - Another way to apply Parried, such as a second weapon set, unless it is one of the longswords above
@@ -333,6 +356,7 @@ jobs:
         pictures: [Holy Longsword]
         trade: {item_class: Two Hand Sword, mods: {Level of all Melee Skills: explicit.stat_9187492}}
         gives: +5 levels to Eviscerate and Engage.
+        highlights: ["+5 levels"]
         needs:
           - Item level 81
           - Enough mana, because costs rise with level
@@ -348,6 +372,7 @@ jobs:
         pictures: [Ornate Longsword]
         trade: {item_class: Two Hand Sword, mods: {increased Attack Speed: explicit.stat_210067635}}
         gives: 26-28% increased Attack Speed on a two-handed sword.
+        highlights: ["26-28% increased Attack Speed"]
         needs:
           - Item level 77
         evidence:
@@ -357,6 +382,7 @@ jobs:
       - name: Brutality support
         pictures: [SupportBrutalityPlayer]
         gives: 25% of damage as extra Physical Damage.
+        highlights: ["25% of damage"]
         needs:
           - A support socket on Eviscerate
           - Little or no elemental damage, which it halves
@@ -369,6 +395,7 @@ jobs:
       - name: Keep the enemy Parried while you strike
         pictures: [Greentusk]
         gives: Parried enemies take 50% more Attack Damage.
+        highlights: ["50% more Attack Damage"]
         needs:
           - Greentusk in the main hand, because Engage normally removes Parried
           - Something else to apply Parried, such as a second Greentusk in the off-hand
@@ -378,6 +405,41 @@ jobs:
           - unique: Greentusk Sanctuary Sword
             says: Hits do not remove the Parried Debuff while in your Main Hand
         untested: Whether this beats the much higher damage of a two-handed sword.
+
+      - name: Warcry swap with Amor Mandragora
+        pictures: [Amor Mandragora, FerociousRoarMetaPlayer]
+        gives: Up to 30% increased Skill Speed. You never hit with this talisman. You roar with it, then swap back to your swords.
+        highlights: ["Up to 30% increased Skill Speed", swap back to your swords]
+        needs:
+          - A spare weapon set, such as the extra one from Manifold Master
+          - The Ferocious Roar skill, which only works with a talisman
+          - Enraged Warcry on the roar, so that repeating it spends Rage
+        evidence:
+          - unique: Amor Mandragora Changeling Talisman
+            says: Gain 1 Druidic Prowess for every 20 total Rage spent
+          - keyword: DruidicProwess
+            says: grants 10% increased Skill Speed
+          - keyword: DruidicProwess
+            says: Maximum 3 stacks
+          - keyword: SkillSpeed
+            says: stack additively with increases and reductions to Attack Speed
+          - skill: SupportEnragedWarcryPlayerTwo
+            says: spend 15 Rage to bypass their Cooldown
+        untested: &swap_untested >-
+          Whether the speed stays after you swap weapons. A Titan guide from before 1.0 says it does, but we found no Duelist test of it.
+        seen_in: &swap_seen
+          - name: CyclonDefinitiv, Eviscerate (has it equipped)
+            url: https://www.poebuilds.cc/poe2/build/4CgLynVjLSQ
+            read: 15 Dec 2026
+          - name: game8, Eviscerate guide (second weapon set)
+            url: https://game8.co/games/Path-of-Exile-2/archives/650485
+            read: 15 Dec 2026
+          - name: boostmatch, Titan guide (explains the speed)
+            url: https://boostmatch.gg/blog/poe-2/articles/poe2-titan-best-build-ancestral-bear-slam-guide
+            read: 15 Dec 2026
+          - name: PoE2DB, Ferocious Roar (needs a talisman)
+            url: https://poe2db.tw/us/Ferocious_Roar
+            read: 15 Dec 2026
 
   - id: sustain-mana
     name: Sustain mana
@@ -404,6 +466,7 @@ jobs:
         pictures: [Khanda]
         trade: {item_class: Two Hand Sword, mods: {Physical Damage leeched as Mana: explicit.stat_669069897}}
         gives: 8-8.9% of Physical Damage leeched as Mana on a two-handed sword.
+        highlights: ["8-8.9%"]
         needs:
           - Item level 65 for the top tier
           - One of the weapon's suffixes
@@ -419,6 +482,7 @@ jobs:
         pictures: [Tyrant Blade]
         trade: {item_class: Two Hand Sword, mods: {Mana per enemy killed: explicit.stat_1368271171}}
         gives: 36-45 Mana per enemy killed.
+        highlights: [36-45 Mana]
         needs:
           - Item level 78 for the top tier
           - Enemies to kill, so it does little against a lone boss
@@ -429,6 +493,7 @@ jobs:
       - name: Mana Leech support
         pictures: [SupportManaLeechPlayer]
         gives: 8% of the skill's Physical Attack Damage leeched as Mana.
+        highlights: ["8%"]
         needs:
           - A support socket
         evidence:
@@ -439,6 +504,7 @@ jobs:
       - name: Arcane Parry
         pictures: [ArcaneParryPlayer]
         gives: 6% of Physical Attack damage leeched as Mana for 4 seconds after an imbued Parry.
+        highlights: ["6%", for 4 seconds]
         needs:
           - The Parry skill, and an enemy to hit you
         evidence:
@@ -450,6 +516,7 @@ jobs:
       - name: Lifetap support
         pictures: [SupportBloodMagicPlayer]
         gives: The skill costs Life instead of Mana.
+        highlights: [Life instead of Mana]
         needs:
           - A support socket
           - Enough Life recovery to pay for it
@@ -506,13 +573,66 @@ routes:
       The game does not say whether one Engage both applies Parried and gives the charges, or whether you need a second.
       To find out, use Engage once on a fresh enemy with no charges. Then swap and check that the enemy still shows Parried.
 
+  - name: Warcry swap
+    gives: >-
+      Why people carry Amor Mandragora: it is there for speed, not damage. Roar with it to gain
+      up to 30% increased Skill Speed, then swap back and Eviscerate faster.
+    highlights: ["for speed, not damage", "up to 30% increased Skill Speed"]
+    pictures: {"Spare set, for the roar": Amor Mandragora, The roar: FerociousRoarMetaPlayer, Lets you repeat it: SupportEnragedWarcryPlayerTwo}
+    buy: {Amor Mandragora Changeling Talisman: 1}
+    steps:
+      - job: gain-charges
+        option: Engage
+        does: "Roar first, until you have your speed. Each 20 Rage spent gives 1 Druidic Prowess: 10% Skill Speed for 10 seconds, up to 3 at once. Then swap sets and use Engage."
+      - job: spend-charges
+        option: Eviscerate
+        does: Swap to your swords and spend the charges while the speed lasts.
+      - job: deal-damage
+        option: Warcry swap with Amor Mandragora
+        does: Every strike comes faster. The roar also Empowers your next attacks, so they break armour.
+    needs:
+      - A spare weapon set, such as the extra one from Manifold Master
+      - Ferocious Roar, set to that weapon set. It turns you into a bear, so it only works with a talisman.
+      - Enraged Warcry on the roar. It spends 15 or 20 Rage to repeat the roar without waiting.
+    costs:
+      - Roars take time. All 3 stacks need 60 Rage spent, twice the most Rage you normally hold.
+      - Rage comes from the roar itself, 2 per enemy Power in range, so it fills fast in a pack and slowly with nothing around.
+      - A gem slot for the roar, and a weapon set that could hold something else.
+    evidence:
+      - unique: Amor Mandragora Changeling Talisman
+        says: Gain 1 Druidic Prowess for every 20 total Rage spent
+      - keyword: DruidicProwess
+        says: grants 10% increased Skill Speed
+      - keyword: DruidicProwess
+        says: Maximum 3 stacks
+      - skill: FerociousRoarMetaPlayer
+        says: Empowering subsequent Attacks to Break Armour
+      - skill: FerociousRoarMetaPlayer
+        says: Gain 2 Rage per enemy Power in range
+      - skill: SupportEnragedWarcryPlayer
+        says: spend 20 Rage to bypass their Cooldown
+      - skill: SupportEnragedWarcryPlayerTwo
+        says: spend 15 Rage to bypass their Cooldown
+      - keyword: Rage
+        says: you have 30 maximum Rage
+    untested: *swap_untested
+    seen_in: *swap_seen
+
 # Counted and read by hand on the dates shown. poe.ninja's builds pages are not open to other apps, so nothing updates this by itself.
 survey:
   listed: 13
   name: poebuilds.cc
   url: https://www.poebuilds.cc/poe2?skill=Eviscerate
   read: 15 Dec 2026
-  about: Every Eviscerate build on its 1.0 list. Some are by the same creator, so this shows what is published, not how many people play it.
+  about: Builds from YouTube creators. Some are by the same creator, so this shows what is published, not how many people play it.
+
+# The ladder, as MetaRoad counted it from poe.ninja. Everyone on it, not only the top players.
+ladder:
+  listed: 119250
+  name: MetaRoad
+  url: https://metaroad.gg/poe2/meta/poe2-1-0-league-starter-tier-list
+  read: 15 Dec 2026
+  about: Counted by MetaRoad from poe.ninja's softcore trade ladder. It covers every character there, not only the top ones. poe.ninja does not let other apps read its builds pages, so we cannot count it ourselves.
 
 # "points" are in the order to take them. "through" are the small passives on the way; each costs one point, choices are free.
 # "takes" lists what a guide uses. Leave a choice out when the guide does not say which one it took.
@@ -530,7 +650,8 @@ ascendancies:
       - name: Manifold Master
         passive: AscendancyDuelist1ThreeWeaponSetsNode_
         through: [AscendancyDuelist1Style1Choice1Small3]
-        gives: A third weapon set, with one free Weapon Mastery for each set. Weapons need 20% less of their attributes.
+        gives: Gain an additional Weapon Set. Select 1 free Weapon Mastery for each Weapon Set. Martial Weapons have 20% reduced Attribute Requirements. 6 Passive Skill Points become Weapon Set Skill Points.
+        highlights: [additional Weapon Set, 1 free Weapon Mastery, "20% reduced Attribute Requirements", 6 Passive Skill Points]
         because: Parry, Engage and Eviscerate can each have their own weapons.
         evidence:
           - passive: AscendancyDuelist1ThreeWeaponSetsNode_
@@ -541,8 +662,9 @@ ascendancies:
         choices:
           - name: Determination
             picture: AscendancyDuelist1Style3Choice2Notable2
-            gives: Parried lasts 1 second longer. Once every 6 seconds your Strikes are Vampirically Boosted. Kills Intimidate enemies near you.
-            because: Parried goes from 2 seconds to 3, so Engage is easier to land. A boosted skill deals 30% more Physical Damage and leeches 30% of it as Life.
+            gives: "Parried lasts 1 second longer. Every 6 seconds your Strikes are Vampirically Boosted: 30% more Physical Damage, and 30% of it leeched as Life. Kills Intimidate enemies near you."
+            highlights: [1 second longer, "30% more Physical Damage", "30% of it leeched as Life"]
+            because: Parried goes from 2 seconds to 3, so Engage is easier to land.
             evidence:
               - passive: AscendancyDuelist1Style3Choice2Notable2
                 says: parry_duration_ms_+ 1000
@@ -553,6 +675,7 @@ ascendancies:
           - name: Ruin
             picture: AscendancyDuelist1Style1Choice1Notable2
             gives: Strikes deal Splash Damage. Kills give 1 Glory. Warcries Empower one more attack.
+            highlights: [Splash Damage, 1 Glory, one more attack]
             because: Each of Eviscerate's many strikes also hits the enemies beside its target.
             evidence:
               - passive: AscendancyDuelist1Style1Choice1Notable2
@@ -562,6 +685,7 @@ ascendancies:
           - name: Conviction
             picture: AscendancyDuelist1Style3Choice3Notable3
             gives: Physical Damage is Lucky. Kills leech 20% of the enemy's Blood Loss as Life. Final Strikes happen twice.
+            highlights: [Physical Damage is Lucky, "leech 20%", Final Strikes happen twice]
             because: Lucky damage is rolled twice and the better result counts. Swords with a wide damage range gain the most.
             evidence:
               - passive: AscendancyDuelist1Style3Choice3Notable3
@@ -571,12 +695,14 @@ ascendancies:
           - name: Pinpoint
             picture: AscendancyDuelist1Style1Choice1Notable3
             gives: Cooldowns recover 20% faster, and using skills slows your movement 20% less.
+            highlights: ["20% faster", "20% less"]
             evidence:
               - passive: AscendancyDuelist1Style1Choice1Notable3
                 says: base_cooldown_speed_+% 20
           - name: Malice
             picture: AscendancyDuelist1Style3Choice1Notable2_
             gives: Empowered Attacks Impale, and Ambushing Hits inflict Corrupted Blood.
+            highlights: [Impale, Corrupted Blood]
             evidence:
               - passive: AscendancyDuelist1Style3Choice1Notable2_
                 says: empowered_attacks_inflict_impale_X_times_on_hit 1
@@ -585,6 +711,7 @@ ascendancies:
         passive: AscendancyDuelist1StyleSelection1
         through: [AscendancyDuelist1Style1Choice1Small2]
         gives: One of three skills from your past.
+        highlights: [One of three skills]
         because: It is also the way to the last two points.
         evidence:
           - passive: AscendancyDuelist1StyleSelection1
@@ -594,6 +721,7 @@ ascendancies:
           - name: Blood of the Arena
             picture: WeaponmasterBloodLossReservationPlayer
             gives: 20% of your Physical Hit Damage causes Blood Loss, which you leech back as Life, most of all on kills.
+            highlights: ["20% of your Physical Hit Damage", leech back as Life]
             because: Eviscerate deals Physical Damage and kills many enemies per use, so it heals you as you go.
             evidence:
               - skill: WeaponmasterBloodLossReservationPlayer
@@ -603,6 +731,7 @@ ascendancies:
           - name: Blades of the Blackguard
             picture: WeaponmasterTriggeredBladePillarPlayer
             gives: Your Slams raise blades that zap enemies.
+            highlights: [Slams]
             because: Eviscerate uses Strikes, and Slams do not count as Strikes, so it would not trigger this.
             evidence:
               - skill: WeaponmasterTriggeredBladePillarPlayer
@@ -612,6 +741,7 @@ ascendancies:
           - name: Sand of the Dunes
             picture: SandDiskPlayer
             gives: A Sand Disk appears when you Heavy Stun an enemy.
+            highlights: [Heavy Stun]
             because: Nothing else in this build aims for Heavy Stuns.
             evidence:
               - skill: SandDiskPlayer
@@ -622,21 +752,28 @@ ascendancies:
         through: [AscendancyDuelist1Style1Choice2Small2]
         after: Formative Years
         gives: One of three ways to stay alive.
+        highlights: [three ways to stay alive]
         because: One choice also gives Frenzy Charges, which no other point here does.
         told_by: poe2.mgn.gg, guides-factory.com and gamertagmythras.com. The game data names this point but holds no wording for it.
         pick: [Life leech overflows]
         choices:
           - name: Life leech overflows
+            picture: AscendancyDuelist1Style3Choice2Notable3
             gives: Life Leech can fill you past maximum Life, but you leech 80% less while at full Life.
+            highlights: [past maximum Life, "80% less"]
             because: It turns Blood of the Arena's healing into a buffer.
             told_by: The same three guides. The short name is ours.
           - name: Deflect for a Frenzy Charge
+            picture: AscendancyDuelist1Style3Choice2Notable3
             gives: You Deflect the next Hit if you have not Deflected recently, and gain a Frenzy Charge.
+            highlights: [Deflect the next Hit, gain a Frenzy Charge]
             because: Each charge is 3 more Eviscerate strikes, and this one needs no Parried enemy.
             told_by: The same three guides. The short name is ours.
             untested: Whether the charge comes often enough to matter beside Engage. No Eviscerate guide we read says it uses this.
           - name: Rage softens life loss
+            picture: AscendancyDuelist1Style3Choice2Notable3
             gives: Up to 50% of the Life you lose to Hits is taken over 4 seconds instead, based on your Rage.
+            highlights: ["Up to 50%", over 4 seconds]
             because: Nothing else in this build makes Rage.
             told_by: The same three guides. The short name is ours.
 
@@ -644,7 +781,8 @@ ascendancies:
         passive: AscendancyDuelist1StyleSelection3
         through: [AscendancyDuelist1Style1Choice2Small1]
         after: Formative Years
-        gives: The artefacts of one of three cultures. The small point before it adds 15% Attack Damage.
+        gives: The artefacts of one of three cultures. The small point before it adds 15% increased Attack Damage.
+        highlights: [one of three cultures, "15% increased Attack Damage"]
         evidence:
           - passive: AscendancyDuelist1StyleSelection3
             says: dummy_display_weaponmaster_culture 1
@@ -655,6 +793,7 @@ ascendancies:
           - name: Karui Artefacts
             picture: AscendancyDuelist1Style3Choice3Notable1
             gives: +200 Life. Attacks gain Physical Damage equal to 15% of their Life cost. Using a mana flask also gives Guard.
+            highlights: ["+200 Life", "15% of their Life cost", Guard]
             because: Plain safety, and it pays more with the Lifetap support, which turns Mana costs into Life costs.
             evidence:
               - passive: AscendancyDuelist1Style3Choice3Notable1
@@ -663,7 +802,8 @@ ascendancies:
                 says: attack_added_physical_damage_%_of_life_cost 15
           - name: Vaal Artefacts
             picture: AscendancyDuelist1Style3Choice1Notable1
-            gives: 10% chance to Aggravate Bleeding on hit. Weapons need 30% less of their attributes. Life Leech also works from Fire Damage.
+            gives: 10% chance to Aggravate Bleeding on hit. Martial Weapons have 30% reduced Attribute Requirements. Life Leech also works from Fire Damage.
+            highlights: ["10% chance to Aggravate Bleeding", "30% reduced Attribute Requirements", Fire Damage]
             because: For bleeding versions of the build, or when you are short of attributes for a sword.
             evidence:
               - passive: AscendancyDuelist1Style3Choice1Notable1
@@ -673,6 +813,7 @@ ascendancies:
           - name: Maraketh Artefacts
             picture: AscendancyDuelist1Style3Choice2Notable1
             gives: 15% increased Strength, and Cold Damage can Ignite.
+            highlights: ["15% increased Strength", Cold Damage can Ignite]
             because: The cold part does nothing for a physical build.
             evidence:
               - passive: AscendancyDuelist1Style3Choice2Notable1
@@ -683,6 +824,7 @@ ascendancies:
         through: [AscendancyDuelist1Style1Choice1Small1]
         skip: true
         gives: A fire, cold or lightning skill with its own chain of passives.
+        highlights: ["fire, cold or lightning skill"]
         because: It adds elemental skills to a physical build, and the other four already use all 8 points.
         evidence:
           - passive: AscendancyDuelist1StyleSelection2
@@ -728,6 +870,7 @@ ascendancies:
         passive: AscendancyWarrior1Notable7
         through: [AscendancyWarrior1Small7]
         gives: 15% more maximum Life.
+        highlights: ["15% more maximum Life"]
         because: Parrying means standing in front of the enemy.
         evidence:
           - passive: AscendancyWarrior1Notable7
@@ -736,6 +879,7 @@ ascendancies:
         passive: AscendancyWarrior1Notable8
         through: [AscendancyWarrior1Small8]
         gives: 50% more Armour from your body armour.
+        highlights: ["50% more Armour"]
         evidence:
           - passive: AscendancyWarrior1Notable8
             says: ascendancy_titan_damage_reduction_rating_from_body_armour_+%_final 50
@@ -743,6 +887,7 @@ ascendancies:
         passive: AscendancyWarrior1Notable6
         through: [AscendancyWarrior1Small5]
         gives: A larger inventory.
+        highlights: [larger inventory]
         because: Only because Hulking Form comes after it.
         evidence:
           - passive: AscendancyWarrior1Notable6
@@ -752,6 +897,7 @@ ascendancies:
         through: [AscendancyWarrior1Small6]
         after: Colossal Capacity
         gives: Small passives have 50% more effect.
+        highlights: ["50% more effect"]
         because: The only one of these that also raises damage, through the small attack and sword passives you take.
         evidence:
           - passive: AscendancyWarrior1Notable5
@@ -761,6 +907,7 @@ ascendancies:
         through: [AscendancyWarrior1Small3]
         skip: true
         gives: Your Hits can be Crushing Blows, and you deal 25% more damage to Heavy Stunned enemies.
+        highlights: [Crushing Blows, "25% more damage"]
         because: The offensive choice, if you can Heavy Stun.
         evidence:
           - passive: AscendancyWarrior1Notable4
@@ -769,6 +916,7 @@ ascendancies:
       - name: Alkaizer, Titan Eviscerate
         url: https://mobalytics.gg/poe-2/profile/alkaizerx/builds/1-0-alkaizer-s-titan-eviscerate-hc
         read: 15 Dec 2026
+        opened: false
         same_build: true
         takes: [Mysterious Lineage, Stone Skin, Colossal Capacity, Hulking Form]
         note: >-
@@ -786,7 +934,8 @@ ascendancies:
       - name: Honourbound
         passive: AscendancyDuelist2Notable7
         through: [AscendancyDuelist2Small7_]
-        gives: The Honourbound Blade skill. At full Valour, each Strike spends 5 Valour to launch a wave of damage.
+        gives: The Honourbound Blade skill. At full Valour, each Strike spends 5 Valour to launch a wave of damage. You gain 4 Valour every 2 seconds near a rare or unique enemy.
+        highlights: [spends 5 Valour, wave of damage, 4 Valour every 2 seconds]
         because: Eviscerate strikes at least 9 times with 3 Frenzy Charges, so it could launch many waves at once.
         evidence:
           - skill: HonourboundBladeEmpowermentPlayer
@@ -801,6 +950,7 @@ ascendancies:
         through: [AscendancyDuelist2Small8]
         after: Honourbound
         gives: A shrine's buff for 20 seconds when you become Honourbound.
+        highlights: ["shrine's buff for 20 seconds"]
         evidence:
           - passive: AscendancyDuelist2Notable8
             says: honourbound_blade_gain_shrine_buff_for_x_seconds_when_honourbound 20
@@ -808,11 +958,216 @@ ascendancies:
         passive: AscendancyDuelist2Notable10_
         through: [AscendancyDuelist2Small2]
         gives: Blocking gives Guard equal to 25% of the damage blocked.
+        highlights: ["Guard equal to 25%"]
         because: It may help if you Parry with a buckler or targe.
         evidence:
           - passive: AscendancyDuelist2Notable10_
             says: gain_guard_equal_to_%_of_damage_blocked_on_block 25
         untested: Whether a Parry counts as a block for this.
+
+# The passive tree. "nodes" are the keystones and notables worth heading for. Where each one is, and which weapon
+# set it belongs to, is read from "trees": the passives two published characters took, as the game's own numbers.
+passives:
+  nodes:
+    - name: Giant's Blood
+      passive: passive_keystone_giants_blood
+      gives: Hold a two-handed sword in each hand. Martial Weapons need triple the Attributes, and Strength gives half as much Life.
+      highlights: [two-handed sword in each hand, triple the Attributes, half as much Life]
+      because: The keystone both trees are built on. Take it late, once you can meet the requirements. That is what Manifold Master and Vaal Artefacts help with.
+      told_by: Wording from poebuilds.cc. The game files only name the keystone.
+      evidence:
+        - passive: passive_keystone_giants_blood
+          says: keystone_giants_blood 1
+    - name: Battle Trance
+      passive: rage6
+      gives: +8 to Maximum Rage.
+      highlights: ["+8 to Maximum Rage"]
+      because: Each Rage is 1% more Attack damage, and you normally stop at 30.
+      evidence:
+        - passive: rage6
+          says: maximum_rage 8
+        - keyword: Rage
+          says: 1% more Attack damage per 1 Rage
+    - name: Tempered Defences
+      passive: armour49
+      gives: 25% increased Armour, and 15% of Armour also applies to Elemental Damage.
+      highlights: ["25% increased Armour", "15% of Armour also applies to Elemental Damage"]
+      because: Armour normally stops only Physical Damage. MetaRoad finds this on 85% of the top Charged Slash characters, a different skill on the same ascendancy.
+      evidence:
+        - passive: armour49
+          says: armour_%_applies_to_fire_cold_lightning_damage 15
+        - passive: armour49
+          says: physical_damage_reduction_rating_+% 25
+    - name: Iron Reflexes
+      passive: passive_keystone_iron_reflexes_
+      gives: Turns all your Evasion into Armour.
+      highlights: [all your Evasion into Armour]
+      because: Only worth it when your gear has a lot of Evasion. It makes Tempered Defences stronger.
+      told_by: Wording from poebuilds.cc. The game files only name the keystone.
+      evidence:
+        - passive: passive_keystone_iron_reflexes_
+          says: keystone_iron_reflexes 1
+    - name: For Justice
+      passive: boosted_skills2
+      gives: Boosted Skills have a 50% chance to Intimidate on hit, with 30% increased effect.
+      highlights: ["50% chance to Intimidate"]
+      because: Intimidated enemies take 10% increased damage. Determination is what Boosts your strikes.
+      evidence:
+        - passive: boosted_skills2
+          says: boosted_skills_%_chance_to_intimidate_on_hit 50
+        - keyword: Intimidate
+          says: 10% increased damage taken
+    - name: Overwhelm
+      passive: two_handed18
+      gives: 25% increased Damage with Two Handed Weapons, and 15% increased Stun Buildup.
+      highlights: ["25% increased Damage with Two Handed Weapons"]
+      because: Plain damage for your main swords. A good first target.
+      evidence:
+        - passive: two_handed18
+          says: damage_+%_with_two_handed_weapons 25
+    - name: Singular Purpose
+      passive: two_handed8
+      gives: 40% increased Damage with Two Handed Weapons, but 5% reduced Attack Speed.
+      highlights: ["40% increased Damage with Two Handed Weapons", "5% reduced Attack Speed"]
+      because: The biggest two-handed damage notable in either tree.
+      evidence:
+        - passive: two_handed8
+          says: damage_+%_with_two_handed_weapons 40
+        - passive: two_handed8
+          says: attack_speed_+% -5
+    - name: Heavy Weaponry
+      passive: melee37_
+      gives: 15% increased Melee Damage, 15% increased Stun Buildup and +15 to Strength.
+      highlights: ["15% increased Melee Damage", "+15 to Strength"]
+      because: Damage, plus Strength towards your sword's requirements.
+      evidence:
+        - passive: melee37_
+          says: melee_damage_+% 15
+        - passive: melee37_
+          says: base_strength 15
+    - name: Combat Prowess
+      passive: accuracy17
+      gives: 12% increased Skill Speed if you used up a Frenzy Charge in the past 8 seconds.
+      highlights: ["12% increased Skill Speed"]
+      because: Eviscerate uses up Frenzy Charges every time, so this is nearly always on.
+      evidence:
+        - passive: accuracy17
+          says: skill_speed_+%_if_consumed_frenzy_charge_in_past_8_seconds 12
+        - skill: EvisceratePlayer
+          says: Requires 1 Frenzy Charge to use this Skill
+    - name: For Battle
+      passive: boosted_skills3
+      gives: Killing with a Boosted Skill gives Onslaught for 8 seconds.
+      highlights: [Onslaught for 8 seconds]
+      because: Onslaught is 20% increased Skill Speed and 10% increased movement speed, so it helps you clear maps.
+      evidence:
+        - passive: boosted_skills3
+          says: boosted_skills_grant_onslaught_on_killing_blow_for_x_ms 8000
+        - keyword: Onslaught
+          says: 20% increased Skill Speed and 10% increased movement speed
+    - name: Short Temper
+      passive: bleed58
+      gives: Gain 5 Rage on Melee Hit if you used up a Frenzy Charge Recently.
+      highlights: [Gain 5 Rage on Melee Hit]
+      because: Fills your Rage within a few Eviscerate strikes.
+      evidence:
+        - passive: bleed58
+          says: gain_x_rage_on_melee_hit_if_consumed_frenzy_charge_recently 5
+    - name: Vocal Empowerment
+      passive: warcries12
+      gives: Warcries Empower one more attack.
+      highlights: [one more attack]
+      because: Only needed while you roar, so it sits with the warcry weapon.
+      evidence:
+        - passive: warcries12
+          says: warcry_empowers_next_x_melee_attacks 1
+    - name: Reverberating Parry
+      passive: deflect22
+      gives: 15% increased effect of Parried, and Parry hits a 20% larger area.
+      highlights: ["15% increased effect of Parried"]
+      because: Parried enemies take 50% more Attack Damage, and this raises it.
+      evidence:
+        - passive: deflect22
+          says: parried_magnitude_+% 15
+        - keyword: ParriedDebuff
+          says: 50% more Attack Damage
+    - name: Full Counter
+      passive: duelist50
+      gives: Parried lasts 30% longer, and Parry hits a 20% larger area.
+      highlights: ["30% longer"]
+      because: More time to land Engage for your Frenzy Charges.
+      evidence:
+        - passive: duelist50
+          says: parry_skill_effect_duration_+% 30
+  amulet:
+    name: Bestial Rage
+    passive: shapeshifting18
+    gives: Gain 1 Rage on Melee Hit, and every 10 Rage also gives 12% increased Physical Damage.
+    highlights: [Gain 1 Rage on Melee Hit, "12% increased Physical Damage"]
+    because: With Battle Trance's 38 Rage that is 36% increased Physical Damage.
+    untested: MetaRoad instills this for a Cyclone Master at Arms. Neither Eviscerate character has an instilled amulet, so using it here is our suggestion.
+    emotions: [Diluted Liquid Ire, Liquid Disgust, Concentrated Liquid Fear]
+    recipe:
+      name: poe2db
+      url: https://poe2db.tw/us/Bestial_Rage
+      read: 15 Dec 2026
+    seen_in:
+      - name: MetaRoad, Duelist levelling
+        url: https://metaroad.gg/poe2/build-guides/duelist-master-at-arms-leveling-guide-poe2-10
+        read: 15 Dec 2026
+    evidence:
+      - passive: shapeshifting18
+        says: gain_x_rage_on_melee_hit 1
+      - passive: shapeshifting18
+        says: physical_damage_+%_per_10_rage 12
+  trees:
+    - name: CyclonDefinitiv
+      url: https://www.poebuilds.cc/poe2/build/4CgLynVjLSQ
+      read: 15 Dec 2026
+      level: 89
+      note: Closest to the three weapon sets on this page, so it is shown first.
+      character: cyclondefinitiv.txt
+      main: [364, 658, 1861, 2455, 2847, 2864, 3446, 7628, 7716, 8092, 8493, 11786, 13081, 13241, 13279, 14997, 16347,
+             16725, 16981, 17029, 17750, 18157, 21762, 22200, 23888, 25482, 26324, 26532, 27950, 28175, 28304, 28370,
+             28492, 29399, 29447, 31903, 32349, 32561, 32564, 32976, 34202, 35265, 36629, 37258, 37276, 37519, 37612,
+             37739, 38779, 40321, 41210, 41646, 41657, 43578, 44605, 44836, 45992, 46023, 47856, 48588, 48670, 49285,
+             49657, 51299, 51446, 51561, 51825, 51921, 52028, 52373, 52556, 53739, 54099, 55131, 55746, 57774, 58109,
+             59028, 59915, 60620, 61657, 62498, 63526, 64471]
+      sets:
+        1:
+          holds: Two two-handed swords, for Eviscerate
+          nodes: [151, 5920, 9164, 9583, 14091, 17686, 21716, 23993, 24753, 25513, 26092, 30123, 34210, 34747, 40121, 41512,
+                  43575, 44424, 47316, 47363, 48006, 51702, 52392, 52574, 54485, 55478, 60598, 61472, 64939]
+        2:
+          holds: Amor Mandragora talisman, for the warcry
+          nodes: [1169, 3949, 3988, 4015, 8600, 9187, 12418, 15247, 17999, 21387, 27082, 27296, 28613, 31373, 37226, 38876,
+                  39598, 42026, 46683, 47429, 50561, 53719, 59777, 61490, 63813]
+        3:
+          holds: Two Greentusks, for Parry and Engage
+          nodes: [97, 2394, 3131, 11037, 14254, 14340, 14572, 16484, 20827, 24736, 24880, 26786, 27108, 29558, 31869, 33080,
+                  33400, 35623, 38501, 41770, 42250, 43254, 45808, 47796, 47893, 50273, 52442, 57039, 62640]
+    - name: FGKorbyn21
+      url: https://www.poebuilds.cc/poe2/build/3xckKYYD3mo
+      read: 15 Dec 2026
+      level: 83
+      note: A Fire version. Its weapon set 2 is for Infernal Step, not for Eviscerate.
+      character: fgkorbyn21.txt
+      main: [2397, 2455, 2491, 2847, 3339, 3446, 7716, 8092, 8493, 9164, 9535, 11786, 13081, 14394, 14997, 16111, 16347,
+             16981, 17118, 17150, 17825, 18157, 20779, 21274, 21755, 21762, 22200, 23036, 23888, 24009, 24963, 25513,
+             28175, 28304, 28370, 29399, 29447, 32349, 32354, 32555, 32561, 34433, 35743, 37276, 37739, 37963, 38779,
+             38814, 40121, 40321, 41210, 42169, 43431, 43578, 44424, 44605, 44836, 45585, 45824, 46931, 47490, 47856,
+             48588, 48635, 49657, 50124, 50239, 51446, 51561, 51825, 51850, 52028, 52125, 52373, 52556, 53647, 53739,
+             54099, 54138, 54282, 56608, 56978, 58109, 59028, 59208, 59263, 59281, 59915, 60598, 61309, 61441, 62237,
+             62498, 63526, 64471]
+      sets:
+        1:
+          holds: Two two-handed swords, for Eviscerate
+          nodes: [9005, 10201, 17340, 17686, 27078, 35604, 41512, 43575, 53996, 62051]
+        2:
+          holds: Oro's Sacrifice and a shield, for Infernal Step
+          nodes: [6626, 10423, 14205, 18923, 25753, 25990, 28101, 32932, 43461, 43867, 46475, 51299]
+        3:
+          holds: Two Greentusks, for Parry and Engage
 
 filter:
   - name: Uniques this build uses
@@ -880,4 +1235,5 @@ questions:
   - After Engage with two Greentusks, does the enemy stay Parried when Eviscerate swaps to a two-handed sword?
   - Can the main-hand Greentusk gain charges from every hit on a Parried enemy, since all hits count as consuming it?
   - Does a third weapon set from Manifold Master help, such as Parry, Engage and Eviscerate on separate weapons?
+  - After a roar with Amor Mandragora, does its Skill Speed stay when you swap to your swords?
   - How much mana leech is enough once monsters resist it at high level?

@@ -45,7 +45,12 @@ class Verdict:
     by_name: bool       # the deciding rule lists this base by name
 
 
+_parsed_cache: dict[str, list[Rule]] = {}
+
+
 def parse(text: str) -> list[Rule]:
+    if text in _parsed_cache:
+        return _parsed_cache[text]
     rules: list[Rule] = []
     for number, raw in enumerate(text.splitlines(), start=1):
         line = re.sub(r'#(?=(?:[^"]*"[^"]*")*[^"]*$).*', "", raw).strip()
@@ -65,6 +70,9 @@ def parse(text: str) -> list[Rule]:
             rules[-1].conditions.append((word, operator, [a or b for a, b in re.findall(r'"([^"]*)"|(\S+)', values)]))
     if not rules:
         raise FilterChanged("the filter holds no rules")
+    if len(_parsed_cache) > 8:
+        _parsed_cache.clear()
+    _parsed_cache[text] = rules
     return rules
 
 

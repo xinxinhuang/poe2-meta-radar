@@ -4,10 +4,10 @@ import sqlite3
 from collections.abc import Callable
 from datetime import datetime
 
-from . import art, builds, facts, minifilter, neversink, prices, view
+from . import art, builds, character, facts, minifilter, neversink, prices, trade, view
 from .collector import Collector, FetchFailed, SourceStopped
 from .db import current_version
-from .paths import ART_DIR, BUILDS_DIR
+from .paths import ART_DIR, BUILDS_DIR, CHARACTERS_DIR
 from .sources import SourceList, SourceRefused
 
 EXPECTED = (SourceRefused, SourceStopped, FetchFailed, facts.ImportRefused, prices.PricesRefused, builds.BuildInvalid,
@@ -23,6 +23,7 @@ def run_all(
 
     def game_facts() -> str:
         version, imported = facts.update(collector, db)
+        trade.update(collector, db, version)
         return f"{'imported' if imported else 'up to date,'} {version}"
 
     def exchange() -> str:
@@ -52,9 +53,12 @@ def run_all(
         art.update(collector, db, version)
         wanted, unknown = [], []
         for file in sorted(BUILDS_DIR.glob("*.yaml")):
-            paths, names = view.wanted_pictures(view.prepare(db, version, league.name, builds.load(file), None))
+            subject = view.prepare(db, version, league.name, builds.load(file), None)
+            paths, names = view.wanted_pictures(subject)
             wanted, unknown = wanted + paths, unknown + names
-        added, missing = art.collect(collector, ART_DIR, wanted, db, version)
+            sides = character.follow(subject, BUILDS_DIR / "characters") + character.load_all(CHARACTERS_DIR)
+            wanted += character.wanted_pictures(subject, [side.character for side in sides])
+        added, missing = art.collect(collector, ART_DIR, wanted, db, version, fallback=art.FALLBACK_IMAGE_SOURCE)
         problems = [f"{len(missing)} not available" if missing else "", f"REVIEW, no picture for {', '.join(unknown)}" if unknown else ""]
         return "; ".join([f"{added} added", *filter(None, problems)])
 

@@ -7,7 +7,7 @@ import traceback
 from datetime import datetime
 
 from . import db as database
-from . import backup, builds, facts, finder, jobs, levels, minifilter, neversink, prices, scheduler, view
+from . import backup, builds, facts, finder, jobs, levels, minifilter, neversink, prices, scheduler, trade, view
 from .collector import Collector
 from .paths import BUILDS_DIR, DATA_DIR, DB_FILE, SOURCES_FILE
 from .sources import load_sources
@@ -24,6 +24,7 @@ def update_facts(args) -> None:
     db = database.connect(DB_FILE)
     with Collector(load_sources(SOURCES_FILE), db, DATA_DIR / "raw") as collector:
         version, imported = facts.update(collector, db)
+        trade.update(collector, db, version)
     print(f"Imported game version {version}" if imported else f"Already up to date: {version}")
 
 
@@ -201,6 +202,8 @@ def show_build(args) -> None:
         print(f"\n  * {option.name}: {option.gives}")
         for need in option.needs:
             print(f"      needs   {need}")
+        for page in option.seen_in:
+            print(f"      seen in {page.name}: {page.url}")
         show_proof(findings, option.untested)
     if build.routes:
         print("\nROUTES")
@@ -224,6 +227,15 @@ def show_build(args) -> None:
                 if thing.told_by:
                     print(f"      told by {thing.told_by}")
                 show_proof(findings, thing.untested)
+    if build.passives:
+        print("\nPASSIVE TREE, from " + view.list_names(f"{tree.name} (level {tree.level})" for tree in build.passives.trees))
+    for passive, findings in report.passives:
+        print(f"\n  * {passive.name}: {passive.gives}")
+        if passive is build.passives.amulet:
+            print(f"      instill {', '.join(passive.emotions)} ({passive.recipe.url})")
+        if passive.told_by:
+            print(f"      told by {passive.told_by}")
+        show_proof(findings, passive.untested)
     if build.questions:
         print("\nSTILL OPEN")
         for question in build.questions:

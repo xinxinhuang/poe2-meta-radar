@@ -4,7 +4,7 @@
 **Scope:** static review of `radar/` and configuration, read-only inspection of `data/radar.db`, and review of the vendors' current public documentation.  
 **Not done:** no collector or scraper was executed, and no project data endpoint was queried as part of this review. Vendor documentation was read online. The review itself did not change code; the automatic schedule was changed separately later on 15 December.
 
-> **Follow-up (later on 15 December):** the five highest risks were addressed. The GGG catch-up gap, backups/version control, missing-picture retries and rate-limit spacing are fixed; the GGG User-Agent wording still needs vendor confirmation. See [RELIABILITY_FIXES.md](RELIABILITY_FIXES.md). The review text below is the pre-fix snapshot.
+> **Follow-up (later on 15 December):** the five highest risks were addressed. The GGG catch-up gap, backups/version control, missing-picture retries and rate-limit spacing are fixed; the GGG User-Agent wording still needs vendor confirmation. The 25 ascendancy icons RePoE lacked were then recovered from PoE2DB's image CDN under a new image-only source entry, `poe2db_images`. See [RELIABILITY_FIXES.md](RELIABILITY_FIXES.md). The review text below is the pre-fix snapshot.
 
 ## 1. Bottom line
 

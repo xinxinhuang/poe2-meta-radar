@@ -23,7 +23,8 @@ def pictured():
         "1": {"name": "Greentusk", "is_alternate_art": True, "visual_identity": {"dds_file": "Art/Other.dds"}},
         "2": {"name": "Greentusk", "visual_identity": {"dds_file": "Art/Greentusk.dds"}}}
     files["passive_skill_trees/Default"]["passives"]["7"]["icon"] = "Art/Third.dds"
-    return {name: json.dumps(files[name]).encode() for name in art.FILES}
+    files["ascendancies"] = {"Duelist1": {"name": "Master at Arms", "passive_tree_image": "Art/2DArt/BaseClassIllustrations/WeaponmasterAscendancy.dds"}}
+    return {name: json.dumps(files[name]).encode() for name in [*art.FILES, "ascendancies"]}
 
 
 @pytest.fixture
@@ -40,6 +41,7 @@ def db():
     ("EngagePlayer", ("skill", "Engage", "Art/Engage", "Art/EngageGem")),
     ("SupportBigHit", ("support", "Big Hit", "Art/BigHit", None)),        # a blank gem is no picture
     ("Third", ("passive", "Manifold Master", "Art/Third", None)),
+    ("Duelist1", ("ascendancy", "Master at Arms", "Art/2DArt/BaseClassIllustrations/WeaponmasterAscendancy", None)),
 ])
 def test_everything_is_found_by_the_name_the_build_uses(db, asked, expected):
     found = art.find(db, "1.0", asked)
@@ -68,6 +70,26 @@ def test_each_picture_is_fetched_once_and_bad_ones_are_reported(tmp_path):
     assert art.collect(site, tmp_path, ["Art/A b"]) == (0, []) and len(site.asked) == 3
 
 
+def test_existing_art_gets_ascendancy_illustrations_on_the_next_update(tmp_path):
+    files = pictured()
+    db = connect(":memory:")
+    facts.import_files(db, "1.0", sample())
+    art.import_paths(db, "1.0", {name: content for name, content in files.items() if name != "ascendancies"})
+
+    class Site:
+        asked = []
+
+        def fetch(self, source, path):
+            self.asked.append(path)
+            assert path == "ascendancies.min.json"
+            return files["ascendancies"]
+
+    site = Site()
+    art.update(site, db, "1.0")
+    assert site.asked == ["ascendancies.min.json"]
+    assert art.find(db, "1.0", "Duelist1").kind == "ascendancy"
+
+
 def test_known_missing_pictures_are_not_requested_again(tmp_path):
     class Site:
         def __init__(self):
@@ -88,6 +110,31 @@ def test_known_missing_pictures_are_not_requested_again(tmp_path):
     assert art.collect(again, tmp_path, paths, db, "1.0") == (0, ["Art/Gone", "Art/Page"])
     assert again.asked == []
     assert db.execute("SELECT count(*) FROM art_missing WHERE version = '1.0'").fetchone()[0] == 2
+
+
+def test_a_missing_picture_can_come_from_the_fallback_source(tmp_path):
+    class Site:
+        def __init__(self):
+            self.asked = []
+
+        def fetch(self, source, path, keep):
+            self.asked.append((source, path, keep))
+            if source == "repoe" or path == "Art/Gone.webp":
+                raise FetchFailed("not found", 404)
+            return WEBP
+
+    db = connect(":memory:")
+    site, paths = Site(), ["Art/Good", "Art/Gone"]
+    assert art.collect(site, tmp_path, paths, db, "1.0", fallback="poe2db_images") == (1, ["Art/Gone"])
+    assert site.asked == [
+        ("repoe", "Art/Good.webp", False), ("poe2db_images", "Art/Good.webp", False),
+        ("repoe", "Art/Gone.webp", False), ("poe2db_images", "Art/Gone.webp", False)]
+    assert art.file_of(tmp_path, "Art/Good").read_bytes() == WEBP
+    assert "poe2db_images" in db.execute("SELECT reason FROM art_missing WHERE path = 'Art/Gone'").fetchone()["reason"]
+
+    again = Site()
+    assert art.collect(again, tmp_path, paths, db, "1.0", fallback="poe2db_images") == (0, ["Art/Gone"])
+    assert again.asked == []
 
 
 @pytest.mark.parametrize("path", ["../secret", "Art/../../secret", "C:/Windows/x", "Art/a\\..\\b", "data/radar.db", "Art/a:b"])

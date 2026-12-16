@@ -1,6 +1,7 @@
 """Import game facts from RePoE and answer questions about item bases."""
 
 import json
+import math
 import re
 import sqlite3
 from dataclasses import dataclass
@@ -11,7 +12,8 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from .collector import Collector
 
 FILES = ["base_items", "mods", "mods_by_base", "skill_gems", "uniques"]
-TEXT_FILES = ["skills", "keywords", "passive_skill_trees/Default"]
+TREE = "passive_skill_trees/Default"
+TEXT_FILES = ["skills", "keywords", TREE]
 
 
 # The game files give these built-in modifiers no display text. This wording is
@@ -112,10 +114,34 @@ class RawPassive(BaseModel):
     name: str
     ascendancy: str | None = None
     stats: dict[str, float] = Field(default_factory=dict)
+    is_keystone: bool = False
+    is_notable: bool = False
+    is_jewel_socket: bool = False
+
+
+class RawPlace(BaseModel):
+    hash: int
+    radius: int                    # which ring of the group it is on, and
+    position_clockwise: int        # how many steps round it, from the top
+    connections: list[int]
+    splines: list[int]             # how each of those lines bends
+
+
+class RawGroup(BaseModel):
+    x: float
+    y: float
+    passives: list[RawPlace]
 
 
 class RawTree(BaseModel):
     passives: dict[str, RawPassive]
+
+
+class RawLayout(RawTree):
+    groups: list[RawGroup] = Field(min_length=1)
+    orbit_radii: list[float]
+    skills_per_orbit: list[int]
+    roots: list[int]
 
 
 class RawUnique(BaseModel):
@@ -164,7 +190,57 @@ def update(collector: Collector, db: sqlite3.Connection) -> tuple[str, bool]:
         with db:
             db.executemany("INSERT INTO game_texts VALUES (?,?,?,?,?)", rows)
         return version, True
+    if not db.execute("SELECT 1 FROM passive_nodes WHERE version = ? LIMIT 1", (version,)).fetchone():
+        layout = _layout_rows(version, download([TREE]))
+        with db:
+            _store_layout(db, layout)
+        return version, True
     return version, False
+
+
+Layout = tuple[list[tuple], list[tuple], list[tuple]]
+
+
+def _layout_rows(version: str, files: dict[str, bytes]) -> Layout:
+    """Where each passive is on the main tree, and the lines between them."""
+    tree = _parse(RawLayout, TREE, files[TREE])
+    places, links = {}, []
+    roots = set(tree.roots)
+    try:
+        for group in tree.groups:
+            for place in group.passives:
+                passive = tree.passives[str(place.hash)]
+                if passive.ascendancy:
+                    continue
+                angle = 2 * math.pi * place.position_clockwise / tree.skills_per_orbit[place.radius]
+                radius = tree.orbit_radii[place.radius]
+                kind = ("start" if place.hash in roots else "keystone" if passive.is_keystone else "notable" if passive.is_notable
+                        else "jewel" if passive.is_jewel_socket else "small")
+                places[place.hash] = (group, place, (version, place.hash, passive.id, passive.name, kind,
+                                      group.x + radius * math.sin(angle), group.y - radius * math.cos(angle)))
+        for group, place, _ in places.values():
+            for other, spline in zip(place.connections, place.splines, strict=True):
+                if other not in places:
+                    continue
+                there, end, _ = places[other]
+                if spline == 0 and there is group and end.radius == place.radius:     # both on one ring: follow it
+                    steps = tree.skills_per_orbit[place.radius]
+                    ahead = (end.position_clockwise - place.position_clockwise) % steps
+                    bend = tree.orbit_radii[place.radius] * (1 if ahead <= steps / 2 else -1)
+                else:
+                    bend = math.copysign(tree.orbit_radii[abs(spline)], spline) if 0 < abs(spline) < len(tree.orbit_radii) else 0
+                links.append((version, place.hash, other, bend))
+    except (KeyError, IndexError, ValueError) as error:
+        raise ImportRefused(f"{TREE} has changed format: {error!r} in the layout") from error
+    ascendancies = [(version, int(number), passive.id) for number, passive in tree.passives.items() if passive.ascendancy]
+    return [row for *_, row in places.values()], links, ascendancies
+
+
+def _store_layout(db: sqlite3.Connection, layout: Layout) -> None:
+    nodes, links, ascendancies = layout
+    db.executemany("INSERT INTO passive_nodes VALUES (?,?,?,?,?,?,?)", nodes)
+    db.executemany("INSERT OR IGNORE INTO passive_links VALUES (?,?,?,?)", links)
+    db.executemany("INSERT INTO ascendancy_nodes VALUES (?,?,?)", ascendancies)
 
 
 def _skill_lines(skill: RawSkill, gem: RawGem, gem_names: dict[str, str]) -> list[str]:
@@ -230,6 +306,7 @@ def import_files(db: sqlite3.Connection, version: str, files: dict[str, bytes]) 
                         pool_rows.append((version, pool_id, generation, family, mod_id, item_level))
 
     texts = _text_rows(version, files)
+    layout = _layout_rows(version, files)
 
     with db:  # all or nothing
         db.execute(
@@ -267,6 +344,7 @@ def import_files(db: sqlite3.Connection, version: str, files: dict[str, bytes]) 
             [(version, key, u.name, u.item_class) for key, u in uniques.items()],
         )
         db.executemany("INSERT INTO game_texts VALUES (?,?,?,?,?)", texts)
+        _store_layout(db, layout)
 
 
 # --- Questions ---

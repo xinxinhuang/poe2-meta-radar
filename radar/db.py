@@ -150,6 +150,46 @@ CREATE TABLE art_missing (
     PRIMARY KEY (version, path)
 );
 """,
+    """
+-- The passive tree as the game draws it, without the ascendancies. `number` is what planners store for a passive.
+CREATE TABLE passive_nodes (
+    version TEXT NOT NULL REFERENCES game_versions ON DELETE CASCADE,
+    number INTEGER NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL,
+    kind TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL,
+    PRIMARY KEY (version, number)
+);
+-- The line between two passives. `bend` is 0 for a straight one, or else its radius; below 0 it bends the other way.
+CREATE TABLE passive_links (
+    version TEXT NOT NULL REFERENCES game_versions ON DELETE CASCADE,
+    a INTEGER NOT NULL, b INTEGER NOT NULL, bend REAL NOT NULL,
+    PRIMARY KEY (version, a, b)
+);
+-- Ascendancy passives are drawn elsewhere, so only their numbers are kept, to recognise them in a character.
+CREATE TABLE ascendancy_nodes (
+    version TEXT NOT NULL REFERENCES game_versions ON DELETE CASCADE,
+    number INTEGER NOT NULL, id TEXT NOT NULL,
+    PRIMARY KEY (version, number)
+);
+""",
+    """
+-- The trade site's number for each modifier an ordinary item can roll. `line` is its wording with every number as #.
+CREATE TABLE trade_codes (
+    version TEXT NOT NULL REFERENCES game_versions ON DELETE CASCADE,
+    mod_id TEXT NOT NULL, line TEXT NOT NULL, code INTEGER NOT NULL,
+    PRIMARY KEY (version, mod_id)
+);
+CREATE INDEX trade_codes_by_line ON trade_codes (version, line);
+""",
+    # A modifier can have several lines, each with its own number. The next update of the game data fills it again.
+    """
+DROP TABLE trade_codes;
+CREATE TABLE trade_codes (
+    version TEXT NOT NULL REFERENCES game_versions ON DELETE CASCADE,
+    mod_id TEXT NOT NULL, line TEXT NOT NULL, code INTEGER NOT NULL,
+    PRIMARY KEY (version, mod_id, line)
+);
+CREATE INDEX trade_codes_by_line ON trade_codes (version, line);
+""",
 ]
 
 
@@ -159,6 +199,8 @@ def connect(path: Path | str) -> sqlite3.Connection:
     db = sqlite3.connect(path)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
+    db.execute("PRAGMA temp_store = MEMORY")
+    db.execute("PRAGMA cache_size = -32000")
     found = db.execute("PRAGMA user_version").fetchone()[0]
     if found > len(MIGRATIONS):
         db.close()

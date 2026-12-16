@@ -144,3 +144,108 @@ def test_a_route_cannot_use_an_option_that_is_not_there(tmp_path):
     wrong = ROUTE | {"steps": [ROUTE["steps"][0], {"job": "gain", "option": "Gone", "does": "Nothing"}]}
     with pytest.raises(builds.BuildInvalid, match="no option named Gone"):
         record(tmp_path, lambda data: data.update(routes=[wrong]))
+
+
+SURVEY = {
+    "listed": 2, "name": "poebuilds.cc", "url": "https://www.poebuilds.cc/poe2?skill=Test",
+    "read": "15 Dec 2026", "about": "Two published builds.",
+}
+
+
+def ascendancy(**changes):
+    point = {
+        "name": "First", "passive": "Third", "gives": "G", "because": "B",
+        "evidence": [{"passive": "Third", "says": "third_set 1"}],
+        "pick": ["Pick"],
+        "choices": [{"name": "Pick", "gives": "G", "evidence": [{"passive": "Third", "says": "third_set 1"}]}],
+    }
+    return {
+        "id": "Duelist1", "name": "Master at Arms", "of": "Duelist", "builds": 1,
+        "ladder": "Ladder", "fits": "Fits", "order": "Order",
+        "points": [point],
+        "guides": [{"name": "Guide", "url": "https://example.com/guide", "read": "15 Dec 2026",
+                    "same_build": True, "takes": ["First", "Pick"]}],
+    } | changes
+
+
+def test_ascendancies_need_a_survey(tmp_path):
+    with pytest.raises(builds.BuildInvalid, match="ascendancies need a survey"):
+        record(tmp_path, lambda data: data.update(ascendancies=[ascendancy()]))
+
+
+def test_an_ascendancy_path_must_be_takeable(tmp_path):
+    def wrong_after(data):
+        data.update(survey=SURVEY)
+        asc = ascendancy()
+        asc["points"][0]["after"] = "First"
+        data["ascendancies"] = [asc]
+
+    with pytest.raises(builds.BuildInvalid, match="First comes before First"):
+        record(tmp_path, wrong_after)
+
+    def too_expensive(data):
+        data.update(survey=SURVEY)
+        asc = ascendancy()
+        asc["points"][0]["through"] = ["A"] * 8
+        data["ascendancies"] = [asc]
+
+    with pytest.raises(builds.BuildInvalid, match="path costs 9 points"):
+        record(tmp_path, too_expensive)
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda asc: asc["guides"][0].update(takes=["First", "Nope"]), "takes something unknown: Nope"),
+    (lambda asc: asc["points"][0].update(pick=["Nope"]), "has no choice named Nope"),
+    (lambda asc: asc.update(builds=3), "use more builds than the survey lists"),
+])
+def test_an_ascendancy_cannot_name_things_that_are_not_there(tmp_path, change, message):
+    def bad(data):
+        data.update(survey=SURVEY)
+        asc = ascendancy()
+        change(asc)
+        data["ascendancies"] = [asc]
+
+    with pytest.raises(builds.BuildInvalid, match=message):
+        record(tmp_path, bad)
+
+
+@pytest.mark.parametrize("highlights, message", [
+    (["30% more"], "is not in what it gives"),
+    ([" "], "is not in what it gives"),
+    (["20% more damage", "damage while"], "overlaps another highlight"),
+])
+def test_highlights_are_words_from_the_sentence(tmp_path, highlights, message):
+    def point(data):
+        data.update(survey=SURVEY)
+        asc = ascendancy()
+        asc["points"][0].update(gives="Deal 20% more damage while moving", highlights=highlights)
+        data["ascendancies"] = [asc]
+
+    def option(data):
+        data["jobs"][0]["options"][0].update(gives="Deal 20% more damage while moving", highlights=highlights)
+
+    for change in (point, option):
+        with pytest.raises(builds.BuildInvalid, match=message):
+            record(tmp_path, change)
+
+
+def test_everything_on_the_eviscerate_map_has_its_key_words_marked():
+    build = builds.load(BUILDS_DIR / "eviscerate.yaml")
+    points = [point for ascendancy in build.ascendancies for point in ascendancy.points]
+    options = [option for job in build.jobs for option in job.options]
+    plain = [thing.name for thing in (*options, *points, *(c for p in points for c in p.choices)) if not thing.highlights]
+    assert plain == []
+
+
+def test_ascendancy_claims_are_checked_against_the_game_like_any_option(db, tmp_path):
+    report = builds.review(db, "1.0", record(tmp_path, lambda data: data.update(survey=SURVEY, ascendancies=[ascendancy()])))
+    assert report.problems == [] and "all 8 claims" in report.summary
+
+    def wrong(data):
+        data.update(survey=SURVEY)
+        asc = ascendancy()
+        asc["points"][0]["choices"][0]["evidence"] = [{"passive": "Third", "says": "third_set 2"}]
+        data["ascendancies"] = [asc]
+
+    problems = builds.review(db, "1.0", record(tmp_path, wrong)).problems
+    assert len(problems) == 1 and problems[0].startswith("Master at Arms > Pick")

@@ -18,7 +18,7 @@ Run these from this folder:
 | `.venv\Scripts\python -m radar status` | Shows recent runs and any gaps in the price history |
 | `.venv\Scripts\python -m radar backup` | Makes today's snapshot of the database |
 | `.venv\Scripts\python -m radar price "Divine Orb"` | Shows the latest price, its source and its time |
-| `.venv\Scripts\python -m radar web` | Opens http://localhost:8810 with three pages: Map (how the build works, click any picture for details, with a search box and trade site links), Items (check a drop, browse what the build wants) and Prices. Set your level on the first two, and lists and trade searches only show what you can use. Ctrl+C stops it. |
+| `.venv\Scripts\python -m radar web` | Opens http://localhost:8810 with three pages: Map (how the build works, pick an ascendancy for its path, key stats and most-used points, click any picture for details, with a search box and trade site links), Items (check a drop, browse what the build wants) and Prices. Set your level on the first two, and lists and trade searches only show what you can use. Ctrl+C stops it. |
 | `.venv\Scripts\python -m pytest` | Runs the tests |
 
 ## Scheduled runs
@@ -49,15 +49,43 @@ The database holds the price history that cannot be downloaded again. Files unde
 
 The copy does not receive FilterBlade updates. Run the command again when your level or your filter changes, then reload it in the game. To copy a different filter, select that one in the game first.
 
+## Characters
+
+Set up the Chrome button once: open `chrome://extensions`, turn on Developer mode, press Load unpacked and choose the `chrome-extension` folder. Then pin "PoE2 character to Meta Radar" from the puzzle menu.
+
+After that: open any character on poe.ninja, yours or another player's, and press the gold arrow. The app saves it and opens http://localhost:8810/me. The app must be running. Pressing it again on the same character updates that one. A Path of Building code can also be pasted on the page.
+
+Choose a main character, then press as many others as you like to put them beside it. There are four tabs:
+
+- **Overview:** points for everyone, so you see at a glance who to study; what to do next, with a small moving map from your tree to each passive (press it to see it on the big tree); where the others get each resistance; and the numbers side by side. With several others, a suggestion needs more than half of them to agree.
+- **Passive tree:** pick a character and press Play to watch that tree grow, with a ring where it leaves your path. "Stack everyone" puts every tree on top of each other. Gold is shared with your main character, blue is what others have without it, red is only theirs; brighter and thicker means more of them took it, and the number is how many.
+- **Skills and gems:** each support gem has its own row, so the same gem lines up across the characters.
+- **Gear:** pick a slot to see everyone's item on one card, drawn like the game's own tooltip, with a straight row for each modifier. Prefixes are blue and suffixes teal. "Popular mods" above them shows how many of the others have each one, your own roll and the best of theirs. Press a name there to light it up on the card; Escape lets go. A gold row means many of the others have that modifier, and the brighter it is, the more. Purple is harder to get: a high tier, or one that needs an essence or desecration. The app has no prices, so "Prices" opens the trade site.
+  - "Find similar" searches for something like an item. Choose 50%, 80% or 100% at the top.
+  - Drag a modifier onto your own item (or click it) to plan a better one. It takes the place of a prefix or suffix, and "Find this" searches for the result. ★ marks a must-have.
+  - Drop a modifier on one that is already in the plan (or click "+ or") when either of them will do. The search then needs one of the two.
+
+Saved characters also appear on the Map page's passive tree.
+
+Characters are kept in `data/characters` on this PC, one file each. GGG is not taking new apps for its own sign-in at the moment, which is why the app cannot fetch your character itself.
+
 ## Build records
 
 Each file in `builds/` describes one build as jobs, with several ways to do each job. Every option must give its conditions and quote the game's own words. Edit the file, then run `radar build <name>` to check it.
 
 The map is drawn from each job's `uses` and `makes`, which name entries under `states`. `story` is the text told for that step, and `pictures` says what to show. `trade` on an option searches the trade site for a modifier instead of the pictured item. `routes` join options from several jobs into one setup and say what it costs.
 
+`passives` adds the passive tree: `nodes` are the keystones and notables worth heading for, `amulet` is the one to instill, and `trees` are the passives published characters took, as the game's own numbers, with a list for each weapon set.
+
+`survey` and `ascendancies` add the ascendancy picker. The survey is the hand-counted list of published builds; each ascendancy gives its `points` in the order to take them, the small passives each one costs through `through`, the choices at `pick`, the words of `gives` to mark in yellow under `highlights` (they must match it exactly; options and routes take them too), and the published `guides` whose `takes` the page counts. Every point and choice still quotes the game's words and is checked by `radar build`.
+
 Each job's `wants` are the phrases the finder searches for. They should describe an effect, never name an item, so that the finder can turn up options nobody listed.
 
 Scheduled runs check the quotes again. If a patch changes the wording, or the game version moves on, the run log says `REVIEW`. Once you have reread the build, set `reviewed_for` to the new version.
+
+## Pictures
+
+The pictures a build shows are GGG's art, fetched once for this PC. RePoE is the first source, including the ascendancy class illustrations from its `ascendancies` file. When RePoE answers 404 or 410 for an icon, the same art path is tried once on PoE2DB's image CDN, listed as `poe2db_images` in `sources.yaml`. Paths missing from both are remembered in `art_missing` for the current game version and are not requested again until that version changes.
 
 ## Setup
 

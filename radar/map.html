@@ -86,8 +86,86 @@
   .flows > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; }
   .chip { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; margin-left: 8px; }
   .chip .art { width: 30px; height: 30px; }
+
+  /* Ascendancy: one card per point, in the order to take them. The rest is in the card a click opens. */
+  .ascendancy { margin: 0 0 22px; }
+  .asc-head { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+  .asc-picker { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+  .asc-choice { display: flex; align-items: baseline; gap: 8px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
+  .asc-choice:hover { border-color: var(--line); }
+  .asc-choice[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--wash); }
+  .asc-hero { display: flex; align-items: center; gap: 16px; margin: 16px 0; }
+  .asc-banner { width: 84px; height: 84px; flex: none; border-width: 2px; border-radius: 50%; }
+  .asc-titleline { display: flex; flex-wrap: wrap; gap: 5px 7px; align-items: center; }
+  .asc-kind { display: inline-flex; align-items: center; width: fit-content; padding: 1px 7px; border: 1px solid var(--border); border-radius: 5px; font-size: 11px; font-weight: 600; line-height: 1.5; color: var(--ink-2); white-space: nowrap; }
+  .asc-kind.asc { color: var(--asc); border-color: var(--asc-line); background: var(--asc-soft); }
+  .pill { display: inline-flex; align-items: center; padding: 1px 7px; border: 1px solid var(--border); border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 1.5; color: var(--ink-2); white-space: nowrap; }
+  .pill.accent { color: var(--accent); border-color: var(--accent); background: var(--plane); }
+  .asc-points { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .asc-point { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+  .asc-point p { margin: 0; font-size: 14px; line-height: 1.6; }
+  .asc-open { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0; border: 0; background: none; text-align: left; }
+  .asc-open:hover strong { color: var(--accent); }
+  .asc-open .art { width: 54px; height: 54px; flex: none; border-radius: 50%; border-color: var(--asc-line); }
+  .asc-open-copy { display: grid; gap: 4px; min-width: 0; }
+  .asc-open strong { font-size: 16px; line-height: 1.25; }
+  .asc-picks { display: grid; gap: 6px; }
+  .asc-pick { display: flex; align-items: center; gap: 9px; width: 100%; padding: 5px 10px 5px 5px; border: 1px solid var(--border); border-radius: 10px; background: var(--plane); text-align: left; font-size: 13px; line-height: 1.3; }
+  .asc-pick:hover { border-color: var(--accent); }
+  .asc-pick .art { width: 34px; height: 34px; flex: none; border-radius: 50%; }
+  .asc-point .foot { margin-top: auto; }
+  .asc-usage { margin-top: 12px; }
+  .asc-usage .bar { height: 4px; max-width: 340px; margin-top: 4px; overflow: hidden; border-radius: 99px; background: var(--grid); }
+  .asc-usage .bar span { display: block; height: 100%; background: var(--line); }
+  .asc-usage.all .bar span { background: var(--accent); }
+  .asc-through { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 12px; font-size: 13px; }
+  .asc-through .art { width: 26px; height: 26px; border-radius: 50%; }
+  .asc-options { margin: 4px 0 0; }
+  .asc-options li { margin-top: 10px; }
+  .asc-options p { font-size: 14px; }
+  .asc-more { margin-top: 14px; }
+  .asc-more p { color: var(--ink-2); }
+  .asc-more h4 { margin-bottom: 6px; }
+  .asc-more .asc-points { margin-top: 6px; }
+
+  /* The passive tree. Its board is dark in both themes, like the game's. Gold is for every weapon; each set has its own colour. */
+  .passives { --set0: #8a6410; --set1: #c0392f; --set2: #1c7f45; --set3: #1f6cc4; margin: 0 0 22px; }
+  @media (prefers-color-scheme: dark) { .passives { --set0: #f2c14e; --set1: #ff7a6b; --set2: #5ed08b; --set3: #62b0ff; } }
+  .tree-keys { display: grid; gap: 16px; min-width: 0; }
+  .tree-set { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding-bottom: 4px; border-bottom: 2px solid var(--set); }
+  .tree-set strong { color: var(--set); }
+  .tree-keys ul { margin: 2px 0 0; }
+  .tree-key { display: grid; grid-template-columns: 26px 38px minmax(0, 1fr); gap: 10px; align-items: center; width: 100%; padding: 7px 4px; border: 0; border-radius: 8px; background: none; text-align: left; }
+  .tree-key:is(:hover, .on) { background: var(--wash); }
+  .tree-key .art { width: 38px; height: 38px; border-radius: 50%; }
+  .tree-key .art[data-kind="keystone"] { border-radius: 8px; }
+  .tree-key p { margin: 0; font-size: 13px; line-height: 1.5; }
+  .tree-number { display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--set); border-radius: 50%; color: var(--set); font-size: 12px; font-weight: 700; line-height: 1; }
+  .amulet { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; margin-top: 18px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--plane); }
+  .amulet p { margin: 2px 0 0; font-size: 14px; }
+  .amulet > .art { border-radius: 50%; }
+  .amulet .recipe { display: grid; gap: 6px; font-size: 13px; }
+  .amulet .recipe div { display: flex; align-items: center; gap: 8px; }
+  .amulet .recipe .art { width: 30px; height: 30px; border-radius: 50%; }
+  .amulet button { width: fit-content; padding: 0; border: 0; background: none; text-align: left; }
+  .amulet button:hover { color: var(--accent); }
+  .links li { margin-top: 8px; font-size: 13px; }
+  .links a { font-weight: 600; text-decoration: none; }
+  .links a:hover { text-decoration: underline; }
+
+  /* Where the data comes from */
+  .help { display: inline-flex; align-items: center; gap: 7px; align-self: center; padding: 3px 11px 3px 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-size: 13px; }
+  .help:hover { border-color: var(--line); }
+  .help b { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--plane); font-size: 13px; line-height: 1; }
+  .about .from { display: grid; gap: 14px; margin-top: 14px; }
+  .about .from li { display: grid; gap: 3px; padding-top: 14px; border-top: 1px solid var(--grid); }
+  .about .from p { margin: 0; font-size: 13px; color: var(--ink-2); }
+  .about.broad { width: 520px; }
   @media (max-width: 720px) {
-    .about { position: fixed; left: 8px !important; right: 8px; bottom: 8px; top: auto !important; width: auto; max-height: 72vh; }
+    .about, .about.broad { position: fixed; left: 8px !important; right: 8px; bottom: 8px; top: auto !important; width: auto; max-height: 72vh; }
+    .asc-picker { margin-left: 0; }
+    .amulet { grid-template-columns: 56px minmax(0, 1fr); }
+    .amulet .recipe { grid-column: 1 / -1; margin-top: 6px; }
   }
   @media (max-width: 520px) {
     .station { grid-template-columns: 64px minmax(0, 1fr); gap: 0 20px; }
@@ -104,11 +182,27 @@
 <main>
   <header>
     <h1 id="title">Loading the build</h1><span class="muted" id="character"></span>
-    <nav aria-label="Pages"><a href="/" aria-current="page">Map</a><a href="/items">Items</a><a href="/prices">Prices</a></nav>
+    <span id="help"></span>
+    <nav aria-label="Pages"><a href="/" aria-current="page">Map</a><a href="/items">Items</a><a href="/prices">Prices</a><a href="/me">Characters</a></nav>
   </header>
   <p class="summary" id="summary"></p>
   <div id="content" hidden>
     <section class="player" id="player" aria-label="Your level"></section>
+    <section class="card ascendancy" id="ascendancy" aria-labelledby="asc-title">
+      <div class="asc-head"><h2 id="asc-title">Ascendancy</h2>
+        <div class="asc-picker" id="asc-picker" role="group" aria-label="Choose an ascendancy"></div></div>
+      <div class="asc-panel" id="asc-panel"></div>
+    </section>
+    <section class="card passives" id="passives" aria-labelledby="passives-title" hidden>
+      <div class="asc-head"><h2 id="passives-title">Passive tree</h2>
+        <div class="asc-picker" id="tree-picker" role="group" aria-label="Choose whose tree to show"></div></div>
+      <p class="muted small" id="tree-note"></p>
+      <div class="tree-layout">
+        <div class="tree-board" id="tree-board"><div class="tree-zoom" id="tree-zoom"></div></div>
+        <div class="tree-keys" id="tree-keys"></div>
+      </div>
+      <div class="amulet" id="amulet" hidden></div>
+    </section>
     <div class="tools">
       <div class="find"><input id="find" type="search" placeholder="Search items, gems and effects" aria-label="Search the build" autocomplete="off"></div>
       <div id="routes"></div>
@@ -124,13 +218,14 @@
   <section class="card about" id="about" role="dialog" tabindex="-1" hidden></section>
 </main>
 <script src="/app.js"></script>
+<script src="/tree.js"></script>
 <script>
 // Links saved before the price page moved
 if (location.hash.includes("kind=")) location.replace("/prices" + location.hash);
 
 const KIND = { unique: "Unique", skill: "Skill gem", support: "Support gem", passive: "Passive", base: "Gear" };
 // step, way, route and link are what the map has lit; matches is what the search found on it
-const state = { build: null, step: -1, way: null, route: null, link: null, matches: null, entries: [] };
+const state = { build: null, step: -1, way: null, route: null, link: null, matches: null, entries: [], ascendancy: null, tree: 0, layout: null, view: null };
 
 const jobAt = step => state.build.jobs[step];
 const stateChip = name => el("span", { className: "chip" }, art(state.build.states[name].picture, "state", name), el("span", { textContent: name }));
@@ -250,6 +345,8 @@ const proof = sources => el("details", {}, el("summary", { textContent: "Where t
   el("li", { className: source.state === "found" ? "" : "warn", textContent: source.state === "found"
     ? `${source.name}: “${source.quote}” (${source.source})` : `${source.name || "Source"}: ${source.state}, check again` }))));
 const untested = text => text ? el("p", {}, el("span", { className: "warn", textContent: "Untested. " }), text) : null;
+const links = (title, pages) => pages.length ? [el("h4", { textContent: title }), el("ul", { className: "links" }, ...pages.map(page =>
+  el("li", {}, el("a", { href: page.url, target: "_blank", rel: "noopener noreferrer", textContent: `${page.name} ↗` }))))] : [];
 const bullets = (title, lines) => [el("h4", { textContent: title }), el("ul", { className: "needs" }, ...lines.map(text => el("li", { textContent: text })))];
 
 const tradeLinks = trades => trades.length ? [el("h4", { textContent: "Find on the trade site" }),
@@ -259,6 +356,211 @@ const tradeLinks = trades => trades.length ? [el("h4", { textContent: "Find on t
 function adviceFor(pictures) {
   const lines = pictures.flatMap(p => p.too_high ? [`${p.name} needs level ${p.level}. You are level ${player.level}.`] : p.advice ? p.advice.lines : []);
   return lines.length ? el("div", { className: "advice" }, ...[...new Set(lines)].map(text => line(text))) : null;
+}
+
+// --- Ascendancy: our pick, the game's wording, and how many published guides take each part ---
+const ascUsage = (counts, verb) => {
+  const [same, sameTotal] = counts.same_build, [other, otherTotal] = counts.others, parts = [];
+  if (sameTotal) parts.push(`${same} of ${sameTotal} Eviscerate ${sameTotal === 1 ? "build" : "builds"}`);
+  if (otherTotal) parts.push(`${other} of ${otherTotal} other ${otherTotal === 1 ? "guide" : "guides"}`);
+  return parts.length ? `${verb} ${list(parts)}.` : "No guide we read names this.";
+};
+
+function ascUse(counts, verb) {
+  const taken = counts.same_build[0] + counts.others[0], total = counts.same_build[1] + counts.others[1];
+  const box = el("div", { className: `asc-usage${total && taken === total ? " all" : ""}` }, line(ascUsage(counts, verb), "small muted"));
+  if (total) {
+    const bar = el("div", { className: "bar" }), fill = el("span");
+    fill.style.width = `${taken / total * 100}%`;
+    bar.append(fill);
+    box.append(bar);
+  }
+  return box;
+}
+
+const ascThrough = point => point.through.length ? el("div", { className: "asc-through" },
+  el("span", { className: "asc-kind", textContent: "Passive point" }), "On the way:",
+  ...point.through.map(passive => el("span", { className: "asc-titleline" }, art(passive.url, "passive", passive.name), passive.name))) : null;
+
+const ascTaken = counts => {
+  const taken = counts.same_build[0] + counts.others[0], total = counts.same_build[1] + counts.others[1];
+  return total ? `In ${taken} of ${total} ${total === 1 ? "guide" : "guides"}` : "Our own suggestion";
+};
+const ascKind = text => el("span", { className: "asc-kind asc", textContent: text });
+const pointCost = point => `${point.cost} ${point.cost === 1 ? "point" : "points"}`;
+
+function ascPointCard(point, ascendancyIndex, pointIndex, order) {
+  const picks = point.choices.map((choice, index) => ({ choice, index })).filter(({ choice }) => choice.pick);
+  return el("li", { className: "asc-point" },
+    opener("asc-open", point.name, undefined, () => aboutAscPoint(ascendancyIndex, pointIndex), art(point.url, "passive", point.name),
+      el("span", { className: "asc-open-copy" }, el("strong", { textContent: order ? `${order}. ${point.name}` : point.name }), ascKind("Ascendancy point"))),
+    marked(point.gives, point.highlights),
+    picks.length ? el("div", { className: "asc-picks" }, line(picks.length === 1 ? "Our pick" : "Our picks", "small muted"), ...picks.map(({ choice, index }) =>
+      opener("asc-pick", choice.name, undefined, () => aboutAscChoice(ascendancyIndex, pointIndex, index), art(choice.url, "passive", choice.name), el("span", { textContent: choice.name }))),
+      picks.length === 1 ? marked(picks[0].choice.gives, picks[0].choice.highlights) : null) : null,  // a point that only offers a choice says little by itself
+    line(`${pointCost(point)} · ${ascTaken(point)}`, "small muted foot"));
+}
+
+function ascGuides(ascendancy) {
+  if (!ascendancy.guides.length) return [line("No guide we read uses this ascendancy. Its path is our own suggestion from the game's wording.", "small muted")];
+  return [el("h4", { textContent: `Guides we read (${ascendancy.guides.length})` }), el("ul", { className: "links" }, ...ascendancy.guides.map(guide => el("li", {},
+    el("div", { className: "asc-titleline" },
+      el("a", { href: guide.url, target: "_blank", rel: "noopener noreferrer", textContent: `${guide.name} ↗` }),
+      guide.same_build ? el("span", { className: "pill accent", textContent: "Eviscerate build" }) : null),
+    line(`${guide.opened ? `Read ${guide.read}` : "Not opened"}. Takes ${list(guide.takes)}.${guide.note ? ` ${guide.note}` : ""}`, "small muted"))))];
+}
+
+function drawAscendancy(id = state.ascendancy, focus = false) {
+  const choices = state.build.ascendancies || [], survey = state.build.survey;
+  $("ascendancy").hidden = !choices.length;
+  if (!choices.length) return;
+  const picked = choices.find(choice => choice.id === id) || choices[0];
+  const ascendancyIndex = choices.indexOf(picked);
+  state.ascendancy = picked.id;
+  $("asc-picker").replaceChildren(...choices.map(choice => el("button", {
+      type: "button", className: "asc-choice", ariaPressed: String(choice.id === picked.id), data: { ascendancy: choice.id },
+      onclick: () => { closeAbout(); drawAscendancy(choice.id, true); } },
+    el("strong", { textContent: choice.name }), el("span", { className: "muted small", textContent: `${choice.builds} of ${survey.listed} builds` }))));
+
+  const points = picked.points.map((point, index) => ({ point, index }));
+  const path = points.filter(({ point }) => !point.skip), skipped = points.filter(({ point }) => point.skip);
+  $("asc-panel").replaceChildren(
+    el("div", { className: "asc-hero" }, art(picked.hero || picked.url, picked.hero ? "ascendancy" : "passive", picked.name, "asc-banner"), el("p", { textContent: picked.fits })),
+    el("ol", { className: "asc-points", ariaLabel: "Points in the order to take them" }, ...path.map(({ point, index }, order) => ascPointCard(point, ascendancyIndex, index, order + 1))),
+    el("details", { className: "asc-more" }, el("summary", { textContent: `Why this order, how many play it${picked.guides.length ? ", and the guides we read" : ""}` }),
+      el("p", {}, el("strong", { textContent: "Order. " }), picked.order),
+      el("p", {}, el("strong", { textContent: "On the ladder. " }), picked.ladder),
+      ...(skipped.length ? [el("h4", { textContent: "Not on this path" }), el("ul", { className: "asc-points" }, ...skipped.map(({ point, index }) => ascPointCard(point, ascendancyIndex, index)))] : []),
+      ...ascGuides(picked)));
+  if (focus) $("asc-picker").querySelector(`[data-ascendancy="${picked.id}"]`)?.focus();
+}
+
+// --- Passive tree: drawn from the game's own positions, in the colours of the weapon sets ---
+const setName = number => number === 0 ? "Every weapon" : `Weapon set ${number}`;
+const treeAt = () => state.build.passives.trees[state.tree];
+const keyPassives = () => state.build.passives.nodes.map((node, index) => ({ node, index, taken: node.taken[state.tree] }));
+const colourOf = number => number ?? "none";
+function lightPassive(number) {
+  for (const node of document.querySelectorAll("#passives [data-number]")) node.classList.toggle("on", +node.dataset.number === number);
+}
+
+function drawTree() {
+  const tree = treeAt(), nodes = new Map(state.layout.nodes.map(node => [node[0], node])), belongs = new Map();
+  for (const number of [...tree.main, ...tree.start]) belongs.set(number, 0);
+  for (const set of tree.sets) for (const number of set.nodes) belongs.set(number, set.number);
+
+  const dot = node => `M${node[1]},${node[2]}h0`, size = { keystone: 210, notable: 130, jewel: 110, small: 70, start: 200 };
+  const lines = new Map(), dots = new Map(), add = (map, key, d) => map.set(key, (map.get(key) || "") + d);
+  for (const [from, to, bend] of state.layout.links) {
+    const a = nodes.get(from), b = nodes.get(to), one = belongs.get(from), two = belongs.get(to);
+    // A line between two sets has the colour of the set it leads into, not the shared gold it comes from
+    const taken = one !== undefined && two !== undefined && (one === two || one === 0 || two === 0);
+    if (!taken && (a[3] === "start" || b[3] === "start")) continue;
+    add(lines, taken ? Math.max(one, two) : "rest", pathOf(a, b, bend));
+  }
+  for (const node of nodes.values()) if (node[3] !== "start" || belongs.has(node[0])) add(dots, `${belongs.get(node[0]) ?? "rest"}/${node[3]}`, dot(node));
+
+  const path = (key, d, width) => svgNode("path", { d, ...(key === "rest" ? {} : { "data-set": key }), class: `${key === "rest" ? "rest" : "taken"}${width ? " dots" : ""}`,
+    ...(width ? { style: `stroke-width:${key === "rest" ? width * .8 : width}` } : {}) });
+  const order = key => key.toString().startsWith("rest") ? 0 : 1;
+  const sorted = map => [...map].sort(([a], [b]) => order(a) - order(b));
+  const spot = (number, label, name, set, describe) => {
+    const at = nodes.get(number);
+    if (!at) return null;
+    const open = () => { openAbout(node, name, undefined, describe); if (opened === node) lightPassive(number); };
+    const node = svgNode("g", { class: "spot opens", tabindex: 0, role: "button", "aria-label": `${name}, ${set === null ? "not in this tree" : setName(set)}`, "aria-haspopup": "dialog",
+      "data-set": colourOf(set), "data-number": number, "data-x": at[1], "data-y": at[2] },
+      svgNode("path", { class: "lead" }), svgNode("circle", { r: 11 }), svgNode("text"), svgNode("text", { class: "name", y: -22 }));
+    node.children[2].textContent = label;
+    node.children[3].textContent = name;
+    node.addEventListener("click", open);
+    node.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); } });
+    return node;
+  };
+  const start = nodes.get(tree.start[0]);
+  const home = start && svgNode("g", { "data-x": start[1], "data-y": start[2] }, svgNode("text", { class: "home", y: 20 }));
+  if (home) home.firstChild.textContent = "You start here";
+  const amulet = state.build.passives.amulet;
+  const svg = svgNode("svg", { role: "group", "aria-label": `${tree.name}'s passive tree` },
+    ...sorted(lines).map(([key, d]) => path(key, d)),
+    ...sorted(dots).map(([key, d]) => { const [set, kind] = key.split("/"); return path(set, d, size[kind]); }),
+    ...[home, amulet && spot(amulet.number, "A", `${amulet.name}, on your amulet`, null, aboutAmulet),
+      ...keyPassives().toReversed().map(({ node, index, taken }) => spot(node.number, index + 1, node.name, taken.set, () => aboutPassive(index)))].filter(Boolean));
+
+  // One you saved also shows what is missing
+  placeTree(svg, nodes, tree.url ? [...belongs.keys()] : [...belongs.keys(), ...state.build.passives.nodes.map(node => node.number)], tree.url ? "This build" : "This character");
+}
+
+const inWords = taken => taken.set === null ? `Not taken here; ${taken.extra} more ${taken.extra === 1 ? "point" : "points"} away` : `${taken.steps} points from the start`;
+
+function drawPassives(index = state.tree, focus = false) {
+  const passives = state.build.passives;
+  $("passives").hidden = !passives || !state.layout;
+  if ($("passives").hidden) return;
+  state.tree = Math.min(index, passives.trees.length - 1);
+  const tree = treeAt(), keys = keyPassives();
+  $("tree-picker").replaceChildren(...passives.trees.map((other, number) => el("button", { type: "button", className: "asc-choice", ariaPressed: String(number === state.tree),
+    onclick: () => { closeAbout(); drawPassives(number, true); } }, el("strong", { textContent: other.name }), el("span", { className: "muted small", textContent: `level ${other.level}` }))));
+  $("tree-note").textContent = `${tree.url ? tree.note : "One of the characters you saved."} Press a number to see what it does.`;
+
+  const group = (set, holds, count) => {
+    const here = keys.filter(({ taken }) => taken.set === set);
+    return here.length ? el("div", { data: { set: colourOf(set) } },
+      el("div", { className: "tree-set" }, el("strong", { textContent: set === null ? "Not in this tree" : setName(set) }), el("span", { className: "muted small", textContent: [holds, count].filter(Boolean).join(" · ") })),
+      el("ul", {}, ...here.map(({ node, index }) => {
+        const row = opener("tree-key", node.name, undefined, () => { lightPassive(node.number); return aboutPassive(index); }, el("span", { className: "tree-number", textContent: index + 1 }),
+          art(node.url, node.kind === "keystone" ? "keystone" : "passive", node.name),
+          el("span", {}, el("strong", { textContent: node.name }), marked(node.gives, node.highlights)));
+        row.dataset.number = node.number;
+        row.addEventListener("mouseenter", () => { if (!opened) lightPassive(node.number); });
+        row.addEventListener("mouseleave", () => { if (!opened) lightPassive(null); });
+        return el("li", {}, row);
+      }))) : null;
+  };
+  const points = number => number ? `${number} points` : "";
+  $("tree-keys").replaceChildren(...[group(0, "", points(tree.main.length)), ...tree.sets.map(set => group(set.number, set.holds, points(set.nodes.length))), group(null)].filter(Boolean));
+  drawTree();
+  drawAmulet();
+  if (focus) $("tree-picker").children[state.tree]?.focus();
+}
+
+const exalted = amount => `${amount < 10 ? +amount.toPrecision(2) : Math.round(amount).toLocaleString("en")} Exalted`;
+const recipeCost = amulet => amulet.emotions.every(it => it.exalted !== null) ? amulet.emotions.reduce((sum, it) => sum + it.exalted, 0) : null;
+
+function drawAmulet() {
+  const amulet = state.build.passives.amulet;
+  $("amulet").hidden = !amulet;
+  if (!amulet) return;
+  const cost = recipeCost(amulet), extra = amulet.taken[state.tree].extra;
+  $("amulet").replaceChildren(art(amulet.url, "passive", amulet.name),
+    el("div", {}, line("On your amulet: one free notable, called instilling (players also say anointing)", "muted small"),
+      opener("", amulet.name, undefined, aboutAmulet, el("strong", { textContent: amulet.name })), marked(amulet.gives, amulet.highlights),
+      extra ? el("p", { className: "muted", textContent: `Walking to it would cost ${extra} points, so let the amulet do it.` }) : null),
+    el("div", { className: "recipe" }, line(`Use these three, in this order${cost === null ? "" : ` (about ${exalted(cost)})`}`, "muted"),
+      ...amulet.emotions.map(it => el("div", {}, art(it.url, "base", it.name), el("span", { textContent: it.name }), it.exalted === null ? null : el("span", { className: "muted", textContent: exalted(it.exalted) })))));
+}
+
+function aboutPassive(index) {
+  const node = state.build.passives.nodes[index], trees = state.build.passives.trees;
+  return [el("div", { className: "pictures" }, art(node.url, "passive", node.name)),
+    el("div", { className: "asc-titleline" }, el("span", { className: "asc-kind", textContent: node.kind === "keystone" ? "Keystone" : "Notable passive" }),
+      el("span", { className: "small muted", textContent: `Taken by ${node.taken.filter((taken, number) => trees[number].url && taken.set !== null).length} of ${trees.filter(tree => tree.url).length} builds` })),
+    el("h2", { textContent: node.name }), marked(node.gives, node.highlights), el("p", { className: "muted", textContent: node.because }),
+    ...bullets("Where it is", node.taken.map((taken, number) => `${trees[number].name}: ${taken.set === null ? "" : `${setName(taken.set)}, `}${inWords(taken)}`)),
+    node.told_by ? line(node.told_by, "small muted") : null, untested(node.untested), proof(node.sources)];
+}
+
+function aboutAmulet() {
+  const { amulet, trees } = state.build.passives;
+  lightPassive(amulet.number);
+  return [el("div", { className: "pictures" }, art(amulet.url, "passive", amulet.name)),
+    el("div", { className: "asc-titleline" }, el("span", { className: "asc-kind", textContent: "Notable passive" }), el("span", { className: "small muted", textContent: "For your amulet" })),
+    el("h2", { textContent: amulet.name }), marked(amulet.gives, amulet.highlights), el("p", { className: "muted", textContent: amulet.because }),
+    ...bullets("How to put it on", ["Use the Decanter of Madness at The Withered Willow, west of where your Atlas starts. The Strange Reflections quest opens it.",
+      `Add ${list(amulet.emotions.map(it => it.name))}, in that order. They drop in Delirium, or buy them on the currency exchange.`,
+      "The amulet must not be corrupted."]),
+    ...bullets("If you walked there instead", trees.flatMap((tree, number) => amulet.taken[number].extra ? [`${tree.name}: ${amulet.taken[number].extra} more points`] : [])),
+    untested(amulet.untested), ...links("Where the recipe comes from", [amulet.recipe]), ...links("Who uses it", amulet.seen_in), proof(amulet.sources)];
 }
 
 function aboutStep(step) {
@@ -272,10 +574,11 @@ function aboutStep(step) {
 
 function aboutWay(step, index) {
   const job = jobAt(step), way = job.options[index], others = relatedTo(way);
-  return [figures(way.pictures), line(`One way to: ${job.name.toLowerCase()}`, "muted small"), el("h2", { textContent: way.name }), el("p", { textContent: way.gives }), adviceFor(way.pictures),
+  return [figures(way.pictures), line(`One way to: ${job.name.toLowerCase()}`, "muted small"), el("h2", { textContent: way.name }), marked(way.gives, way.highlights), adviceFor(way.pictures),
+    ...way.prices.map(({ name, price }) => line(`${name}: about ${money(price)}, ${price.listed.toLocaleString("en")} listed`, "muted small")),
     ...bullets("What it needs", way.needs), untested(way.untested),
     others.length ? line(`Also used for ${list(others.map(other => `“${other.option.name}” in step ${other.step + 1}`))}.`, "muted small") : null,
-    ...tradeLinks(way.trades), proof(way.sources)];
+    ...tradeLinks(way.trades), ...links("Who uses it, and why", way.seen_in), proof(way.sources)];
 }
 
 function aboutState(name) {
@@ -286,16 +589,66 @@ function aboutState(name) {
     ...bullets("On this map", [`Made by ${steps("makes")}`, `Used by ${steps("uses")}`])];
 }
 
+function aboutAscendancy(index) {
+  const asc = state.build.ascendancies[index], path = asc.points.filter(point => !point.skip);
+  const picks = path.flatMap(point => point.pick.map(name => `${point.name}: ${name}`));
+  return [figures([{ url: asc.hero || asc.url, kind: asc.hero ? "ascendancy" : "passive", name: asc.name }]),
+    line(`${asc.of} ascendancy · ${asc.builds} of ${state.build.survey.listed} Eviscerate builds`, "muted small"),
+    el("h2", { textContent: asc.name }), el("p", { textContent: asc.fits }),
+    ...bullets("Path, in order", path.map(point => `${point.name} (${point.cost} points)`)),
+    ...(picks.length ? bullets("Our choices", picks) : []),
+    el("p", { className: "small muted", textContent: asc.order }), ...ascGuides(asc)];
+}
+
+// The top of an ascendancy card: what it is, then its sentence with the key words marked
+const ascIntro = (thing, kind, where) => [el("div", { className: "pictures" }, art(thing.url, "passive", thing.name)),
+  el("div", { className: "asc-titleline" }, ascKind(kind), el("span", { className: "small muted", textContent: where })),
+  el("h2", { textContent: thing.name }), marked(thing.gives, thing.highlights), thing.because ? el("p", { className: "muted", textContent: thing.because }) : null];
+const ascProof = thing => [thing.told_by ? line(`Not in the game data; told by ${thing.told_by}`, "small muted") : null, untested(thing.untested),
+  thing.sources.length ? proof(thing.sources) : null];
+
+function aboutAscPoint(index, pointIndex) {
+  const asc = state.build.ascendancies[index], point = asc.points[pointIndex];
+  const options = choices => el("ul", { className: "asc-options" }, ...choices.map(choice => el("li", {},
+    el("div", { className: "asc-titleline" }, el("strong", { textContent: choice.name }), choice.pick ? el("span", { className: "pill accent", textContent: "Our pick" }) : null,
+      el("span", { className: "small muted", textContent: ascTaken(choice) })), marked(choice.gives, choice.highlights))));
+  const picks = point.choices.filter(choice => choice.pick), rest = point.choices.filter(choice => !choice.pick);
+  return [...ascIntro(point, "Ascendancy point", `${asc.name} · ${pointCost(point)}`),
+    ...(picks.length ? [el("h4", { textContent: "What to choose" }), options(picks)] : []),
+    rest.length ? el("details", { open: !picks.length }, el("summary", { textContent: `${rest.length} other ${rest.length === 1 ? "choice" : "choices"}` }), options(rest)) : null,
+    ascUse(point, "Used by"), ascThrough(point), ...ascProof(point)];
+}
+
+function aboutAscChoice(index, pointIndex, choiceIndex) {
+  const asc = state.build.ascendancies[index], point = asc.points[pointIndex], choice = point.choices[choiceIndex];
+  return [...ascIntro(choice, "Ascendancy choice", `${asc.name} · ${point.name}`), ascUse(choice, "Chosen by"), ...ascProof(choice)];
+}
+
+const WHO = { creators: "Content creators", players: "Ladder players", game: "Game files", prices: "Live prices" };
+
+function aboutSources() {
+  const when = text => !text ? null : /^\d{4}-/.test(text) ? new Date(text).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : text;
+  return [el("h2", { textContent: "Where this data comes from" }),
+    el("p", {}, "Build advice here comes mostly from ", el("mark", { textContent: "content creators, not top players" }), ". Nothing from the two is mixed into one number."),
+    el("ul", { className: "from" }, ...state.build.data_sources.map(from => el("li", {},
+      el("div", { className: "asc-titleline" }, el("strong", { textContent: from.what }), el("span", { className: `pill${from.who === "players" ? " accent" : ""}`, textContent: WHO[from.who] })),
+      el("div", { className: "small" }, from.url ? el("a", { href: from.url, target: "_blank", rel: "noopener noreferrer", textContent: `${from.name} ↗` }) : from.name,
+        ` · ${[from.size, when(from.when)].filter(Boolean).join(" · ")}`),
+      el("p", { textContent: from.note })))),
+    el("h4", { textContent: "Not here yet" }),
+    el("p", { className: "small", textContent: "What top players wear, and which passives they take. The tree shown here is from two creators. poe.ninja shows it on its own site, but does not let other apps read it." })];
+}
+
 const money = (price, count = 1) => price.exalted === null ? `${+(price.divine * count).toPrecision(2)} Divine` : `${Math.round(price.exalted * count).toLocaleString("en")} Exalted`;
 
 function aboutRoute(index) {
   const route = state.build.routes[index];
-  const prices = route.buy.filter(item => item.price).map(({ count, price }) => `About ${money(price, count)} for ${count}, at ${money(price)} each`);
+  const prices = route.buy.filter(item => item.price).map(({ count, price }) => count === 1 ? `About ${money(price)} to buy` : `About ${money(price, count)} for ${count}, at ${money(price)} each`);
   return [el("div", { className: "pictures" }, ...route.pictures.map(p => figure(p, p.caption))),
     el("div", { className: "muted small" }, "A route through the map", route.untested ? el("span", { className: "warn", textContent: ", not tested in-game yet" }) : null),
-    el("h2", { textContent: route.name }), el("p", { textContent: route.gives }), adviceFor(route.pictures),
+    el("h2", { textContent: route.name }), marked(route.gives, route.highlights), adviceFor(route.pictures),
     el("div", { className: "chain" }, ...route.steps.map(part => el("div", {}, el("b", { textContent: part.step + 1 }), el("span", { textContent: part.does })))),
-    ...bullets("What it needs", [...route.needs, ...prices]), ...bullets("What it costs you", route.costs), untested(route.untested), ...tradeLinks(route.trades), proof(route.sources)];
+    ...bullets("What it needs", [...route.needs, ...prices]), ...bullets("What it costs you", route.costs), untested(route.untested), ...tradeLinks(route.trades), ...links("Who uses it, and why", route.seen_in), proof(route.sources)];
 }
 
 function aboutItem(item) {
@@ -313,6 +666,7 @@ function hideAbout() {
   if (!opened) return;
   opened.ariaExpanded = "false";
   opened = null;
+  lightPassive(null);
   $("about").hidden = true;
 }
 
@@ -331,6 +685,7 @@ function openAbout(from, name, lit, describe) {
   from.ariaExpanded = "true";
   const box = $("about");
   box.ariaLabel = `About ${name}`;
+  box.classList.toggle("broad", from.classList.contains("help"));
   box.replaceChildren(el("button", { className: "close", textContent: "×", ariaLabel: "Close", onclick: () => closeAbout(true) }), ...describe().filter(Boolean));
   box.hidden = false;
   box.scrollTop = 0;
@@ -338,7 +693,7 @@ function openAbout(from, name, lit, describe) {
   const main = document.querySelector("main").getBoundingClientRect(), at = from.getBoundingClientRect(), gap = 10, width = box.offsetWidth;
   const beside = at.right + gap + width <= innerWidth - gap ? at.right + gap : at.left - gap - width >= gap ? at.left - gap - width : null;
   const top = Math.max(gap, Math.min(beside === null ? at.bottom + gap : at.top - 8, innerHeight - box.offsetHeight - gap));
-  Object.assign(box.style, { left: `${(beside ?? at.left) - main.left}px`, top: `${top - main.top}px` });
+  Object.assign(box.style, { left: `${Math.max(gap, beside ?? Math.min(at.left, innerWidth - width - gap)) - main.left}px`, top: `${top - main.top}px` });
   const covered = getComputedStyle(box).position === "fixed" ? at.bottom + gap - box.getBoundingClientRect().top : 0;
   if (covered > 0) scrollBy({ top: covered });  // keep the picture in view above the card
   box.focus({ preventScroll: true });
@@ -374,7 +729,25 @@ function light({ step = -1, way = null, route = null, link = null } = {}) {
 
 // Everything that can be searched: what is on the map, then the items the build looks for
 function listEntries() {
-  const { jobs, routes, states } = state.build, entries = [], items = new Map();
+  const { jobs, routes, states, ascendancies = [] } = state.build, entries = [], items = new Map();
+  ascendancies.forEach((asc, index) => {
+    entries.push({ name: asc.name, sub: `Ascendancy, ${asc.of}`,
+      picture: { kind: asc.hero ? "ascendancy" : "passive", name: asc.name, url: asc.hero || asc.url },
+      about: () => aboutAscendancy(index), words: [asc.fits, asc.ladder, asc.order,
+        ...asc.points.flatMap(point => [point.name, ...point.choices.map(choice => choice.name)])] });
+    asc.points.forEach((point, pointIndex) => {
+      entries.push({ name: point.name, sub: `Ascendancy point, ${asc.name}`, picture: { kind: "passive", name: point.name, url: point.url },
+        about: () => aboutAscPoint(index, pointIndex), words: [point.gives, point.because || "", ...point.choices.map(choice => choice.name)] });
+      point.choices.forEach((choice, choiceIndex) => entries.push({ name: choice.name, sub: `Ascendancy choice, ${asc.name}`,
+        picture: { kind: "passive", name: choice.name, url: choice.url }, about: () => aboutAscChoice(index, pointIndex, choiceIndex),
+        words: [choice.gives, choice.because || ""] }));
+    });
+  });
+  const passives = state.build.passives;
+  passives?.nodes.forEach((node, index) => entries.push({ name: node.name, sub: node.kind === "keystone" ? "Keystone passive" : "Notable passive",
+    picture: { kind: "passive", name: node.name, url: node.url }, about: () => aboutPassive(index), words: [node.gives, node.because] }));
+  if (passives?.amulet) entries.push({ name: passives.amulet.name, sub: "Instill on your amulet", picture: { kind: "passive", name: passives.amulet.name, url: passives.amulet.url },
+    about: aboutAmulet, words: [passives.amulet.gives, "anoint instilling oil", ...passives.amulet.emotions.map(it => it.name)] });
   routes.forEach((route, index) => entries.push({ name: route.name, sub: "Route", picture: route.pictures[0], about: () => aboutRoute(index), lit: { route: index },
     words: [route.gives, ...route.needs, ...route.costs, ...route.steps.map(part => part.does), ...route.pictures.map(p => p.name)] }));
   jobs.forEach((job, step) => {
@@ -426,6 +799,7 @@ function search() {
 // Fetches the build for your level and draws it all. Also runs each time a dial changes.
 async function load() {
   const mine = turn, build = await loadBuild();
+  if (build.passives) state.layout ??= await fetch("/api/tree").then(answer => answer.ok ? answer.json() : null);
   if (mine !== turn) return;  // the level changed again meanwhile
   state.build = build;
   hideAbout();
@@ -434,12 +808,15 @@ async function load() {
   $("questions").replaceChildren(...build.questions.map(text => el("li", { textContent: text })));
   $("content").hidden = false;
   drawStations();
+  drawAscendancy();
+  drawPassives();
   $("routes").replaceChildren(...build.routes.map((route, index) => {
       const choice = opener("route", route.name, { route: index }, () => aboutRoute(index),
         el("span", {}, ...route.pictures.slice(0, 2).map(p => art(p.url, p.kind, p.name))), el("span", {}, line("Route", "muted small"), line(route.name)));
       choice.dataset.route = index;
       return choice;
     }));
+  $("help").replaceChildren(opener("help", "where this data comes from", undefined, aboutSources, el("b", { textContent: "?" }), "Data sources"));
   state.entries = listEntries();
   search();
 }
@@ -456,11 +833,17 @@ const reload = reloader(() => state.build.player, load);
     const step = wanted.get("step") - 1, way = wanted.get("way") - 1, route = wanted.get("route") - 1;
     const station = document.querySelector(`.station[data-step="${step}"]`);
     const linked = build.routes[route] ? $("routes").children[route] : station?.querySelectorAll(".tile")[way] || station?.querySelector(".node");
+    const asked = wanted.has("tree") ? build.passives?.trees.findIndex(tree => tree.name === wanted.get("tree")) ?? -1 : -1;
+    if (asked >= 0) {
+      drawPassives(asked);
+      $("passives").scrollIntoView();
+    }
     if (linked) {
       linked.scrollIntoView({ block: "center" });
       linked.click();
     }
     new ResizeObserver(drawLinks).observe($("stations"));
+    watchTree(drawTree);
   } catch (error) { loadFailed(error); }
 })();
 </script>

@@ -46,7 +46,7 @@ Greentusk shows the other half of the thesis. Its poe.ninja price has fallen **8
 | 4 | Track views per hour and similar momentum | YouTube's API policy bars creating "new or derived data or metrics" and storing public statistics beyond 30 days. | List new uploads only. No velocity score without YouTube's permission. |
 | 5 | Show build popularity and growth | No permitted source today. poe.ninja's build API is internal, and GGG is not processing new API applications. | Drop from the MVP |
 | 6 | "Greentusk versus a rare two-handed sword" | They do different jobs. Greentusk is a one-handed sword that feeds the charge loop; the two-hander deals the damage. Guides use both, in different weapon sets. | Model each item by its job in the loop |
-| 7 | Research Amor Mandragora | It is a talisman with Rage and Intelligence modifiers. I found no 1.0 Eviscerate guide using it. | Drop unless you have a source |
+| 7 | Research Amor Mandragora | First dropped, because no 1.0 Eviscerate guide seemed to use it. That was wrong: two do, for the Skill Speed it gives after a Ferocious Roar. | **Added 15 Dec** as the "Warcry swap" route |
 | 8 | Hidden Gem Index with six weights | The weights are guesses, so the score would be too. | Use plain yes/no rules with reasons |
 | 9 | Leave the loot filter until late | A full filter studio should wait. A filter of about 10 rules is cheap and is the quickest real test in-game. | Small filter in Step 7 |
 | 10 | Poll every 15 to 30 minutes (v0.2) | Your three checks a day are enough for this thesis. | First check of the day, then 6-hour slots, at most 3 a day |

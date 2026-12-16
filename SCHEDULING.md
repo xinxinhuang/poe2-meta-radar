@@ -230,7 +230,7 @@ The `runs` table and `data/run.log` contain only actual collections, not the fre
 
 - **GGG exchange history:** skipped slots reduce the number of polling runs, not the hourly history. Each later run asks GGG for every hourly file it lacks. A run after a long gap can be longer and make more requests in one go.
 - **poe.ninja unique prices:** these are current snapshots. There is no historical endpoint to fill in a skipped run, so fewer runs mean a coarser unique-price history.
-- **RePoE, NeverSink, pictures and build checks:** they run with each automatic collection. Pictures already on disk are skipped; currently 25 missing pictures are retried on each run.
+- **RePoE, NeverSink, pictures and build checks:** they run with each automatic collection. Pictures already on disk are skipped. If RePoE lacks an icon, its one fallback request goes to PoE2DB's image CDN; paths missing from both are remembered in `art_missing` and skipped until the game version changes.
 - **Manual runs:** `python -m radar run` (and `update-facts`) bypass the schedule and do not count as one of the day's automatic slots. The maximum of three applies to automatic runs.
 
 ## 9. Failure and edge cases

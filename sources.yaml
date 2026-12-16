@@ -27,10 +27,18 @@ sources:
     status: automatic
     gives: bases, modifiers, gems, uniques, pictures, and the wording of skills, keywords and passives
     base_url: https://repoe-fork.github.io/poe2/
-    files: [base_items, mods, mods_by_base, uniques, skill_gems, skills, keywords, passive_skill_trees/Default]
+    files: [base_items, mods, mods_by_base, uniques, skill_gems, skills, keywords, passive_skill_trees/Default, ascendancies, stat_translations/stat_descriptions]
     how: download only when the version on the index page changes
-    evidence: fetched all eight files; index page says 1.0.0.4
-    limits: pictures are GGG's art, for use on this PC only; fetch each one once, and only those a build shows
+    evidence: fetched all ten files; index page says 1.0.0.4
+    limits: pictures are GGG's art, for use on this PC only; fetch each one once, and only those a build or a saved character shows
+
+  poe2db_images:
+    status: automatic
+    gives: game icons and ascendancy illustrations that RePoE names but does not host
+    base_url: https://cdn.poe2db.tw/image/
+    how: only after RePoE answers 404 for an art path the build already needs
+    evidence: robots.txt allows the site; fetched 25 missing ascendancy icons and 3 class illustrations on 15 Dec 2026
+    limits: pictures are GGG's art, for use on this PC only; fetch each one once; images only, never builds or player data
 
   ggg_currency_exchange:
     status: automatic
@@ -68,6 +76,23 @@ sources:
     limits: no derived metrics; delete or refresh stored data within 30 days
     # Keep manual until key storage, quota handling and the data-policy checks are implemented.
 
+  ggg_account_api:
+    status: blocked                      # until GGG takes new applications
+    gives: your own characters, with gear, skills and passives for each weapon set (scope account:characters, realm poe2)
+    evidence: GGG's developer docs said "We are currently unable to process new applications" on 15 Dec 2026, and every request needs a registered app
+    limits: never borrow another app's client id, and never use a website session cookie
+
+  path_of_building:
+    status: manual
+    gives: any character, as a code the Characters page can read
+    how: the Chrome extension reads the code from an open poe.ninja page, or Path of Building makes one after you sign in there
+    limits: kept in data/characters on this PC only
+
+  poebuilds_cc:
+    status: manual
+    gives: the two published characters the build follows, as the same kind of code (builds/characters)
+    evidence: each page offers its Path of Building code; the two pages were read once on 15 Dec 2026
+
   mobalytics:
     status: manual
     gives: creator builds
@@ -91,3 +116,4 @@ sources:
   poe_ninja_builds:
     status: blocked
     evidence: docs say the builds and profiles API is not available for third-party use
+    by_hand: the Chrome extension (chrome-extension) reads the Path of Building code from a character page the person has open. It makes no requests to poe.ninja, so keep it to one press, one character

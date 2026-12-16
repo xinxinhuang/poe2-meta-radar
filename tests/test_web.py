@@ -40,6 +40,8 @@ def client(tmp_path, monkeypatch):
     physical = {"name": "Physical", "because": "B", "finds": ["Physical Damage"], "classes": ["Two Hand Sword"]}
     monkeypatch.setattr(web, "DB_FILE", path)
     monkeypatch.setattr(web, "BUILDS_DIR", tmp_path)
+    monkeypatch.setattr(web, "CHARACTERS_DIR", tmp_path / "saved")
+    monkeypatch.setattr(web, "fetch_pictures", lambda paths, version: None)     # no test goes online
     monkeypatch.setattr(web, "league_name", lambda: LEAGUE.name)
     monkeypatch.setattr(web.builds, "load", lambda file: build(PARRY, physical))
     monkeypatch.setattr(web, "loot_filter", lambda db: (neversink.parse("Hide\n Rarity Normal Magic\nShow\n"), "your filter Mine"))
@@ -152,3 +154,89 @@ def test_a_drop_says_when_you_cannot_use_it_yet(client):
     low = client.get("/api/drop", params={**asked, "mine": 70}).json()
     assert low["required"] == 79 and low["too_high"] and "req_filters" not in low["trade"]   # a search would come back empty
     assert not client.get("/api/drop", params={**asked, "mine": 78}).json()["too_high"]
+
+
+def test_the_build_page_offers_ascendancy_paths_and_counts_the_guides(client, monkeypatch, tmp_path):
+    from radar import art
+    from test_art import WEBP, pictured
+
+    monkeypatch.setattr(web, "ART_DIR", tmp_path / "art")
+    with connect(web.DB_FILE) as db:
+        art.import_paths(db, "1.0", pictured())
+    plan = build(PARRY).model_dump(exclude_none=True)
+    plan["survey"] = {
+        "listed": 2, "name": "poebuilds.cc", "url": "https://www.poebuilds.cc/poe2?skill=Test",
+        "read": "15 Dec 2026", "about": "Published builds.",
+    }
+    plan["ascendancies"] = [{
+        "id": "Duelist1", "name": "Master at Arms", "of": "Duelist", "builds": 1,
+        "ladder": "Most played", "fits": "Fits", "order": "Ours",
+        "points": [{
+            "name": "First", "passive": "Third", "gives": "Key point stat and more", "because": "B",
+            "highlights": ["Key point stat"],
+            "evidence": [{"passive": "Third", "says": "third_set 1"}], "pick": ["Pick"],
+            "choices": [{"name": "Pick", "gives": "A Key choice stat", "highlights": ["Key choice stat"],
+                         "evidence": [{"passive": "Third", "says": "third_set 1"}]}],
+        }],
+        "guides": [{"name": "Guide", "url": "https://example.com/guide", "read": "15 Dec 2026",
+                    "same_build": True, "takes": ["First", "Pick"]}],
+    }]
+    plan["ascendancies"][0]["guides"].append({
+        "name": "Other guide", "url": "https://example.com/other", "read": "15 Dec 2026",
+        "same_build": False, "takes": ["First"],
+    })
+    plan["ascendancies"].append({**plan["ascendancies"][0], "id": "Duelist2", "name": "Knight", "builds": 0})
+    monkeypatch.setattr(web.builds, "load", lambda file: web.builds.Build.model_validate(plan))
+
+    assert 'id="ascendancy"' in client.get("/").text
+    choices = client.get("/api/build").json()["ascendancies"]
+    assert [choice["name"] for choice in choices] == ["Master at Arms", "Knight"]
+    asc = choices[0]
+    assert (asc["name"], asc["builds"], asc["of"]) == ("Master at Arms", 1, "Duelist")
+    point = asc["points"][0]
+    assert point["same_build"] == [1, 1] and point["others"] == [1, 1]
+    assert point["choices"][0]["same_build"] == [1, 1] and point["choices"][0]["others"] == [0, 0]
+    assert point["choices"][0]["pick"] is True
+    assert point["highlights"] == ["Key point stat"] and point["choices"][0]["highlights"] == ["Key choice stat"]
+    assert point["url"] is None and point["through"] == []
+    assert asc["hero"] is None
+
+    banner = art.file_of(web.ART_DIR, "Art/2DArt/BaseClassIllustrations/WeaponmasterAscendancy")
+    banner.parent.mkdir(parents=True)
+    banner.write_bytes(WEBP)
+    assert client.get("/api/build").json()["ascendancies"][0]["hero"] == "/art/Art/2DArt/BaseClassIllustrations/WeaponmasterAscendancy"
+
+
+def test_the_page_says_whose_data_it_shows(client, monkeypatch):
+    plan = build(PARRY).model_dump(exclude_none=True)
+    seen = {"name": "Counter", "url": "https://example.com", "read": "15 Dec 2026", "about": "A"}
+    plan |= {"survey": seen | {"listed": 13}, "ladder": seen | {"listed": 119250}}
+    monkeypatch.setattr(web.builds, "load", lambda file: web.builds.Build.model_validate(plan))
+    shown = client.get("/api/build").json()
+    rows = {row["what"]: row for row in shown["data_sources"]}
+    assert {row["who"] for row in rows.values()} == {"creators", "players", "game", "prices"}
+    assert rows["How many people play each ascendancy"]["size"] == "119,250 characters"
+    assert rows["Unique prices"]["when"] == shown["prices_checked"]
+    assert "Which points and choices they take" not in rows    # no guides in this build
+
+
+def test_guides_we_never_opened_are_counted_apart():
+    from radar import db as database, view
+    from radar.paths import BUILDS_DIR
+
+    record = web.builds.load(BUILDS_DIR / "eviscerate.yaml")
+    subject = view.Subject(database.connect(":memory:"), "1.0", "League", record, None, [], [])
+    row = next(row for row in view.data_sources(subject, None) if row["what"].startswith("Which points"))
+    unopened = [guide for ascendancy in record.ascendancies for guide in ascendancy.guides if not guide.opened]
+    assert unopened and row["note"].startswith(f"{len(unopened)} of them we know only from a search summary")
+
+
+def test_an_option_shows_its_price_and_who_uses_it(client, monkeypatch):
+    plan = build(PARRY).model_dump(exclude_none=True)
+    plan["jobs"][0]["options"][0] |= {
+        "highlights": ["G"], "seen_in": [{"name": "Guide", "url": "https://example.com/guide", "read": "15 Dec 2026"}],
+        "evidence": [{"unique": "Greentusk Sanctuary Sword", "says": "Parried"}]}
+    monkeypatch.setattr(web.builds, "load", lambda file: web.builds.Build.model_validate(plan))
+    option = client.get("/api/build").json()["jobs"][0]["options"][0]
+    assert [(p["name"], p["price"]["divine"]) for p in option["prices"]] == [("Greentusk", 0.5)]
+    assert option["highlights"] == ["G"] and option["seen_in"][0]["url"] == "https://example.com/guide"

@@ -62,6 +62,13 @@ def test_real_source_list_refuses_what_the_plan_forbids():
             sources.url_for(name, "")
 
 
+def test_the_poe2db_image_source_is_only_the_image_cdn():
+    sources = load_sources(SOURCES_FILE)
+    assert sources.url_for("poe2db_images", "Art/icon.webp") == "https://cdn.poe2db.tw/image/Art/icon.webp"
+    with pytest.raises(SourceRefused):
+        sources.url_for("poe2db_images", "https://poe2db.tw/us/Master_at_Arms")
+
+
 @pytest.mark.parametrize("path", ["https://banned.test/x", "//banned.test/x", "/other", "../other", "a/../../b", "..\\b"])
 def test_cannot_leave_the_approved_address(build, path):
     site = Site()

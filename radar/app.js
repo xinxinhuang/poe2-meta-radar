@@ -12,6 +12,17 @@ function el(tag, options = {}, ...children) {
 const line = (text, className = "") => el("div", { textContent: text, className });
 const list = words => words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 
+// A sentence with its key words marked. The build file guarantees that each one is in the text.
+function marked(text, words = [], className = "") {
+  const parts = [], spots = words.map(word => [text.indexOf(word), word]).filter(([at]) => at >= 0).sort((a, b) => a[0] - b[0]);
+  let from = 0;
+  for (const [at, word] of spots) {
+    parts.push(text.slice(from, at), el("mark", { textContent: word }));
+    from = at + word.length;
+  }
+  return el("p", { className }, ...parts, text.slice(from));
+}
+
 // A picture on its dark plate. Without one, the first letter stands in.
 function art(url, kind, name, className = "") {
   const plate = el("span", { className: `art ${className}`, data: { kind } });

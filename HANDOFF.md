@@ -6,6 +6,8 @@ Written 15 December 2026, 14:45 local time; Step 7 added shortly after; the auto
 
 A personal Path of Exile 2 app that runs on the user's PC. It turns how one build works (Duelist, Master at Arms, Eviscerate / Engage) into a list of drops worth picking up, with the reason and source for each. Facts come first and opinions later.
 
+**Next:** [BUILDS_PLAN.md](BUILDS_PLAN.md), the plan of 16 December for any build instead of only Eviscerate. Not started; revised the same day after a review of the code. It now starts with removing MetaRoad (A0), keeps the published list as a daily record (L), and tightens the confidence rules, the AI check and the build key. The user has not yet said yes to automatic reading of poebuilds.cc.
+
 ## Where it stands
 
 Steps 0 to 6 of the plan are done. **Step 7, the mini filter, is built and its file is in the game folder, but nobody has loaded it in the game yet.** That test is the user's to do.
@@ -14,8 +16,8 @@ Checked when this was written:
 
 | Check | Result |
 |---|---|
-| Tests | 147 passed (after Step 7) |
-| Build record | All 60 claims match game version 1.0.0.4.3 |
+| Tests | 230 passed (after "or" in the item planner on the Gear tab) |
+| Build record | All 132 claims match game version 1.0.0.4.3 |
 | Exchange prices | 94 hours with trades, newest 15 Dec 13:00, none missing |
 | Scheduled run | The 14:00 run succeeded. The old fixed 08:00/14:00/20:00 schedule has since been replaced by the first-check-then-every-6-hours rule. |
 
@@ -24,6 +26,9 @@ Added after the plan's Step 6, all at the user's request:
 - **Prices page:** trend charts since league launch.
 - **Own filter:** comparisons use the FilterBlade filter selected in the user's game.
 - **Map page:** game pictures joined as a knowledge map. Click a picture to open its card; click outside to close it.
+- **Ascendancy section on the map:** pick Master at Arms, Titan or Knight. One card per point, in the order to take them, with our pick and how many of the published guides take it; everything else is behind a click. Ascendancy points carry a gold label and passive points a neutral one. Key words are marked yellow inside the sentence (`highlights` in the build file, checked to be in `gives`), on the cards, the map options and the routes. The survey found 12 of 13 Eviscerate builds on Master at Arms, 1 on Titan and 0 on Knight. Counts are read by hand from poebuilds.cc and the linked guides; no automatic source provides them.
+- **Data sources "?"** beside the title: what each figure is, whose it is (content creators, ladder players, game files or prices), how many, and when. Built by `view.data_sources`.
+- **Warcry swap route:** why people carry Amor Mandragora. The user saw it on many of poe.ninja's top Master at Arms characters. It gives Skill Speed after a Ferocious Roar; whether that stays after a weapon swap is untested on a Duelist.
 - **Search box** on the map, and **trade site links** for items, gems and modifiers.
 - **Two Greentusks route:** one setup that joins options from several steps.
 - **Level dials:** "Your level" and "Look ahead", which limit lists, pictures and trade searches.
@@ -33,10 +38,11 @@ The user confirmed in Chrome that trade links open filled in, including the leve
 ## Reliability fixes, later on 15 December
 
 - A GGG exchange hour that answers 404/410 is recorded in `exchange_gaps` and skipped; newer hours are still fetched. `radar status` shows unavailable hours.
-- Missing art paths are remembered in `art_missing` for the current game version, so the 25 unavailable pictures are reported but not requested again until the version changes.
+- Missing art paths are remembered in `art_missing` for the current game version and are not requested again until it changes. The 25 ascendancy icons RePoE lacks, and the ascendancy class illustrations, are fetched once from PoE2DB's image CDN (`poe2db_images` in `sources.yaml`).
 - `radar backup` makes a consistent SQLite copy in `OneDrive\POE2 Meta Radar Backups`; scheduled collections make the day's copy after the first due run. `POE2_RADAR_BACKUP` overrides the folder. The code is now a Git repository.
 - GGG rate-limit headers affect request spacing, and a 429 stop records any `Retry-After` value.
-- The five follow-up items are detailed in [RELIABILITY_FIXES.md](RELIABILITY_FIXES.md). The full suite passed with 161 tests.
+- **The five follow-up items** are detailed in [RELIABILITY_FIXES.md](RELIABILITY_FIXES.md). At that point the full suite passed with 161 tests.
+- **Weapon DPS & performance optimizations** (7×–11.6× faster `/api/compare`, 3×–4.5× faster `/api/build`, GZip compression, `start.bat` launcher, and exact PoE2 weapon DPS display/search baselines) are documented in [PERFORMANCE_OPTIMIZATIONS.md](PERFORMANCE_OPTIMIZATIONS.md) (231 tests passing).
 
 ## What the user asked for
 
@@ -61,17 +67,20 @@ The user confirmed in Chrome that trade links open filled in, including the leve
 |---|---|
 | `builds/eviscerate.yaml` | The build: jobs, options, evidence, routes, trade modifier codes. Its header explains every field. |
 | `radar/builds.py` | Loads the build and checks each quote against the game's wording |
-| `radar/facts.py`, `radar/art.py` | Import game data and pictures |
+| `radar/facts.py`, `radar/art.py` | Import game data and pictures (RePoE, with a PoE2DB image fallback) |
 | `radar/prices.py` | Exchange and unique prices. The two sources are never blended. |
 | `radar/finder.py` | Finds bases, modifiers and uniques that match what the build wants |
 | `radar/neversink.py` | Runs a loot filter's rules on an item, and finds the user's own filter |
 | `radar/minifilter.py` | Turns the build's `filter` rules into a copy of the user's filter |
 | `radar/levels.py` | Best base at a level, and whether the next one is worth the wait |
-| `radar/trade.py` | Builds trade site links |
+| `radar/trade.py` | Builds trade site links, and works out the site's number for each modifier |
 | `radar/view.py` | Prepares everything the Map and Items pages show |
+| `radar/modifiers.py` | Reads an item's lines back into modifiers: prefix or suffix, tier, source, how hard to get |
+| `radar/gear.py` | The Gear tab: a row for each modifier across characters, and the search for a planned item |
+| `radar/character.py` | Reads characters from Path of Building codes, keeps them, and compares one with many |
 | `radar/web.py` | Local server. `/api/build` and `/api/drop` take `mine` (level) and `ahead`. |
 | `radar/app.js`, `style.css` | Shared by the Map and Items pages, including the level dials |
-| `radar/map.html`, `items.html`, `trends.html` | The three pages |
+| `radar/map.html`, `items.html`, `trends.html`, `me.html` | The four pages |
 | `radar/jobs.py`, `radar/scheduler.py`, `schedule.ps1` | The scheduled run, the due-slot rule and the Windows task that checks it |
 
 ## Things that are easy to trip over
@@ -85,7 +94,7 @@ The user confirmed in Chrome that trade links open filled in, including the leve
 - **Not limited by the user's level:** support gem searches, the modifier tiers shown, and filter verdicts (judged at item level 82).
 - **White, magic and rare items have no automatic price.**
 - **After a patch,** the run log says `REVIEW`. Reread the build, then set `reviewed_for` in its file.
-- **No git repository.** Nothing here is under version control. `data/` (146 MB) holds unique price history that cannot be downloaded again.
+- **Git covers the code, not the data.** `data/` (146 MB) holds unique price history that cannot be downloaded again.
 
 ## Step 7, the mini filter: built, waiting for the game test
 
@@ -99,6 +108,53 @@ The user confirmed in Chrome that trade links open filled in, including the leve
 - **If the game reports an unknown base,** the name came from RePoE. About 45 sword, shield and glove bases never appear in NeverSink's filter, so those names are the first to suspect.
 - **Trade-off:** our rules come first, so an exceptional drop of one of these bases shows in our green instead of FilterBlade's colour.
 
+## The passive tree
+
+Built 15 December. It sits under the ascendancy section on the Map page.
+
+- **Drawn by us, not a picture.** `facts` stores every passive's position and every line from RePoE in `passive_nodes` and `passive_links`; `/api/tree` sends them and `drawTree` in `map.html` draws them. Gold is for points every weapon uses; sets 1, 2 and 3 are red, green and blue.
+- **Whose trees:** CyclonDefinitiv (level 89, shown first) and FGKorbyn21 (level 83, a Fire version). Their exact passives and weapon sets came from the build code on their poebuilds.cc pages, read once by hand. They are lists of game numbers under `passives > trees` in the build file. FGKorbyn21's newer page has the same tree.
+- **14 key passives** under `passives > nodes`. Which weapon set each belongs to, and how many points in it is, is worked out from the trees, never typed in.
+- **Amulet:** instilling (called anointing in the first game) Bestial Rage. MetaRoad does this for a Cyclone Master at Arms; neither Eviscerate character has an instilled amulet, so it is marked untested. The recipe is from poe2db, because the game files do not hold recipes. Prices come from the currency exchange.
+- **After a patch,** `radar build` says if a tree uses a passive that is gone.
+- **Still open:** what top players take. poe.ninja's builds API is closed to other apps, so do not collect it. The user may send a screenshot of its passives list, filtered to Master at Arms and Eviscerate. Show it beside the creators, never as one number.
+
+## Characters page
+
+Page `/me`, linked from every page. First built 15 December, changed the same day to keep several characters and compare one with any number of others.
+
+- **Where characters come from:** `chrome-extension/`, one button the user presses on a poe.ninja character page they have open. It reads the Path of Building code the page shows, sends it to this app (`POST /api/characters`) and opens `/me?loaded=<id>`. It has `activeTab`, `scripting` and access to `localhost:8810` only, asks poe.ninja for nothing, and must stay that way: poe.ninja's builds API is closed to other apps, and it showed a bot check to an automated browser. Never let it walk through a list of characters. Pasting a code still works.
+- **Why not our own sign-in:** GGG's developer docs say it is "currently unable to process new applications", and every account request needs a registered app. Signing in with Steam would only prove who someone is; the character data is GGG's. Check that page again now and then. The API would return the same things, so only `character.read` needs a second version. **Never** use another app's client id or the user's website cookie to get round this.
+- **Keeping them:** `data/characters/<id>.json`, not in Git. The id comes from the name, so loading a name again updates it.
+- **Comparing:** `character.compare` takes a list of `Side`s, saved or followed (`builds/characters/`, named by `character` on each tree). The first is the main character. Every list in its answer is in that order, so the page only draws columns. `GET /api/compare?you=<id>&with=<id>&with=<id>`; without a choice it uses the followed characters.
+- **What to do next:** resistances under 75% first. Everything else needs more than half of the others to have it. Our own ascendancy path and amulet count only when a followed character is among them.
+- **Stacked tree:** colour says whose (gold shared with the main character, blue only others, red only the main one), strength says how many. Notables and keystones carry the count. The main character's tree on its own is drawn by kind of point instead (gold main, red, green and blue for weapon sets 1, 2 and 3). `radar/tree.js` holds the board, zoom and drag for both pages, and its styles are in `style.css`.
+- **Skills and gems:** one row for each support gem family, so Close Combat I and II share a row, marked "Same gem" instead of "Same". Gem levels are the gem's own, without gear. "Sort by most matches" reorders the columns for each skill on its own: closest to the main character first, and its gems on top (`sortedSkill`). Exact names only break ties.
+- **What was compared last** is remembered in the browser. A character that was just loaded joins the others.
+- **Numbers** (damage, effective health, life, armour) are in codes from poe.ninja. The two followed characters' codes have none, so the page says so. Resistances are worked out for them: gear and passives with weapon set 1, less 60% for the campaign. This gave exactly Path of Building's numbers for the characters that have both, apart from what the next line calls "Other effects".
+- **Where resistance comes from:** `_resistances` adds up gear lines and passives. What Path of Building counts beyond that is "Other effects", such as a Mageblood's Legacy of Bismuth. Places are ordered by how much they give the others in total.
+- **Points** (`POINTS`): damage 35 and survival 30, as a share of the best one compared; resistances 20; level 15. Only a rough guide, and it changes with who is compared. A code without damage or health gets no total, never a guess.
+- **The main character is gold** everywhere on the page: a solid name tag (`.you`), a thin outline around its column or row (no tint: the user found it hazy), and its name in gold in sentences (`markMain` runs after each drawing, so new text needs nothing special).
+- **Which kind of point to spend:** (added 16 December) every passive suggestion says main, red, green or blue. `character._take` picks the kind most of those who took it used; a tie goes to main. Another kind someone used is offered beside it when it takes the main character fewer points (`cheaper`).
+- **Weapon sets are matched by their weapons, never by number** (`_same_sets`): shared uniques first, then weapon class. Erdo keeps the Greentusks in set 3 and the others in set 2. A set without a match counts for no colour and is shown as "Another weapon set".
+- **Distance depends on the kind of point** (`_ways`): a point carries on from a main passive or one of its own set, and cannot pass through another set's passive. No passive is in two sets in any of the eight codes read.
+- **"Unused" weapon set points:** every set has the same number to spend, so a set that used fewer than the fullest one has the rest free. Checked on the codes: main points plus the fullest set is 132 for all four level 96 characters. How many more a character could still get is not in the code, so the page does not say.
+- **The way to a passive:** in "What to do next", `wayTo` walks from the passive to the nearest one the main character has, over the same links `view.points_away` counts, with the same kind of point, so the line always has as many steps as the server says. The small map is drawn by `drawWay`; pressing it draws the same route over the main character's own tree. The line moves with SVG's own animation, and stands still for people who turned motion off.
+- **Playing a tree:** `routeOf` in `me.html` finds when each passive is reached, walking from the class's start, and `showMoment(time)` draws that moment, so the slider works both ways. The page opens on the character with the most points beside the main one, as everyone stacked was hard to read.
+- **Searches for similar gear:** at 50%, 80% or 100%, at least that share of the item's modifiers, each at least that share as strong (`trade.similar`). 100% asks for the same base; below that, the item class, up to two levels above the main character. Runes, enchantments, built-in modifiers and "reduced" ones are left out.
+- **Reading modifiers** (`modifiers.read`): lines of one modifier carry the same mark in Path of Building. Pairs are tried first, then single lines, then a line that two modifiers were added up into (shown with "≈"). Runes and built-in lines are kept apart.
+- **How hard to get** (`Mod.hard`): 2 does not roll by itself (essence, desecrated, special), 1 is one of the top two tiers from modifier level 55, 0 is the rest. The game data has neither drop chances nor prices, so this is not a price, and the page must not say it is.
+- **Planning an item:** kept in the browser (`meta-radar.compare.plans`), by main character and slot. Three prefixes and three suffixes, one each for charms and flasks. A full side loses the one fewest of the others have. A built-in modifier sets the base; otherwise the item class is searched. `POST /api/plan` makes the link: must-haves in an "and" group, the rest in a "count" group, so that the dial's share of all of them is needed.
+- **The Gear tab's card:** one card in the look of the game's tooltip holds everyone's item, a column for each character and a straight row for each modifier (`drawSheet`). The user asked for this twice: first all modifiers on the card instead of a table, then one joined card instead of separate ones, so keep the rows straight. `arrange` gives a modifier that two or more have a row of its own; what only one has shares the rows after it. Prefixes are blue, suffixes teal, here, on the board and in the plan. A unique beside rares fills the whole space of the prefixes and suffixes; uniques among themselves line up.
+- **One line for each modifier:** `fitLines` tries smaller letters, then shorter words ("inc.", "Res"), the same for everyone who has that modifier, and only then a second line. The full wording is in the tooltip. `fitCards` cuts the card in even parts when a character would get less than 165px, so nobody needs sideways scrolling.
+- **Popular mods** (`drawBoard`) sits above the card: who has each one (one block for each of the others, in card order), the main character's own roll, and the strongest of the others'. On the card the count is on the left and the row is gold, with a clear step down from 5/5 to 4/5. Pointing at a modifier lights it up everywhere (`trace`); pressing its name in the board pins it and dims who lacks it, and Escape lets go. Runes are never gold.
+- **Attributes an item needs are left out on purpose.** For a Montante the game data and poe.ninja say 64 Str and 46 Dex, while the user's game shows 154 and 110 (15 December 2026). The level comes from the item itself.
+- **"Or" in a plan:** a planned modifier keeps its alternatives in `or` (prefixes with prefixes, suffixes with suffixes, six at most). They take one place and count as one modifier. One of them is always needed, as the site cannot put a choice inside its "count" group: each choice is a "count" group of its own with a minimum of 1 (`trade._any_of`). The user wants the faint "or" to become a menu later, with "count" and "if" as well.
+- **Modifier numbers** (`trade_codes` table): the trade site's numbers are a hash of the game's own stat names, so they are worked out from RePoE, not fetched from the site. `stat_translations/stat_descriptions` says which stats share a line. On 15 December 2026 all of them were in the public list of the open-source price checker Exiled Exchange 2, apart from fishing rod modifiers. Keep the rule that only modifiers an item can roll, desecrated ones and essence ones get a number: 9 of the `conquerors` ones and others are unknown to the site, and one unknown number breaks the whole search. A modifier with several lines has a number for each; a line is kept only when a modifier with that line alone settles which is whose. A search has not been opened on the trade site by us.
+- **Tested** in Chrome 159; the user has loaded characters with it from poe.ninja. Version 2.0 saved players from the builds list under their account name, as that address is `/character/<account>/<name>`; 2.1 fixes it. The same code loaded again under another name takes the new name. Version 2.2 also sends the address of the page, so the app can link back to it. Addresses outside `https://poe.ninja/poe2/` are dropped.
+- **Pictures** of a character are fetched in the background as soon as it is compared, each one once, from the same two sources as before. The page looks again every 8 seconds until they are in. Nothing else is collected outside the schedule.
+- **Not in this version:** comparing jewels, or following progress over time.
+
 ## Questions only the game can answer
 
 These belong to the Two Greentusks route. The user has been told how to test them:
@@ -110,4 +166,4 @@ No guide covering this pairing was found. When the user reports back, update the
 
 ## Later
 
-Step 8 is opinions from pasted guides, Step 9 a creator watchlist (needs the user's YouTube API key), and Step 10 a second build, Cyclone.
+Step 8 is opinions from pasted guides, Step 9 a creator watchlist (needs the user's YouTube API key). Step 10 (a second build, Cyclone) is replaced by [BUILDS_PLAN.md](BUILDS_PLAN.md).

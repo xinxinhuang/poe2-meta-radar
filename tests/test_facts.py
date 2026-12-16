@@ -6,6 +6,29 @@ from radar import facts
 from radar.db import connect, current_version
 
 
+def place(number, radius, position, *links, bends=None):
+    return {"hash": number, "radius": radius, "position_clockwise": position, "connections": list(links), "splines": bends or [0] * len(links)}
+
+
+# A start, two small passives on a ring, a notable inside it, and a keystone in another group
+TREE = {
+    "passives": {
+        "1": {"id": "start", "name": "DUELIST"},
+        "2": {"id": "small_a", "name": "Damage"},
+        "3": {"id": "small_b", "name": "Damage"},
+        "4": {"id": "big", "name": "Overwhelm", "is_notable": True, "stats": {"damage": 25}},
+        "5": {"id": "key", "name": "Giant's Blood", "is_keystone": True, "stats": {"giants_blood": 1}},
+        "7": {"id": "Third", "name": "Manifold Master", "ascendancy": "Duelist1", "stats": {"third_set": 1}},
+    },
+    "groups": [
+        {"x": 0, "y": 0, "passives": [place(1, 0, 0, 2), place(7, 0, 0)]},
+        {"x": 0, "y": 500, "passives": [place(2, 1, 0, 3, 4), place(3, 1, 1, 5, 7, bends=[-1, 0]), place(4, 0, 0)]},
+        {"x": 900, "y": 500, "passives": [place(5, 0, 0)]},
+    ],
+    "orbit_radii": [0, 100], "skills_per_orbit": [1, 4], "roots": [1],
+}
+
+
 def sample(**changes):
     sword = {"name": "Test Sword", "item_class": "Two Hand Sword", "domain": "item", "release_state": "released",
              "drop_level": 79, "tags": ["sword"], "implicits": ["SwordImplicitGrantsTwoHandParry1", "Mystery"],
@@ -32,7 +55,7 @@ def sample(**changes):
                            "per_level": {"1": {"stat_text": {"b": "Grants 1"}}, "2": {"stat_text": {"b": "Grants 1"}},
                                          "10": {"stat_text": {"b": "Grants 2"}}}}]}},
         "keywords": {"ParriedDebuff": {"term": "Parried", "definition": "Takes 50% more [Attack] Damage"}},
-        "passive_skill_trees/Default": {"passives": {"7": {"id": "Third", "name": "Manifold Master", "stats": {"third_set": 1}}}},
+        "passive_skill_trees/Default": TREE,
         "uniques": {"u": {"id": "Greentusk", "name": "Greentusk", "item_class": "Sword"}},
     }
     return {name: json.dumps(changes.get(name, content)).encode() for name, content in files.items()}

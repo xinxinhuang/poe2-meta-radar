@@ -1,19 +1,25 @@
-"""The local web pages. They only read the database and are only reachable from this PC."""
+"""The local web pages. They are only reachable from this PC, and the only thing they can save is characters you load."""
 
+import threading
 from contextlib import closing
 from dataclasses import asdict, replace
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 
-from . import art, builds, levels, neversink, prices, view
+from . import art, builds, character, gear, levels, neversink, prices, view
 from . import db as database
-from .paths import ART_DIR, BUILDS_DIR, DATA_DIR, DB_FILE, SOURCES_FILE
+from .collector import Collector, SourceStopped
+from .paths import ART_DIR, BUILDS_DIR, CHARACTERS_DIR, DATA_DIR, DB_FILE, SOURCES_FILE
 from .sources import load_sources
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 BUILD = "eviscerate"  # the only build until Step 10
 _last: tuple[tuple, view.Subject] | None = None
 
@@ -26,7 +32,7 @@ def loot_filter(db) -> view.Filter | None:
     return neversink.current(db, load_sources(SOURCES_FILE), DATA_DIR / "raw")
 
 
-def subject(db) -> view.Subject:
+def subject(db, *, with_filter: bool = True) -> view.Subject:
     """Searching takes most of a second, so the result is kept until the build, game or price lists change."""
     global _last
     version = database.current_version(db)
@@ -37,7 +43,7 @@ def subject(db) -> view.Subject:
     try:
         if _last is None or _last[0] != key:
             _last = key, view.prepare(db, version, league_name(), builds.load(file), None)
-        return replace(_last[1], db=db, filter=loot_filter(db), art_folder=ART_DIR)
+        return replace(_last[1], db=db, filter=loot_filter(db) if with_filter else None, art_folder=ART_DIR)
     except (builds.BuildInvalid, neversink.FilterChanged) as error:
         raise HTTPException(503, str(error)) from error
 
@@ -71,8 +77,13 @@ def prices_page() -> FileResponse:
     return send_page("trends.html")
 
 
+@app.get("/me")
+def my_page() -> FileResponse:
+    return send_page("me.html")
+
+
 @app.get("/{name}")
-def shared_file(name: Literal["style.css", "app.js"]) -> FileResponse:
+def shared_file(name: Literal["style.css", "app.js", "tree.js"]) -> FileResponse:
     return send_page(name)
 
 
@@ -90,7 +101,117 @@ def picture(path: str) -> FileResponse:
 @app.get("/api/build")
 def build(mine: Mine = None, ahead: Ahead = 2) -> dict:
     with closing(database.connect(DB_FILE)) as db:
-        return view.overview(for_player(subject(db), mine, ahead), asked=levels.Player(mine, ahead) if mine else None)
+        return view.overview(for_player(subject(db), mine, ahead), asked=levels.Player(mine, ahead) if mine else None,
+                             saved=[side.tree for side in character.load_all(CHARACTERS_DIR)])
+
+
+class Pasted(BaseModel):
+    code: str
+    name: str = Field("", max_length=60)
+    url: str = Field("", max_length=400)      # its page on poe.ninja, to open it again later
+
+
+# This takes JSON only, so a page on another site cannot send it without the browser asking first.
+@app.post("/api/characters")
+def keep_character(pasted: Pasted) -> dict:
+    try:
+        kept = character.save(CHARACTERS_DIR, pasted.code, datetime.now().astimezone(), pasted.name, pasted.url)
+    except character.CodeRefused as error:
+        raise HTTPException(422, str(error)) from error
+    return {"id": kept.id, "name": kept.name, "level": kept.character.level}
+
+
+@app.delete("/api/characters/{id}")
+def forget_character(id: str) -> dict:
+    character.remove(CHARACTERS_DIR, id)
+    return {}
+
+
+_fetching = threading.Lock()
+_asked: set[str] = set()      # each picture is asked for once while the app runs; the scheduled run tries the rest again
+
+
+def fetch_pictures(paths: list[str], version: str) -> None:
+    """Runs after the page has its answer, so a new character gets its pictures without waiting for the next scheduled run."""
+    with _fetching, closing(database.connect(DB_FILE)) as db, Collector(load_sources(SOURCES_FILE), db, DATA_DIR / "raw") as collector:
+        for path in paths:
+            try:
+                art.collect(collector, ART_DIR, [path], db, version, fallback=art.FALLBACK_IMAGE_SOURCE)
+            except SourceStopped:
+                return
+
+
+def missing_pictures(asked: view.Subject, people: list[character.Side]) -> list[str]:
+    known = {row["path"] for row in asked.db.execute("SELECT path FROM art_missing WHERE version = ?", (asked.version,))} | _asked
+    wanted = character.wanted_pictures(asked, [side.character for side in people])
+    return [path for path in wanted if path not in known and not art.file_of(ART_DIR, path).exists()]
+
+
+AHEAD = 2   # levels above yours that gear searches may include
+
+
+@app.get("/api/compare")
+def compare(tasks: BackgroundTasks, you: str = "", beside: Annotated[list[str], Query(alias="with")] = []) -> dict:
+    """Your character beside any number of others. Without a valid choice it uses the published characters. Nothing is compared until one is saved."""
+    with closing(database.connect(DB_FILE)) as db:
+        asked = subject(db, with_filter=False)
+        saved, followed = character.load_all(CHARACTERS_DIR), character.follow(asked, BUILDS_DIR / "characters")
+        everyone = {side.id: side for side in [*saved, *followed]}
+        found = {"build": asked.build.name, "character": asked.build.character, "choices": character.choices(list(everyone.values()))}
+        if not saved:
+            return found
+        main = everyone.get(you) or saved[0]
+        others = [everyone[id] for id in dict.fromkeys(beside) if id in everyone and id != main.id]
+        others = others or [side for side in followed if side.id != main.id]
+        people = [main, *others]
+        if missing := missing_pictures(asked, people):
+            _asked.update(missing)
+            tasks.add_task(fetch_pictures, missing, asked.version)
+        return {**found, "reach": main.character.level + AHEAD, "fetching": bool(missing) or _fetching.locked(),
+                **character.compare(for_player(asked, main.character.level, AHEAD), people)}
+
+
+class Choice(BaseModel):
+    lines: list[Annotated[str, Field(max_length=300)]] = Field(max_length=6)
+    base: str = Field("", max_length=100)      # what it was seen on
+
+
+class PlannedMod(Choice):
+    must: bool = False
+    alternatives: list[Choice] = Field([], max_length=5)       # any one of these will do as well
+
+
+class Planned(BaseModel):
+    """An item put together on the page from modifiers that others have."""
+    share: Literal[50, 80, 100]
+    level: int | None = Field(None, ge=1, le=120)
+    base: str = Field(max_length=100)
+    only_base: bool = False
+    dps: float | None = Field(None, ge=0, le=50000)
+    pdps: float | None = Field(None, ge=0, le=50000)
+    ar: float | None = Field(None, ge=0, le=50000)
+    ev: float | None = Field(None, ge=0, le=50000)
+    es: float | None = Field(None, ge=0, le=50000)
+    block: float | None = Field(None, ge=0, le=100)
+    mods: list[PlannedMod] = Field(max_length=12)
+
+
+@app.post("/api/plan")
+def plan(wanted: Planned) -> dict:
+    with closing(database.connect(DB_FILE)) as db:
+        asked = subject(db, with_filter=False)
+        try:
+            return gear.plan(for_player(asked, wanted.level, 0), wanted.share, wanted.base, wanted.only_base,
+                             [([(one.lines, one.base) for one in (mod, *mod.alternatives)], mod.must) for mod in wanted.mods],
+                             dps=wanted.dps, pdps=wanted.pdps, ar=wanted.ar, ev=wanted.ev, es=wanted.es, block=wanted.block)
+        except KeyError:
+            raise HTTPException(404, "No gear base has that name") from None
+
+
+@app.get("/api/tree")
+def tree() -> dict:
+    with closing(database.connect(DB_FILE)) as db:
+        return view.tree_layout(db, subject(db, with_filter=False).version)
 
 
 @app.get("/api/drop")
