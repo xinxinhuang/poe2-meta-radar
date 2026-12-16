@@ -102,9 +102,8 @@ function drawPlayer(facts, reload) {
 // Which build the page is about: the one in its address, or else the one your main character on the Characters page plays
 const COMPARED = "meta-radar.compare";
 function whose() {
-  const build = new URLSearchParams(location.search).get("build");
-  if (build) return { build };
-  try { return { you: JSON.parse(localStorage.getItem(COMPARED))?.you ?? "" }; } catch { return {}; }
+  const build = new URLSearchParams(location.search).get("build"), asked = build ? { build } : {};
+  try { return { ...asked, you: JSON.parse(localStorage.getItem(COMPARED))?.you ?? "" }; } catch { return asked; }
 }
 
 const buildLink = (page, one) => el("a", { href: `${page}?${new URLSearchParams({ build: one.address })}`, textContent: `${one.skill}, ${one.where}` });
@@ -112,7 +111,8 @@ const buildLink = (page, one) => el("a", { href: `${page}?${new URLSearchParams(
 // For a build without a page of its own: what there is instead
 function noPage(page, { build, full_builds }, missing) {
   return [el("h2", { textContent: build?.skill ? `${build.skill} on ${build.where} has ${missing} yet` : "Which build do you play?" }),
-    el("p", {}, build?.skill ? "Your main character plays it. Compare it with others who do on the " : "Your main character's code names no main skill. Choose it on the ", el("a", { href: "/me", textContent: "Characters page" }), "."),
+    el("p", {}, build?.skill ? "Compare those who play it on the " : "Your main character's code names no main skill. Choose it on the ", el("a", { href: "/me", textContent: "Characters page" }), ".",
+      ...(build?.skill && page !== "/" ? [" What they use is on ", el("a", { href: `/${location.search}`, textContent: "its own page" }), "."] : [])),
     full_builds.length ? el("p", {}, `Builds that have one: `, ...full_builds.flatMap((one, index) => [index ? " · " : "", buildLink(page, one)])) : null].filter(Boolean);
 }
 

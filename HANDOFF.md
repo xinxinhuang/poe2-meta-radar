@@ -6,7 +6,7 @@ Written 15 December 2026, 14:45 local time; Step 7 added shortly after; the auto
 
 A personal Path of Exile 2 app that runs on the user's PC. It turns how one build works (Duelist, Master at Arms, Eviscerate / Engage) into a list of drops worth picking up, with the reason and source for each. Facts come first and opinions later.
 
-**Next:** [BUILDS_PLAN.md](BUILDS_PLAN.md), the plan of 16 December for any build instead of only Eviscerate. A0 (MetaRoad removed), L (the published list, read once a day and kept as our own record) and A (any build fits) are done. B to E still need the user's go. `radar/catalog.py` decides which build a character plays, from the game's ids; `radar/published.py` keeps the list. The user said yes on 16 December to reading poebuilds.cc's list page once a day, and only that page.
+**Next:** [BUILDS_PLAN.md](BUILDS_PLAN.md), the plan of 16 December for any build instead of only Eviscerate. A0 (MetaRoad removed), L (the published list, read once a day and kept as our own record) A (any build fits) and B (a basic page for any build) are done. C to E still need the user's go. `radar/catalog.py` decides which build a character plays, from the game's ids; `radar/published.py` keeps the list. `radar/basic.py` makes the page of a build without a file, and `radar/wording.py` finds the game's sentence for a passive's effect. Who counts as another player of a build (within 15 levels or both 85+, this league) and how many it takes for advice (3) are in `radar/character.py` under "Who counts"; a build with a file keeps its older rule. The user said yes on 16 December to reading poebuilds.cc's list page once a day, and only that page.
 
 ## Where it stands
 
@@ -16,7 +16,7 @@ Checked when this was written:
 
 | Check | Result |
 |---|---|
-| Tests | 251 passed (16 December, after step A of BUILDS_PLAN.md) |
+| Tests | 255 passed (16 December, after step B of BUILDS_PLAN.md) |
 | Build record | All 130 claims match game version 1.0.0.4.3 |
 | Exchange prices | 94 hours with trades, newest 15 Dec 13:00, none missing |
 | Scheduled run | The 14:00 run succeeded. The old fixed 08:00/14:00/20:00 schedule has since been replaced by the first-check-then-every-6-hours rule. |

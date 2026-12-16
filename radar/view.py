@@ -183,6 +183,11 @@ def _price(prices_now: dict, item_id: str) -> dict | None:
     return {"id": item_id, "divine": row["divine"], "exalted": row["divine"] * rate if rate else None, "listed": row["listings"]}
 
 
+def plain_id(prices_now: dict, name: str) -> str | None:
+    """A unique's plain version has the shortest id; Runeforged ones are longer."""
+    return min((row["item_id"] for row in prices_now.values() if row["name"] == name), key=len, default=None)
+
+
 def _match(s: Subject, match: finder.Match, level: int, prices_now: dict) -> dict:
     data = {"kind": match.kind, "names": match.names, "text": match.text, "via": match.via, "level": match.item_level,
             "class": match.item_class, "required": None, "bases": [], "price": None, "filter": None, "image": None, "trade": None}

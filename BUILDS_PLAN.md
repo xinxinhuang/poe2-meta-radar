@@ -1,6 +1,6 @@
 # Builds plan: from one build to any build
 
-Written 16 December 2026, revised the same day after a review of the code. Steps A0, L and A were approved on 16 December; the table under Steps says what is done. It replaces Step 10 ("a second build: Cyclone") in [MVP_PLAN.md](MVP_PLAN.md).
+Written 16 December 2026, revised the same day after a review of the code. Steps A0, L, A and B were approved on 16 December; the table under Steps says what is done. It replaces Step 10 ("a second build: Cyclone") in [MVP_PLAN.md](MVP_PLAN.md).
 
 ## The goal
 
@@ -106,6 +106,8 @@ A source may be collected automatically only after `sources.yaml` says so. Recor
 
 "Other characters" means the same build, in the current league: the ones saved on this PC and the published ones the build lists. The page shows how many there are and their levels. Three characters is still a small sample, so it says the count, not just "3 or more". Three level 20 characters must not read as a verdict on a level 96 one, so a character counts towards the table only within 15 levels of yours, or when both are 85 or higher. The others can still be compared by choosing them.
 
+Passives: the game data names an effect (`stun_threshold_+% 20`) but has no sentence for it, and RePoE's file of sentences is empty for this version. The app takes the sentence from an item modifier with the same effect when only one fits, and a keystone's text from the game's glossary. The rest is shown by the files' own name, marked as such. About half of the effects have a sentence so far.
+
 A Path of Building code does not name its league; only a poe.ninja address does. A character without one counts, and is labelled "league unknown".
 
 4. "Find more" lists creators' versions of the same build, each loadable with one press when its card links a code or has a build page, and links to poe.ninja for ladder players. One press fetches one page for one card; it never fetches all of them. The page says how many of its cards can be tried. Most builds will not reach three characters quickly, so the page does not promise it.
@@ -135,7 +137,7 @@ A Path of Building code does not name its league; only a poe.ninja address does.
 | **A0. Remove MetaRoad** (done 16 Dec) | Delete its numbers, its quoted text and the guides that point at it; make the ladder fields optional; record the source as rejected | No MetaRoad numbers, links or guide entries remain, and the "?" panel no longer names it. Yelloxin's page otherwise checks out |
 | **A. Any build fits** (done 16 Dec) | Builds tab; build no longer fixed in the code; builds known by game ids; a character's own build is recognised, with a stored correction; compared with the same build only | lucawzz gets no Eviscerate advice, and Yelloxin still resolves to Eviscerate and keeps every section not from MetaRoad |
 | **L. Keep the list** (done 16 Dec) | With the user's yes: one raw snapshot a day of poebuilds.cc's list; creator id, skill, ascendancy, date and whether a code is linked | A day's page is stored once and read again without adding it twice. A build's first sight is findable by date. No build page is fetched automatically |
-| **B. Basic page** | Made from characters and game data, with the count and levels, working without a build file | lucawzz has a Sunder page without AI, saying it needs more characters |
+| **B. Basic page** (done 16 Dec) | Made from characters and game data, with the count and levels, working without a build file | lucawzz has a Sunder page without AI, saying it needs more characters |
 | **C. Builds overview** | Ascendancy menu, top 3, new/rising, all builds, search, your own first, an address for each build | Two presses from the home page to any listed build. A tie at the cutoff is shown or broken by a written rule. New is not called rising until 14 days of snapshots exist |
 | **D. Find more** | One press loads a creator's version when its card links a code or has a build page; a press fetches one page for one card | A Sunder card with a code loads without pasting anything, and the page says how many of its cards have codes |
 | **E. Analyse** | AI writes the full page, checked against the game's words | A fixed set of at least 30 claims from three builds: 9 of 10 hold up when read by hand, every claim carries evidence, every count carries its characters |

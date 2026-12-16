@@ -491,7 +491,7 @@ function drawPick() {
   const chip = one => el("button", { className: "chip", ariaPressed: String(chosen.has(one.id)), onclick: () => toggle(one.id),
     // With nobody chosen, those who play the same build come back, so the last one stays
     disabled: chosen.has(one.id) && chosen.size === 1 && choices.some(alike) }, `${chosen.has(one.id) ? "✓ " : ""}${one.name}`,
-    el("span", { className: "muted small", textContent: `${one.level}${one.saved ? alike(one) ? "" : `, ${one.skill || "skill not known"}` : `, ${one.skill} creator`}` }));
+    el("span", { className: "muted small", textContent: `${one.level}${one.saved ? alike(one) ? "" : `, ${one.skill || "skill not known"}${one.skill === build.skill ? ` ${one.class}` : ""}` : `, ${one.skill} creator`}` }));
   const offered = choices.filter(one => one.id !== main.id && (one.saved || alike(one))), [same, rest] = [offered.filter(alike), offered.filter(one => !alike(one))];
   $("pick").replaceChildren(el("section", { className: "card" },
     el("div", { className: "pick" },
@@ -712,16 +712,20 @@ function drawWay(step) {
 const tinted = (text, own = false) => text.split(/(-?\d+%)/).map((part, index) => index % 2 ? el(own && index === 1 ? "mark" : "span", { className: "tint", textContent: part }) : part);
 
 function drawNext() {
-  const steps = state.data.next, main = people()[0], { peers, build } = state.data, others = peers.map(index => people()[index]), apart = people().filter((_, index) => index && !peers.includes(index));
+  const steps = state.data.next, main = people()[0], { peers, build, sure } = state.data, others = peers.map(index => people()[index]), few = sure === "few";
+  const apart = people().filter((one, index) => index && !peers.includes(index) && !one.outside), far = people().filter(one => one.outside);
   const what = `${build.skill || "the same skill"} on ${build.where}`;
   // Without anyone who plays the same build there is nothing to learn from, which is not the same as nothing missing
-  const alone = others.length ? null : el("p", {}, el("strong", { textContent: `Needs more characters. ` }), build.skill ? `Nobody beside ${main.name} plays ${what}, so this only shows gaps in its own numbers. Load one or more who do: ` : "Choose the main skill above first. ",
+  const alone = others.length ? null : el("p", {}, el("strong", { textContent: `Needs more characters. ` }), build.skill ? `Nobody ${far.length ? "near enough to" : "beside"} ${main.name} plays ${what}, so this only shows gaps in its own numbers. Load one or more who do: ` : "Choose the main skill above first. ",
     build.skill ? away("https://poe.ninja/poe2/builds", "Find players on poe.ninja") : null);
   const other = apart.length && others.length ? ` ${list(apart.map(one => one.name))} ${apart.length === 1 ? "plays" : "play"} another build, so ${apart.length === 1 ? "that one is" : "those are"} only shown in the tables.` : "";
+  const uncounted = far.length ? ` ${list(far.map(one => `${one.name} ${one.outside}`))}, so only shown in the tables.` : "";
   const from = others.length > 1 ? `A suggestion needs more than half of the ${others.length} others to agree.` : others.length ? `They come from ${others[0].name}.` : "";
-  return el("section", { className: "card" }, el("h2", { textContent: `What ${main.name} could do next` }),
+  return el("section", { className: "card" }, el("h2", { textContent: few ? `How ${main.name} differs from ${list(others.map(one => one.name))}` : `What ${main.name} could do next` }),
     alone,
-    alone ? null : el("p", { className: "muted small", textContent: steps.length ? `In the order we would do it. ${from}${other} For passives, the colour is the kind of point most of them spent. Weapon sets are matched by the weapons in them, as not everyone keeps them in the same set. The moving line on each small map is the way from ${main.name}'s tree, and the number is how many points it takes.` : "Nothing big is missing. The other tabs show the smaller differences." }),
+    few ? el("p", {}, el("strong", { textContent: "Too few for advice. " }), `Apart from gaps in ${main.name}'s own numbers, this is what ${others.length === 1 ? `${others[0].name} has` : "both of them have"} and ${main.name} does not, not what is best. Advice starts at three others.`) : null,
+    far.length && !others.length ? el("p", { className: "muted small", textContent: uncounted.trim() }) : null,
+    alone ? null : el("p", { className: "muted small", textContent: steps.length ? `${few ? "" : `In the order we would do it. ${from}`}${other}${uncounted} For passives, the colour is the kind of point most of them spent. Weapon sets are matched by the weapons in them, as not everyone keeps them in the same set. The moving line on each small map is the way from ${main.name}'s tree, and the number is how many points it takes.` : "Nothing big is missing. The other tabs show the smaller differences." }),
     steps.some(step => step.number) ? kindsKey() : null,
     el("ol", { className: "next" }, ...steps.map(step => el("li", { data: step.element ? { tint: step.element } : {} }, step.element ? sign(step.element) : art(step.url, "passive", step.title),
       el("div", {}, el("strong", {}, ...(step.element ? tinted(step.title) : [step.title])), el("span", { className: "pill", textContent: step.kind }), ...(step.number ? spendOn(passiveOf(step.number)) : []), el("p", {}, ...(step.element ? tinted(step.why, true) : [step.why])),

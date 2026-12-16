@@ -44,6 +44,28 @@
   .route .art { width: 36px; height: 36px; }
   .route .art + .art { margin-left: -20px; }
 
+  /* A build without a file: what the characters here use. It borrows the cards of the ascendancy and the tree. */
+  .basic-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .basic-who { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 10px; }
+  .basic-who li, .set { border: 1px solid var(--border); border-radius: 10px; background: var(--plane); padding: 6px 12px; }
+  .sure { margin-top: 12px; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--wash); border-radius: 0 8px 8px 0; }
+  .sure p:first-child { margin: 0; }
+  .core { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 6px 18px; margin-top: 14px; }
+  .core > .art { width: 92px; height: 92px; }
+  .gems { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 10px 22px; grid-column: 1 / -1; margin-top: 8px; }
+  .gems li { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 10px; align-items: start; }
+  .gems .art { width: 42px; height: 42px; }
+  .gems p { margin: 0; font-size: 13px; color: var(--ink-2); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; margin-top: 12px; }
+  .sets { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin-top: 8px; }
+  .set > div { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
+  .set > strong { color: var(--set); }
+  .set .art { width: 52px; height: 66px; }
+  .effects { margin: 0; }
+  .effects li { font-size: 13px; line-height: 1.5; }
+  .effects .raw { color: var(--ink-2); font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  .asc-point .effects li { font-size: 14px; }
+
   .found { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 6px 14px 12px; margin: -6px 0 20px; max-height: 360px; overflow: auto; }
   .found li { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--grid); }
   .found li .art { width: 44px; height: 44px; }
@@ -129,8 +151,9 @@
   .asc-more .asc-points { margin-top: 6px; }
 
   /* The passive tree. Its board is dark in both themes, like the game's. Gold is for every weapon; each set has its own colour. */
-  .passives { --set0: #8a6410; --set1: #c0392f; --set2: #1c7f45; --set3: #1f6cc4; margin: 0 0 22px; }
-  @media (prefers-color-scheme: dark) { .passives { --set0: #f2c14e; --set1: #ff7a6b; --set2: #5ed08b; --set3: #62b0ff; } }
+  .passives, .set { --set0: #8a6410; --set1: #c0392f; --set2: #1c7f45; --set3: #1f6cc4; }
+  .passives { margin: 0 0 22px; }
+  @media (prefers-color-scheme: dark) { .passives, .set { --set0: #f2c14e; --set1: #ff7a6b; --set2: #5ed08b; --set3: #62b0ff; } }
   .tree-keys { display: grid; gap: 16px; min-width: 0; }
   .tree-set { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding-bottom: 4px; border-bottom: 2px solid var(--set); }
   .tree-set strong { color: var(--set); }
@@ -186,7 +209,7 @@
     <nav aria-label="Pages"><a href="/" aria-current="page">Builds</a><a href="/items">Items</a><a href="/prices">Prices</a><a href="/me">Characters</a></nav>
   </header>
   <p class="summary" id="summary"></p>
-  <section class="card" id="basic" hidden></section>
+  <div id="basic" hidden></div>
   <div id="content" hidden>
     <section class="player" id="player" aria-label="Your level"></section>
     <section class="card ascendancy" id="ascendancy" aria-labelledby="asc-title">
@@ -502,16 +525,19 @@ function drawPassives(index = state.tree, focus = false) {
   const tree = treeAt(), keys = keyPassives();
   $("tree-picker").replaceChildren(...passives.trees.map((other, number) => el("button", { type: "button", className: "asc-choice", ariaPressed: String(number === state.tree),
     onclick: () => { closeAbout(); drawPassives(number, true); } }, el("strong", { textContent: other.name }), el("span", { className: "muted small", textContent: `level ${other.level}` }))));
-  $("tree-note").textContent = `${tree.url ? tree.note : "One of the characters you saved."} Press a number to see what it does.`;
+  $("tree-note").textContent = `${tree.url ? tree.note : "One of the characters you saved."} Press a number to see what it does.${state.build.basic ? freeNotable(state.tree) : ""}`;
 
   const group = (set, holds, count) => {
     const here = keys.filter(({ taken }) => taken.set === set);
-    return here.length ? el("div", { data: { set: colourOf(set) } },
+    // A basic page lists everything anyone took, so what this one did not take is folded away
+    const box = (...parts) => set === null && state.build.basic ? el("details", { data: { set: "none" } }, el("summary", { textContent: `Taken by others only (${here.length})` }), parts[1])
+      : el("div", { data: { set: colourOf(set) } }, ...parts);
+    return here.length ? box(
       el("div", { className: "tree-set" }, el("strong", { textContent: set === null ? "Not in this tree" : setName(set) }), el("span", { className: "muted small", textContent: [holds, count].filter(Boolean).join(" · ") })),
       el("ul", {}, ...here.map(({ node, index }) => {
         const row = opener("tree-key", node.name, undefined, () => { lightPassive(node.number); return aboutPassive(index); }, el("span", { className: "tree-number", textContent: index + 1 }),
           art(node.url, node.kind === "keystone" ? "keystone" : "passive", node.name),
-          el("span", {}, el("strong", { textContent: node.name }), marked(node.gives, node.highlights)));
+          el("span", {}, el("strong", { textContent: node.name }), state.build.basic ? usedBy(node.who) : null, gives(node)));
         row.dataset.number = node.number;
         row.addEventListener("mouseenter", () => { if (!opened) lightPassive(node.number); });
         row.addEventListener("mouseleave", () => { if (!opened) lightPassive(null); });
@@ -542,13 +568,13 @@ function drawAmulet() {
 }
 
 function aboutPassive(index) {
-  const node = state.build.passives.nodes[index], trees = state.build.passives.trees;
+  const node = state.build.passives.nodes[index], trees = state.build.passives.trees, basic = state.build.basic;
   return [el("div", { className: "pictures" }, art(node.url, "passive", node.name)),
     el("div", { className: "asc-titleline" }, el("span", { className: "asc-kind", textContent: node.kind === "keystone" ? "Keystone" : "Notable passive" }),
-      el("span", { className: "small muted", textContent: `Taken by ${node.taken.filter((taken, number) => trees[number].url && taken.set !== null).length} of ${trees.filter(tree => tree.url).length} builds` })),
-    el("h2", { textContent: node.name }), marked(node.gives, node.highlights), el("p", { className: "muted", textContent: node.because }),
+      el("span", { className: "small muted", textContent: basic ? `Taken by ${list(node.who.map(at => basic.people[at].name))}` : `Taken by ${node.taken.filter((taken, number) => trees[number].url && taken.set !== null).length} of ${trees.filter(tree => tree.url).length} builds` })),
+    el("h2", { textContent: node.name }), gives(node), el("p", { className: "muted", textContent: node.because }),
     ...bullets("Where it is", node.taken.map((taken, number) => `${trees[number].name}: ${taken.set === null ? "" : `${setName(taken.set)}, `}${inWords(taken)}`)),
-    node.told_by ? line(node.told_by, "small muted") : null, untested(node.untested), proof(node.sources)];
+    node.told_by ? line(node.told_by, "small muted") : null, untested(node.untested), basic ? null : proof(node.sources)];
 }
 
 function aboutAmulet() {
@@ -725,7 +751,7 @@ function light({ step = -1, way = null, route = null, link = null } = {}) {
     }
   }
   drawLinks();
-  history.replaceState(null, "", onRoute ? `#route=${route + 1}` : step < 0 ? location.pathname : `#step=${step + 1}${way === null ? "" : `&way=${way + 1}`}`);
+  history.replaceState(null, "", onRoute ? `#route=${route + 1}` : step < 0 ? location.pathname + location.search : `#step=${step + 1}${way === null ? "" : `&way=${way + 1}`}`);
 }
 
 // Everything that can be searched: what is on the map, then the items the build looks for
@@ -798,15 +824,89 @@ function search() {
 }
 
 // Fetches the build for your level and draws it all. Also runs each time a dial changes.
+// --- A build without a file: what the characters here use, in the game's own words, without advice ---
+const usedBy = who => {
+  const { people } = state.build.basic;
+  return people.length < 2 ? null : el("span", { className: "pill", textContent: who.length === people.length ? `All ${people.length}` : who.length === 1 ? people[who[0]].name : `${who.length} of ${people.length}` });
+};
+// An effect we hold no sentence for is shown by the name the game's files use, never in words of our own
+const effects = lines => el("ul", { className: "effects" }, ...lines.map(({ text, game }) => el("li", { className: game ? "" : "raw", textContent: text })));
+const gives = node => node.lines ? effects(node.lines) : marked(node.gives, node.highlights);
+const freeNotable = at => state.build.basic.people[at].instilled ? ` Its amulet gives ${state.build.basic.people[at].instilled} for free.` : "";
+const outward = (href, text) => el("a", { href, target: "_blank", rel: "noopener noreferrer", textContent: `${text} ↗` });
+const toCharacters = text => el("a", { href: "/me", textContent: text });
+
+function drawBasic() {
+  const { basic, build } = state.build, { people } = basic, [lead, ...others] = people, card = (...parts) => el("section", { className: "card" }, ...parts);
+  const what = `${build.skill} on ${build.where}`;
+  const more = () => ["Find others with ", outward("https://poe.ninja/poe2/builds", "poe.ninja’s builds"), `: pick ${build.where} and ${build.skill}, open a player, and load them on the `, toCharacters("Characters page"), "."];
+  const sure = {
+    none: [el("p", {}, el("strong", { textContent: "Needs more characters. " }), `Only ${lead.name} plays ${what} here, so this page shows what ${lead.name} uses and gives no advice.`), el("p", { className: "small" }, ...more())],
+    few: [el("p", {}, el("strong", { textContent: "Too few for advice. " }), `Beside ${lead.name}, only ${list(others.map(one => one.name))} ${others.length === 1 ? "plays" : "play"} ${what} here. You can see where they differ, not what is best. Advice starts at three others.`), el("p", { className: "small" }, ...more())],
+    enough: [el("p", {}, el("strong", { textContent: `${others.length} others to learn from. ` }), "That is still a small sample. What more than half of them do and ", `${lead.name} does not is on the `, toCharacters("Characters page"), ".")],
+  }[basic.sure];
+  const head = card(
+    el("div", { className: "basic-head" }, el("span", { className: "pill accent", textContent: "Basic page" }),
+      el("span", { className: "muted small", textContent: `Made from ${people.length === 1 ? "one character" : `${people.length} characters`} and the game’s own files, without AI. It shows what they use, not why.` })),
+    el("div", { className: "sure" }, ...sure),
+    el("ul", { className: "basic-who small", ariaLabel: "Characters this page is made from" }, ...people.map(one => el("li", {}, one.url ? outward(one.url, one.name) : el("strong", { textContent: one.name }), ` level ${one.level}`,
+      one.league === "unknown" ? el("span", { className: "muted", textContent: ", league unknown" }) : null))),
+    basic.apart.length ? el("p", { className: "muted small", textContent: `Not counted: ${list(basic.apart.map(one => `${one.name} ${one.why}`))}.` }) : null,
+    basic.elsewhere.length ? el("p", { className: "muted small" }, `Same skill, other ascendancy: ${list(basic.elsewhere.map(one => `${list(one.names)} (${one.where})`))}. Compare their gems and gear on the `, toCharacters("Characters page"), ". Their ascendancy points say nothing about this build.") : null,
+    basic.videos.length ? el("details", {}, el("summary", { textContent: `${basic.videos.length} ${basic.videos.length === 1 ? "creator has" : "creators have"} published this build` }),
+      el("ul", { className: "links" }, ...basic.videos.map(one => el("li", {}, outward(one.url, one.title), line(`${one.name}, ${new Date(`${one.published}T12:00`).toLocaleDateString("en", { day: "numeric", month: "short" })}`, "muted")))),
+      el("p", { className: "muted" }, "As listed by ", outward("https://www.poebuilds.cc/poe2/skills", "poebuilds.cc"), ". Nothing on this page comes from these videos.")) : null);
+
+  const main = basic.skills.find(skill => skill.main), rest = basic.skills.filter(skill => skill !== main);
+  const gem = one => el("li", {}, art(one.url, "support", one.name), el("div", {}, el("strong", { textContent: one.name }), " ", usedBy(one.who), el("p", { textContent: one.says })));
+  const aboutSkill = skill => [figures([{ url: skill.url, kind: "skill", name: skill.name }]), el("h2", { textContent: skill.name }), usedBy(skill.who), el("p", { textContent: skill.says }),
+    skill.gems.length ? el("h4", { textContent: "Supported by" }) : null, skill.gems.length ? el("ul", { className: "gems" }, ...skill.gems.map(gem)) : null];
+  const skills = card(el("h2", { textContent: "Skills" }),
+    main ? el("div", { className: "core" }, art(main.url, "skill", main.name), el("div", {}, line("The skill this build is about", "muted small"), el("h3", {}, main.name, " ", usedBy(main.who)), el("p", { textContent: main.says })),
+      main.gems.length ? el("ul", { className: "gems", ariaLabel: `Gems that support ${main.name}` }, ...main.gems.map(gem)) : null) : null,
+    rest.length ? el("h4", { textContent: "Used beside it. Press one to see what it does and what supports it." }) : null,
+    el("div", { className: "tiles" }, ...rest.map(skill => opener("tile", skill.name, undefined, () => aboutSkill(skill), art(skill.url, "skill", skill.name),
+      el("span", {}, line(skill.name), line(skill.gems.length ? `${skill.gems.length} ${skill.gems.length === 1 ? "support" : "supports"}` : "No supports", "muted"), usedBy(skill.who))))));
+
+  const held = people.some(one => one.weapons.length) ? card(el("h2", { textContent: "Weapons" }), ...people.flatMap(one => [
+    people.length > 1 ? el("h4", { textContent: one.name }) : null,
+    el("div", { className: "sets" }, ...one.weapons.map(({ number, items }) => el("div", { className: "set", data: { set: number } }, el("strong", { textContent: `Weapon set ${number}` }),
+      ...items.map(item => el("div", {}, art(item.url, item.kind, item.name), el("span", {}, line(item.name), line([item.base !== item.name && item.base, item.dps && `${item.dps.toLocaleString("en")} DPS`].filter(Boolean).join(", "), "muted small")))))))])
+    .filter(Boolean)) : null;
+
+  const aboutUnique = one => [figures([{ url: one.url, kind: "unique", name: one.name }]), line(one.base, "muted small"), el("h2", { textContent: one.name }), usedBy(one.who),
+    one.price ? el("p", { textContent: `About ${money(one.price)}, ${one.price.listed.toLocaleString("en")} listed` }) : null,
+    el("h4", { textContent: "What it gives" }), effects(one.lines.map(text => ({ text, game: true }))), el("div", { className: "trade" }, tradeLink(one.trade, one.name, one.name))];
+  const uniques = basic.uniques.length ? card(el("h2", { textContent: "Uniques" }), el("div", { className: "tiles" }, ...basic.uniques.map(one =>
+    opener("tile", one.name, undefined, () => aboutUnique(one), art(one.url, "unique", one.name), el("span", {}, line(one.each > 1 ? `${one.name} ×${one.each}` : one.name),
+      one.price ? line(`about ${money(one.price)}`, "muted") : null, usedBy(one.who)))))) : null;
+
+  const ascendancy = basic.ascendancy.length ? card(el("h2", { textContent: `${build.where} points` }),
+    el("p", { className: "muted small", textContent: "The large points, not in the order to take them." }),
+    el("ul", { className: "asc-points" }, ...basic.ascendancy.map(point => el("li", { className: "asc-point" },
+      el("div", { className: "asc-open" }, art(point.url, "passive", point.name), el("span", { className: "asc-open-copy" }, el("strong", { textContent: point.name }), usedBy(point.who))),
+      point.lines.length ? effects(point.lines) : el("p", { className: "muted", textContent: "Opens a choice of other points." }))))) : null;
+
+  const raw = [...basic.ascendancy, ...state.build.passives.nodes].some(node => node.lines.some(one => !one.game));
+  $("basic").replaceChildren(...[head, skills, held, uniques, ascendancy, raw ? el("p", { className: "muted small summary" }, el("span", { className: "effects" }, el("span", { className: "raw", textContent: "Text like this: 20" })),
+    " is the name the game’s files use for an effect. We have no player wording for it yet, so it is shown as it is.") : null].filter(Boolean));
+}
+
 async function load() {
   const mine = turn, build = await loadBuild();
   if (build.passives) state.layout ??= await fetch("/api/tree").then(answer => answer.ok ? answer.json() : null);
   if (mine !== turn) return;  // the level changed again meanwhile
   state.build = build;
-  $("basic").hidden = build.build?.full;
-  $("content").hidden = !build.build?.full;
-  if (!build.build?.full) return $("basic").replaceChildren(...noPage("/", build, "no page of its own"));
+  const full = Boolean(build.build?.full);
+  $("basic").hidden = full;
+  $("content").hidden = !full && !build.basic;
+  if (!full) for (const part of $("content").children) part.hidden = part.id !== "footer";     // the rest needs a build file; the tree shows itself
+  if (!full && !build.basic) return $("basic").replaceChildren(el("section", { className: "card" }, ...noPage("/", build, "no page of its own")));
   hideAbout();
+  if (!full) {
+    drawBasic();
+    return drawPassives();
+  }
   showPlayer(build.player, reload);
   $("summary").textContent = build.summary;
   $("questions").replaceChildren(...build.questions.map(text => el("li", { textContent: text })));
@@ -831,9 +931,10 @@ const reload = reloader(() => state.build.player, load);
     const wanted = new URLSearchParams(location.hash.slice(1));
     await load();
     document.title = `${state.build.build?.skill || "Builds"}, POE2 Meta Radar`;
-    if (!state.build.build?.full) return;
-    $("find").addEventListener("input", search);
     const build = state.build;
+    if (build.passives) watchTree(drawTree);
+    if (!build.build?.full) return;
+    $("find").addEventListener("input", search);
     const step = wanted.get("step") - 1, way = wanted.get("way") - 1, route = wanted.get("route") - 1;
     const station = document.querySelector(`.station[data-step="${step}"]`);
     const linked = build.routes[route] ? $("routes").children[route] : station?.querySelectorAll(".tile")[way] || station?.querySelector(".node");
@@ -847,7 +948,6 @@ const reload = reloader(() => state.build.player, load);
       linked.click();
     }
     new ResizeObserver(drawLinks).observe($("stations"));
-    watchTree(drawTree);
   } catch (error) { loadFailed(error); }
 })();
 </script>

@@ -1,5 +1,6 @@
 import json
 import sqlite3
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -30,7 +31,8 @@ class FakeSite:
 
     def __init__(self, markets=(), unfinished=(), uniques=None, broken=()):
         self.markets, self.unfinished, self.uniques, self.broken = list(markets), set(unfinished), uniques, set(broken)
-        self.asked, self.raw_dir = [], Path("no-such-folder")
+        self.asked, self._folder = [], tempfile.TemporaryDirectory()
+        self.raw_dir = Path(self._folder.name)
 
     def fetch(self, source, path="", params=None, keep=True):
         self.asked.append(path)

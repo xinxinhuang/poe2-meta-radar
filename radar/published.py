@@ -144,3 +144,18 @@ def first_seen(db: sqlite3.Connection, ascendancy: str, skill: str) -> str | Non
     return db.execute(
         """SELECT min(first_seen) FROM published_videos JOIN published_skills USING (source, video)
            WHERE ascendancy = ? AND skill = ?""", (ascendancy, skill)).fetchone()[0]
+
+
+def creators(db: sqlite3.Connection, ascendancy: str, skill: str) -> list[dict]:
+    """Who has published this build, the newest first, each with their latest video. The list writes Master-at-Arms where the game
+    has Master at Arms."""
+    def plain(name: str | None) -> str:
+        return re.sub(r"[\W_]", "", (name or "").lower())
+
+    latest: dict[str, dict] = {}
+    for row in db.execute("""SELECT creator, creator_name, title, video, published, ascendancy FROM published_videos JOIN published_skills USING (source, video)
+                             WHERE skill = ? COLLATE NOCASE ORDER BY published DESC, video""", (skill,)):
+        if plain(row["ascendancy"]) == plain(ascendancy):
+            latest.setdefault(row["creator"], {"name": row["creator_name"], "title": row["title"], "published": row["published"],
+                                               "url": f"https://www.youtube.com/watch?v={row['video']}"})
+    return list(latest.values())

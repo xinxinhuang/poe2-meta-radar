@@ -196,7 +196,8 @@ def test_only_the_same_build_gives_advice(client, monkeypatch, tmp_path):  # noq
     second = keep("Mace two", "Sunder", "Leap", nodes="1,2,4")
     group = compare(sunder)
     assert [one["name"] for one in group["people"]] == ["Mace", "Mace two"]
-    assert [step["title"] for step in group["next"]] == ["Add Leap", "Take Overwhelm"]
+    assert [step["title"] for step in group["next"]] == ["Leap", "Overwhelm"]      # one other shows a difference, not advice
+    assert (group["sure"], mine["sure"], alone["sure"]) == ("few", "enough", "none") and group["next"][0]["why"].startswith("Mace two uses it")
     assert compare(sunder, second, evis)["next"] == group["next"]
 
     # What Path of Building says is a guess, which you can correct. Loading the character again keeps the correction.

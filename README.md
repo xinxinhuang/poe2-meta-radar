@@ -18,7 +18,7 @@ Run these from this folder:
 | `.venv\Scripts\python -m radar status` | Shows recent runs and any gaps in the price history |
 | `.venv\Scripts\python -m radar backup` | Makes today's snapshot of the database |
 | `.venv\Scripts\python -m radar price "Divine Orb"` | Shows the latest price, its source and its time |
-| `.venv\Scripts\python -m radar web` | Opens http://localhost:8810 with four pages: Builds (how your main character's build works, when it has a page: pick an ascendancy for its path, key stats and most-used points, click any picture for details, with a search box and trade site links), Items (check a drop, browse what the build wants), Prices, and Characters (your characters beside others). Set your level on the first two, and lists and trade searches only show what you can use. Ctrl+C stops it. |
+| `.venv\Scripts\python -m radar web` | Opens http://localhost:8810 with four pages: Builds (how your main character's build works. A build without a page of its own gets a basic one: what the characters you loaded use and share, without AI or advice. On a full page: pick an ascendancy for its path, key stats and most-used points, click any picture for details, with a search box and trade site links), Items (check a drop, browse what the build wants), Prices, and Characters (your characters beside others). Set your level on the first two, and lists and trade searches only show what you can use. Ctrl+C stops it. |
 | `.venv\Scripts\python -m pytest` | Runs the tests |
 
 ## Scheduled runs
@@ -65,7 +65,7 @@ Choose a main character, then press as many others as you like to put them besid
   - Drag a modifier onto your own item (or click it) to plan a better one. It takes the place of a prefix or suffix, and "Find this" searches for the result. ★ marks a must-have.
   - Drop a modifier on one that is already in the plan (or click "+ or") when either of them will do. The search then needs one of the two.
 
-Saved characters also appear on the passive tree of their build's page. A build is a main skill on an ascendancy; suggestions come only from characters that play the same one as yours. If Path of Building names the wrong main skill, pick the right one on the Characters page.
+Saved characters also appear on the passive tree of their build's page. A build is a main skill on an ascendancy; suggestions come only from characters that play the same one as yours. For a build without a page of its own it takes three others, in this league and within 15 levels of yours (or both 85 or higher); with one or two you see the differences. If Path of Building names the wrong main skill, pick the right one on the Characters page.
 
 Characters are kept in `data/characters` on this PC, one file each. GGG is not taking new apps for its own sign-in at the moment, which is why the app cannot fetch your character itself.
 

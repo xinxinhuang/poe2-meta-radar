@@ -12,7 +12,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import art, builds, catalog, character, gear, levels, neversink, prices, view
+from . import art, basic, builds, catalog, character, gear, levels, neversink, prices, view
 from . import db as database
 from .collector import Collector, SourceStopped
 from .paths import ART_DIR, BUILDS_DIR, CHARACTERS_DIR, DATA_DIR, DB_FILE, SOURCES_FILE
@@ -143,8 +143,8 @@ Address = Annotated[str, Query(alias="build", max_length=200)]     # see catalog
 
 
 @app.get("/api/build")
-def build(address: Address = "", you: str = "", mine: Mine = None, ahead: Ahead = 2) -> dict:
-    """A build's page. One without a file has only its name, and everything that does not depend on a build."""
+def build(tasks: BackgroundTasks, address: Address = "", you: str = "", mine: Mine = None, ahead: Ahead = 2) -> dict:
+    """A build's page. One without a file gets a basic page, from the characters here that play it."""
     with closing(database.connect(DB_FILE)) as db:
         known = known_builds(db)
         one = known.asked(address, you)
@@ -153,6 +153,10 @@ def build(address: Address = "", you: str = "", mine: Mine = None, ahead: Ahead 
         home = catalog.of_build(db, asked.version, full[1]) if full else one
         alike = [side.tree for side in known.saved if home and catalog.fits(home, side.playing(asked))]
         found = view.overview(for_player(asked, mine, ahead), asked=levels.Player(mine, ahead) if mine else None, saved=alike)
+        if one and not full:
+            main = known.main(you)
+            found |= basic.page(asked, one, known.saved, main.id if main else "")
+            fetch_missing(tasks, asked, [side for side in known.saved if side.playing(asked).same_as(one)])
         return {**found, **known.facts(one)}
 
 
@@ -209,6 +213,14 @@ def missing_pictures(asked: view.Subject, people: list[character.Side]) -> list[
     return [path for path in wanted if path not in known and not art.file_of(ART_DIR, path).exists()]
 
 
+def fetch_missing(tasks: BackgroundTasks, asked: view.Subject, people: list[character.Side]) -> bool:
+    """Get the pictures we lack once the page has its answer. Returns whether any are on their way."""
+    if missing := missing_pictures(asked, people):
+        _asked.update(missing)
+        tasks.add_task(fetch_pictures, missing, asked.version)
+    return bool(missing) or _fetching.locked()
+
+
 AHEAD = 2   # levels above yours that gear searches may include
 
 
@@ -228,14 +240,11 @@ def compare(tasks: BackgroundTasks, you: str = "", beside: Annotated[list[str], 
         asked = subject(db, full, with_filter=False)
         others = [everyone[id] for id in dict.fromkeys(beside) if id in everyone and id != main.id]
         others = others or [side for side in followed if side.id != main.id and full and side.build is full[1]]
-        others = others or [side for side in known.saved if side.id != main.id and side.playing(asked).same_as(plays)]
+        others = others or [side for side in known.saved if side.id != main.id and side.playing(asked).same_as(plays) and (full or not character.outside(asked, side, main))]
         people = [main, *others]
         found = {**known.facts(plays), "choices": character.choices(asked, list(everyone.values())), "plays": main.plays,
                  "own_skills": list({skill.name: {"id": skill.id, "name": skill.name} for skill in main.character.skills}.values())}
-        if missing := missing_pictures(asked, people):
-            _asked.update(missing)
-            tasks.add_task(fetch_pictures, missing, asked.version)
-        return {**found, "reach": main.character.level + AHEAD, "fetching": bool(missing) or _fetching.locked(),
+        return {**found, "reach": main.character.level + AHEAD, "fetching": fetch_missing(tasks, asked, people),
                 **character.compare(for_player(asked, main.character.level, AHEAD), people)}
 
 

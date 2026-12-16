@@ -7,6 +7,7 @@ import binascii
 import hashlib
 import json
 import re
+import sqlite3
 import zlib
 from collections import Counter
 from collections.abc import Callable
@@ -359,6 +360,33 @@ def remove(folder: Path, id: str) -> None:
             file.unlink()
 
 
+# --- Who counts ---
+
+NEAR = 15                # levels apart that still compare
+SETTLED = 85             # from here on, characters are far enough along to compare with each other
+ENOUGH = 3               # fewer others than this show differences, not advice
+
+
+def league(s: view.Subject, side: Side) -> str:
+    """Only a page on poe.ninja says which league a character is in: "current", "other" or "unknown"."""
+    found = re.search(r"poe\.ninja/poe2/builds/([\w-]+)", side.url)
+    if not found:
+        return "unknown"
+    return "current" if found.group(1).lower().startswith(re.sub(r"\W", "", s.league.lower())) else "other"
+
+
+def outside(s: view.Subject, side: Side, main: Side) -> str:
+    """Why someone who plays the same build still says little about the main character, or nothing when they count."""
+    theirs, yours = side.character.level, main.character.level
+    if league(s, side) == "other":
+        return "is from another league"
+    return "" if abs(theirs - yours) <= NEAR or min(theirs, yours) >= SETTLED else f"is level {theirs}, too far from level {yours}"
+
+
+def sureness(others: int) -> str:
+    return "enough" if others >= ENOUGH else "few" if others else "none"
+
+
 # --- Comparing ---
 
 def as_tree(character: Character, name: str) -> builds.Tree:
@@ -409,6 +437,12 @@ def _ascendancy(s: view.Subject, one: Character) -> list[dict]:
     path = next((a for a in s.build.ascendancies if a.id == one.ascendancy_id), None)
     return [{"name": point.name, "passive": point.passive, "have": point.passive in taken, "because": point.because}
             for point in path.points if not point.skip] if path else []
+
+
+def ascendancy_points(s: view.Subject) -> list[sqlite3.Row]:
+    """The large points of every ascendancy. The small ones between them and the place each one starts are named as such in their ids."""
+    return s.db.execute("""SELECT a.number, a.id, t.name, t.text FROM ascendancy_nodes a JOIN game_texts t ON t.version = a.version AND t.kind = 'passive' AND t.id = a.id
+                           WHERE a.version = ? AND t.name != '' AND a.id NOT LIKE '%Small%' AND a.id NOT LIKE '%Start%'""", (s.version,)).fetchall()
 
 
 def _same_sets(s: view.Subject, you: Character, other: Character) -> dict[int, int]:
@@ -569,9 +603,10 @@ def _points(people: list[Character], resistances: list[list[float]]) -> list[dic
 PASSIVES_SUGGESTED = 4
 
 
-def _next_steps(s: view.Subject, people: list[Side], peers: list[int], passives: list[dict], published: bool, places: list[dict]) -> list[dict]:
+def _next_steps(s: view.Subject, people: list[Side], peers: list[int], passives: list[dict], published: bool, places: list[dict], advise: bool) -> list[dict]:
     """What the main character could change, most important first. Only those who play the same build (`peers`) count. It takes
-    more than half of them to suggest something, and each line says how many of them it comes from."""
+    more than half of them to suggest something, and each line says how many of them it comes from. Without `advise` there are too few
+    of them for that, so each line only says what they have that the main character does not."""
     you, others = people[0].character, [people[index] for index in peers]
     characters, many = [side.character for side in others], len(others)
     steps: list[dict] = []
@@ -583,7 +618,12 @@ def _next_steps(s: view.Subject, people: list[Side], peers: list[int], passives:
     def they(count: int, several: str, one: str) -> str:
         if many == 1:
             return f"{others[0].name} {one}"
+        if not advise:
+            return f"{view.list_names([other.name for other in others])} {several}"
         return f"{f'{count} of {many}' if count < many else 'Both' if many == 2 else f'All {many}'} {several}"
+
+    def title(does: str, what: str) -> str:
+        return f"{does} {what}" if advise else what
 
     def common(names: list[list[str]]) -> list[tuple[str, int]]:
         """What more than half of them have, the most shared first."""
@@ -608,15 +648,15 @@ def _next_steps(s: view.Subject, people: list[Side], peers: list[int], passives:
     for name, count in skills:
         if name not in own:
             picture = art.find(s.db, s.version, ids[name])
-            add("Skill", f"Add {name}", f"{they(count, 'use', 'uses')} it, and you do not have it.", ids[name],
+            add("Skill", title("Add", name), f"{they(count, 'use', 'uses')} it, and you do not have it.", ids[name],
                 trade=view._trade(s, picture.kind, picture.name, picture.gem) if picture else None)
     latest = {row["item_id"]: row for row in prices.find_uniques(s.db, s.league, "")}
     for name, count in common([one.uniques for one in characters]):
         wanted = min(one.uniques.count(name) for one in characters if name in one.uniques)
         if (short := wanted - you.uniques.count(name)) > 0:
-            cheapest = min((row["item_id"] for row in latest.values() if row["name"] == name), key=len, default=None)
+            cheapest = view.plain_id(latest, name)
             base = finder.unique_base_name(s.db, name)
-            add("Gear", f"Get {name}" + (f", {short} of them" if short > 1 else ""),
+            add("Gear", title("Get", name) + (f", {short} of them" if short > 1 else ""),
                 f"{they(count, 'wear', 'wears')} {'two' if wanted == 2 else 'one'}. You have {you.uniques.count(name) or 'none'}."
                 + (f" It is {'an' if base[0] in 'AEIOU' else 'a'} {base}." if base else ""), name,
                 trade=view._trade(s, "unique", name), price=view._price(latest, cheapest) if cheapest else None)
@@ -627,7 +667,7 @@ def _next_steps(s: view.Subject, people: list[Side], peers: list[int], passives:
     taken = {node["number"]: len({*node["who"]} & {*peers}) for node in passives}
     lacking = [node for node in passives if node["who"][0] != 0 and node["points"] is not None and taken[node["number"]] * 2 > many]
     for node in sorted(lacking, key=lambda node: (-taken[node["number"]], node["kind"] == "keystone", node["points"]))[:PASSIVES_SUGGESTED]:
-        steps.append({"kind": "Passive", "title": f"Take {node['name']}", "why": f"{they(taken[node['number']], 'take', 'takes')} it. {node['gives']} {node['because']}".strip(),
+        steps.append({"kind": "Passive", "title": title("Take", node["name"]), "why": f"{they(taken[node['number']], 'take', 'takes')} it. {node['gives']} {node['because']}".strip(),
                       "url": node["url"], "points": node["points"], "number": node["number"]})
     amulet = s.build.passives.amulet if published and s.build.passives else None
     shared = common([[one.instilled] for one in characters if one.instilled])
@@ -635,12 +675,12 @@ def _next_steps(s: view.Subject, people: list[Side], peers: list[int], passives:
         name = amulet.name if amulet else shared[0][0]
         row = s.db.execute("SELECT id FROM passive_nodes WHERE version = ? AND name = ?", (s.version, name)).fetchone()
         if you.instilled != name:
-            add("Amulet", f"Instill {name} on your amulet", (f"Yours has {you.instilled}. " if you.instilled else "Your amulet has no free notable yet. ")
+            add("Amulet", title("Instill", name) + " on your amulet" * advise, (f"Yours has {you.instilled}. " if you.instilled else "Your amulet has no free notable yet. ")
                 + (amulet.gives if amulet else f"{they(shared[0][1], 'have', 'has')} it."), row["id"] if row else None)
     for name, count in skills:
         linked = common([[support.name for skill in one.skills if skill.name == name for support in skill.supports] for one in characters])
         if name in own and (gone := [support for support, _ in linked if support not in {gem.name for gem in own[name].supports}]):
-            add("Support gem", f"Support {name} with {view.list_names(gone)}", f"{they(dict(linked)[gone[-1]], 'link', 'links')} {'this' if len(gone) == 1 else 'these'}.", ids[name])
+            add("Support gem", f"Support {name} with {view.list_names(gone)}" if advise else f"{name} with {view.list_names(gone)}", f"{they(dict(linked)[gone[-1]], 'link', 'links')} {'this' if len(gone) == 1 else 'these'}.", ids[name])
     return steps
 
 
@@ -664,6 +704,7 @@ def wanted_pictures(s: view.Subject, characters: list[Character]) -> list[str]:
     found = [art.find(s.db, s.version, gem.id) for one in characters for skill in one.skills for gem in (skill, *skill.supports)]
     found += [art.find(s.db, s.version, row["id"]) for row in s.db.execute("SELECT number, id FROM passive_nodes WHERE version = ? AND kind IN ('notable', 'keystone')", (s.version,))
               if any(row["number"] in one.passives for one in characters)]
+    found += [art.find(s.db, s.version, node["id"]) for node in ascendancy_points(s) if any(node["number"] in one.passives for one in characters)]
     found += [gear.picture(s, item) for one in characters for item in one.gear.values()]
     found += [pic for one in characters for item in one.gear.values() for pic in gear.socket_pictures(s, item)]
     return list(dict.fromkeys(_gem_art(picture) for picture in found if picture and picture.path))
@@ -683,10 +724,14 @@ def choices(s: view.Subject, sides: list[Side]) -> list[dict]:
 
 def compare(s: view.Subject, people: list[Side]) -> dict:
     """The first character, yours, beside any number of others. Every list below is in the order of `people`. Those who play another
-    build are shown beside you, but only those who play the same one (`peers`) decide what is suggested."""
+    build are shown beside you, but only those who play the same one (`peers`) decide what is suggested. A build without a file has
+    nobody but its players to go by, so there they must also be near your level and in this league."""
     characters = [side.character for side in people]
     yours = people[0].playing(s)
     peers = [index for index, side in enumerate(people) if index and ((plays := side.playing(s)).same_as(yours) or side.build and catalog.fits(plays, yours))]
+    basic = s.build.key is None
+    why = {index: outside(s, people[index], people[0]) for index in peers} if basic else {}
+    peers = [index for index in peers if not why.get(index)]
     passives = _passives(s, characters, peers)
     paths = [_ascendancy(s, one) if one.ascendancy_id == characters[0].ascendancy_id else None for one in characters]
     published = any(not people[index].saved_at for index in peers)
@@ -694,7 +739,8 @@ def compare(s: view.Subject, people: list[Side]) -> dict:
     places = _sources(every)
     resistances = [[_resistance(one, stat, own[name]) for stat, name in RESISTANCES.items()] for one, own in zip(characters, every)]
     return {
-        "people": [_about(side) for side in people], "peers": peers,
+        "people": [_about(side) | {"outside": why.get(index, "")} for index, side in enumerate(people)], "peers": peers,
+        "sure": sureness(len(peers)) if basic else "enough" if peers else "none",
         "points": _points(characters, resistances),
         "numbers": [{"name": name, "unit": unit, "values": [round(one.stats[stat]) if stat in one.stats else None for one in characters],
                      "notes": [one.main_skill if stat == DAMAGE and stat in one.stats else "" for one in characters]}
@@ -703,7 +749,7 @@ def compare(s: view.Subject, people: list[Side]) -> dict:
             "notes": ["" if stat in one.stats else "From its gear and passives" for one in characters]}
            for index, (stat, name) in enumerate(RESISTANCES.items())],
         "resistances": places,
-        "next": _next_steps(s, people, peers, passives, published, _sources([every[0], *(every[index] for index in peers)])),
+        "next": _next_steps(s, people, peers, passives, published, _sources([every[0], *(every[index] for index in peers)]), not basic or len(peers) >= ENOUGH),
         "ascendancy": [{"name": point["name"], "have": [path[index]["have"] if path else None for path in paths]} for index, point in enumerate(paths[0])],
         "passives": passives,
         "skills": _skills(s, characters),
