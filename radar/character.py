@@ -17,7 +17,7 @@ from functools import cache, cached_property
 from pathlib import Path
 from xml.etree import ElementTree
 
-from . import art, builds, catalog, finder, gear, prices, trade, view
+from . import art, builds, catalog, finder, gear, prices, published, trade, view
 
 LONGEST_CODE = 500_000           # characters; real ones are about 10,000
 LARGEST_EXPORT = 10_000_000      # bytes once unpacked, so a tiny code cannot fill the memory
@@ -276,6 +276,11 @@ class Side:
     plays: str = ""      # the main skill's id when you corrected what Path of Building says
     build: builds.Build | None = None    # for a published one, the build that follows it
 
+    @property
+    def creators(self) -> bool:
+        """Loaded from a creator's page, so it is someone to learn from and never your own."""
+        return self.url.startswith("https://www.poebuilds.cc/")
+
     def playing(self, s: view.Subject) -> catalog.Playing:
         """A published character plays the build that follows it, whatever skill its code was left on."""
         if self.build:
@@ -290,7 +295,7 @@ def _id(name: str) -> str:
     return hashlib.sha256(name.casefold().encode()).hexdigest()[:12]
 
 
-PAGE = re.compile(r"https://poe\.ninja/poe2/[\w%./-]{1,300}")
+PAGE = re.compile(r"https://poe\.ninja/poe2/[\w%./-]{1,300}|https://www\.poebuilds\.cc/poe2/build/([\w-]{1,20})")
 
 
 def save(folder: Path, code: str, now: datetime, name: str = "", url: str = "") -> Side:
@@ -350,8 +355,8 @@ def _load(file: Path) -> Side | None:
 
 
 def load_all(folder: Path) -> list[Side]:
-    """Every saved character, the first one added first."""
-    return sorted(filter(None, map(_load, folder.glob("*.json"))), key=lambda side: (side.added_at, side.name))
+    """Every saved character, the first one added first and creators' after your own."""
+    return sorted(filter(None, map(_load, folder.glob("*.json"))), key=lambda side: (side.creators, side.added_at, side.name))
 
 
 def remove(folder: Path, id: str) -> None:
@@ -368,7 +373,9 @@ ENOUGH = 3               # fewer others than this show differences, not advice
 
 
 def league(s: view.Subject, side: Side) -> str:
-    """Only a page on poe.ninja says which league a character is in: "current", "other" or "unknown"."""
+    """Only a page on poe.ninja, or the list of published builds, says which league a character is in: "current", "other" or "unknown"."""
+    if side.creators and (page := PAGE.fullmatch(side.url)):
+        return {True: "current", False: "other", None: "unknown"}[published.of_league(s.db, page.group(1), s.league)]
     found = re.search(r"poe\.ninja/poe2/builds/([\w-]+)", side.url)
     if not found:
         return "unknown"

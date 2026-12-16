@@ -1,6 +1,7 @@
 """The source list: which sites the collector may touch."""
 
 import os
+import re
 import sys
 from datetime import datetime
 from enum import StrEnum
@@ -28,6 +29,7 @@ class Source(BaseModel):
     base_url: str | None = None
     needs_contact: bool = False
     only: list[str] | None = None      # the only pages we may ask for; leave it out for the whole address
+    on_press: str | None = None        # a pattern for pages we may also ask for, one for each press by the user and never on the schedule
 
 
 class CollectorSettings(BaseModel):
@@ -55,7 +57,7 @@ class SourceList(BaseModel):
     league: League | None = None
     sources: dict[str, Source]
 
-    def url_for(self, name: str, path: str) -> str:
+    def url_for(self, name: str, path: str, pressed: bool = False) -> str:
         """Return the full address, or raise SourceRefused."""
         source = self.sources.get(name)
         if source is None:
@@ -70,7 +72,8 @@ class SourceList(BaseModel):
         parts = urlsplit(path)
         if parts.scheme or parts.netloc or path.startswith("/") or ".." in path or "\\" in path:
             raise SourceRefused(f"{path!r} is outside the approved address for {name}")
-        if source.only is not None and path not in source.only:
+        by_hand = pressed and source.on_press is not None and re.fullmatch(source.on_press, path) is not None
+        if source.only is not None and path not in source.only and not by_hand:
             raise SourceRefused(f"{name} may only be asked for {', '.join(source.only)}, not {path!r}")
         return source.base_url.rstrip("/") + "/" + path
 

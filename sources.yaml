@@ -89,13 +89,14 @@ sources:
     limits: kept in data/characters on this PC only
 
   poebuilds_cc:
-    status: automatic                    # the user said yes on 16 Dec 2026, for the list page only
-    gives: which builds creators publish, by skill and ascendancy, with dates and links
-    base_url: https://www.poebuilds.cc/poe2/
-    only: [skills]
-    how: one page, once a day; the raw page is kept, and a second run on the same day does not ask again
+    status: automatic                    # the user said yes on 16 Dec 2026: the list once a day, and for each press of a button one build page and the code its Copy button gives
+    gives: which builds creators publish, by skill and ascendancy, with dates and links; and a creator's Path of Building code, for a build the user asks more of
+    base_url: https://www.poebuilds.cc/
+    only: [poe2/skills]
+    on_press: 'poe2/build/[\w-]{11}|api/build-pob'
+    how: the list is one page, once a day; the raw page is kept, and a second run on the same day does not ask again. A build page is read only when the user presses "Load" for it, that page and then its code, two requests for one press, and not again while we hold the character
     evidence: robots.txt allows the site and only closes /top and /new; its About and Privacy pages state no rule against reading it, and it has no terms page; read 16 Dec 2026
-    limits: never walk the build pages. The two characters the Eviscerate build follows were read from theirs by hand on 15 Dec 2026. View counts come from YouTube, so they are neither kept nor ranked by
+    limits: never walk the build pages, and never read one on the schedule. The two characters the Eviscerate build follows were read from theirs by hand on 15 Dec 2026. View counts come from YouTube, so they are neither kept nor ranked by
   mobalytics:
     status: manual
     gives: creator builds

@@ -50,9 +50,9 @@ class Collector:
     def __exit__(self, *_) -> None:
         self.client.close()
 
-    def fetch(self, source: str, path: str = "", params: dict[str, str] | None = None, keep: bool = True) -> bytes:
-        """Download one file. keep=False skips the local copy, for files we never ask for twice."""
-        url = str(httpx.URL(self.sources.url_for(source, path), params=params or None))
+    def fetch(self, source: str, path: str = "", params: dict[str, str] | None = None, keep: bool = True, pressed: bool = False) -> bytes:
+        """Download one file. keep=False skips the local copy, for files we never ask for twice. pressed=True means the user just asked for this page."""
+        url = str(httpx.URL(self.sources.url_for(source, path, pressed), params=params or None))
         self._check_not_stopped(source)
 
         cached = self.db.execute("SELECT etag, file FROM http_cache WHERE url = ?", (url,)).fetchone()

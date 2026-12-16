@@ -431,6 +431,7 @@
 const state = { you: "", others: null, adding: false, data: null, tab: "overview", layout: null, view: null, show: "all", person: null, like: 50, tour: [], way: null, slot: "", pinned: null, sort: false, plans: {}, held: null, joining: null };
 const remembered = COMPARED;
 const tabs = { overview: "Overview", tree: "Passive tree", skills: "Skills and gems", gear: "Gear" };
+const fromCreator = one => (one.url ?? "").startsWith("https://www.poebuilds.cc/");
 const away = (href, textContent, ariaLabel = textContent) => el("a", { href, target: "_blank", rel: "noopener noreferrer", textContent: `${textContent} ↗`, ariaLabel });
 const money = price => price.exalted === null || price.divine >= 1 ? `${+price.divine.toPrecision(3)} Divine` : `${Math.round(price.exalted).toLocaleString("en")} Exalted`;
 const signs = {
@@ -503,13 +504,13 @@ function drawPick() {
         state.you = next;
         load().catch(failed);
       } }, ...choices.map(one => el("option", { value: one.id, selected: one.id === main.id, textContent: `${one.name}, level ${one.level} ${one.class}${one.skill ? `, ${one.skill}` : ""}` }))),
-        main.url && main.saved_at ? away(main.url, `Update ${main.name} on poe.ninja`) : null, away("https://poe.ninja/poe2/builds", "Find players on poe.ninja")),
+        main.url && main.saved_at ? away(main.url, fromCreator(main) ? `${main.name}’s page` : `Update ${main.name} on poe.ninja`) : null, away("https://poe.ninja/poe2/builds", "Find players on poe.ninja")),
       el("span", { textContent: "Main skill" }),
       el("div", { className: "main-pick" }, skills.length && main.saved_at ? el("select", { ariaLabel: "Main skill", onchange: event => correctSkill(main.id, event.target.value) },
           ...(build.skill ? [] : [el("option", { value: "", selected: true, textContent: "Choose it" })]),
           ...(build.skill && !skills.some(one => one.name === build.skill) ? [el("option", { value: "", selected: true, textContent: build.skill })] : []),
           ...skills.map(one => el("option", { value: one.id, selected: one.name === build.skill, textContent: one.name }))) : el("strong", { textContent: build.skill }),
-        el("span", { className: "muted small", textContent: plays ? "You chose this." : "As its code says. Change it if that is wrong." }),
+        el("span", { className: "muted small", textContent: plays ? fromCreator(main) ? "The published list says so, or you chose it." : "You chose this." : "As its code says. Change it if that is wrong." }),
         build.skill ? el("a", { href: pageOf(build), textContent: "About this build" }) : null,
         plays ? el("button", { className: "chip", textContent: "Go by its code", onclick: () => correctSkill(main.id, "") }) : null),
       el("span", { textContent: "Same build" }),
@@ -519,7 +520,7 @@ function drawPick() {
       el("span"), el("div", { className: "chips" },
         el("button", { className: "chip add", textContent: "+ Add a character", onclick: () => { state.adding = true; drawAdd(false); $("add").scrollIntoView({ block: "nearest" }); } }))),
     el("details", {}, el("summary", { textContent: "Remove a saved character" }), el("div", { className: "row" }, ...choices.filter(one => one.saved).map(one => el("button", { textContent: `Remove ${one.name}`, onclick: async () => {
-      if (!confirm(`Remove ${one.name} from this app? You can load it again from poe.ninja.`)) return;
+      if (!confirm(`Remove ${one.name} from this app? You can load it again${fromCreator(one) ? " from its build’s page" : " from poe.ninja"}.`)) return;
       await fetch(`/api/characters/${one.id}`, { method: "DELETE" });
       load().catch(failed);
     } }))))));
@@ -553,7 +554,7 @@ function drawOverview() {
     tableRow("Level and class", all.map(one => `${one.level} ${one.class}`)), tableRow("Passives taken", all.map(one => String(one.points))),
     ...data.numbers.map(row => tableRow(label(row), row.values.map((value, index) => number(value, row, index)))),
     ...data.ascendancy.map(point => tableRow(point.name, point.have.map(has))),
-    tableRow("From", all.map(one => el("div", {}, one.url ? away(one.url, one.saved_at ? "poe.ninja" : "Its page") : null, line(one.saved_at ? `Loaded ${when(one.saved_at)}` : `Read ${one.read}`, "muted small")))))))];
+    tableRow("From", all.map(one => el("div", {}, one.url ? away(one.url, one.saved_at && !fromCreator(one) ? "poe.ninja" : "Its page") : null, line(one.saved_at ? `Loaded ${when(one.saved_at)}` : `Read ${one.read}`, "muted small")))))))];
 }
 
 // Who is furthest along, at a glance

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .collector import Collector
 
-SOURCE, PAGE = "poebuilds_cc", "skills"
+SOURCE, PAGE = "poebuilds_cc", "poe2/skills"
 FEWEST = 50                    # fewer videos than this means the page changed, not that people stopped publishing
 UNSORTED = "Uncategorized"     # the section for videos the site could not name a skill for
 
@@ -146,6 +146,17 @@ def first_seen(db: sqlite3.Connection, ascendancy: str, skill: str) -> str | Non
            WHERE ascendancy = ? AND skill = ?""", (ascendancy, skill)).fetchone()[0]
 
 
+def build_page(video: str) -> str:
+    """The site's own page for a video, for those that have one."""
+    return f"https://www.poebuilds.cc/poe2/build/{video}"
+
+
+def of_league(db: sqlite3.Connection, video: str, league: str) -> bool | None:
+    """Whether a video on the list is about this league. None when the list never had it."""
+    row = db.execute("SELECT league FROM published_videos WHERE source = ? AND video = ?", (SOURCE, video)).fetchone()
+    return _in_league(row["league"], league) if row else None
+
+
 def days(db: sqlite3.Connection) -> list[str]:
     """The days we hold the list of, the first one first."""
     return [row["day"] for row in db.execute("SELECT day FROM published_days WHERE source = ? ORDER BY day", (SOURCE,))]
@@ -159,7 +170,7 @@ def _in_league(label: str, league: str) -> bool:
 
 def videos(db: sqlite3.Connection, league: str) -> list[sqlite3.Row]:
     """This league's videos, the newest first, with a row for each skill a video is about."""
-    rows = db.execute("""SELECT video, title, creator, creator_name, class_name, ascendancy, league, published, skill
+    rows = db.execute("""SELECT video, title, creator, creator_name, class_name, ascendancy, league, published, code_url, has_page, skill
                          FROM published_videos JOIN published_skills USING (source, video) ORDER BY published DESC, video""").fetchall()
     return [row for row in rows if _in_league(row["league"], league)]
 

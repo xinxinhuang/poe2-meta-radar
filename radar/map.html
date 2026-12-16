@@ -175,6 +175,13 @@
   .links li { margin-top: 8px; font-size: 13px; }
   .links a { font-weight: 600; text-decoration: none; }
   .links a:hover { text-decoration: underline; }
+  .creators li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 16px; padding: 8px 0; margin: 0; border-top: 1px solid var(--border); }
+  .creators li > div { flex: 1 1 320px; min-width: 0; }
+  .creators .version { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+  .load { padding: 5px 14px; border: 1px solid var(--accent); border-radius: 8px; background: none; color: var(--accent); font: inherit; font-weight: 600; }
+  .load:hover:not(:disabled) { background: var(--wash); }
+  .load:disabled { border-color: var(--border); color: var(--ink-2); }
+  .said { border-color: var(--accent); outline: none; }
 
   /* Where the data comes from */
   .help { display: inline-flex; align-items: center; gap: 7px; align-self: center; padding: 3px 11px 3px 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-size: 13px; }
@@ -209,6 +216,7 @@
     <nav aria-label="Pages"><a href="/" aria-current="page">Builds</a><a href="/items">Items</a><a href="/prices">Prices</a><a href="/me">Characters</a></nav>
   </header>
   <p class="summary" id="summary"></p>
+  <p class="card said" id="said" tabindex="-1" hidden></p>
   <div id="basic" hidden></div>
   <div id="content" hidden>
     <section class="player" id="player" aria-label="Your level"></section>
@@ -841,9 +849,52 @@ const toCharacters = text => el("a", { href: "/me", textContent: text });
 // Who has published the build, from the list. Their videos are linked, never read.
 const shortDay = day => new Date(`${day}T12:00`).toLocaleDateString("en", { day: "numeric", month: "short" });
 const publishedBy = () => `${state.build.published.length} ${state.build.published.length === 1 ? "creator has" : "creators have"} published this build`;
-const videos = () => [el("ul", { className: "links" }, ...state.build.published.map(one => el("li", {}, outward(one.url, one.title),
-    line(`${one.name}, ${shortDay(one.published)}${one.videos > 1 ? `. The latest of ${one.videos} videos` : ""}`, "muted")))),
-  el("p", { className: "muted small" }, `The first was on ${shortDay(state.build.published.map(one => one.first).sort()[0])}. As listed by `, outward("https://www.poebuilds.cc/poe2/skills", "poebuilds.cc"), ". Nothing on this page comes from these videos.")];
+const today = () => new Date().toLocaleDateString("sv");
+const videos = () => [loadNote(), el("ul", { className: "links creators" }, ...state.build.published.map(one => el("li", {}, el("div", {}, outward(one.url, one.title),
+    line(`${one.name}, ${shortDay(one.published)}${one.videos > 1 ? `. The latest of ${one.videos} videos` : ""}`, "muted")), versionOf(one)))),
+  el("p", { className: "muted small" }, `The first was on ${shortDay(state.build.published.map(one => one.first).sort()[0])}. As listed by `, outward("https://www.poebuilds.cc/poe2/skills", "poebuilds.cc"), ". Nothing on this page comes from the videos themselves.")];
+
+// How many creators' characters can be loaded from here, in one line
+function loadNote() {
+  const { published, known } = state.build, versions = published.map(one => one.version).filter(Boolean), fresh = versions.filter(one => !one.character && !one.tried), sure = fresh.filter(one => one.code).length;
+  if (!known) return null;
+  if (!versions.length) return el("p", { className: "small", textContent: "None of them has a page to load a character from." });
+  const here = versions.filter(one => one.character).length;
+  const codes = sure === fresh.length ? ", with a code linked" : !sure ? `, but no code linked, so ${fresh.length === 1 ? "it" : "they"} may hold none` : `; ${sure} of those ${sure === 1 ? "links" : "link"} a code, the rest may hold none`;
+  return el("p", { className: "small", textContent: [here && `${here} loaded.`,
+    fresh.length ? `${fresh.length}${here ? " more" : ""} of the ${published.length} ${fresh.length === 1 ? "has" : "have"} a page you can load from${codes}. One press reads one creator’s page on poebuilds.cc.` : "There is no other page to try right now."].filter(Boolean).join(" ") });
+}
+
+// What can be done with one creator's version: load it, or see where it went
+function versionOf({ name, version }) {
+  if (!version || !state.build.known) return null;
+  if (version.character) return el("span", { className: "version" }, el("span", { className: "pill accent", textContent: "Loaded" }),
+    version.plays ? el("a", { className: "small", href: pageOf(version), textContent: `Counted as ${version.plays}` }) : null);
+  if (version.tried === today()) return el("span", { className: "version muted small", textContent: "Its page has no code we can read" });
+  const button = el("button", { type: "button", className: "load", textContent: version.tried ? "Try again" : "Load", ariaLabel: `Load ${name}’s character` });
+  const says = el("span", { className: "muted small", ariaLive: "polite", textContent: version.tried ? `No code on ${shortDay(version.tried)}` : version.code ? "" : "May hold no code" });
+  button.onclick = async () => {
+    button.disabled = true;
+    button.textContent = "Loading…";
+    says.textContent = "This takes a few seconds";
+    try {
+      const response = await fetch(`/api/versions/${version.video}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ build: state.build.build.address }) });
+      const answer = await response.json();
+      if (!response.ok && response.status !== 422) throw new Error(answer.detail);
+      state.said = response.ok ? [`${answer.name}, level ${answer.level}, is loaded. `, answer.same ? "This page now counts them." : el("span", {}, `Their code is for ${answer.plays}, so they count `, el("a", { href: pageOf(answer), textContent: "there" }), ".")] : [answer.detail];
+      await load();
+      watchOnce();
+      $("said").focus();
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = "Load";
+      says.textContent = error instanceof TypeError ? "The app is not responding. Is it still running?" : error.message;
+    }
+  };
+  return el("span", { className: "version" }, button, says);
+}
+
+const creators = () => el("section", { className: "card", id: "creators" }, el("h2", { textContent: `Find more: ${publishedBy()}` }), ...videos().filter(Boolean));
 
 // A build that is only on the list: nobody here plays it yet
 function drawListed() {
@@ -852,15 +903,15 @@ function drawListed() {
   $("basic").replaceChildren(
     el("section", { className: "card" }, el("div", { className: "basic-head" }, el("span", { className: "pill", textContent: "Only listed" }),
         el("span", { className: "muted small", textContent: "We know that creators publish it, and nothing more yet." })),
-      missing ? el("div", { className: "sure" }, el("p", {}, el("strong", { textContent: missing[0] }), missing[1])) : el("div", { className: "sure" }, el("p", {}, el("strong", { textContent: "Needs a character. " }), "Load one that plays it, and this page shows its skills, gear and passives."),
-        el("p", { className: "small" }, "Find one with ", outward("https://poe.ninja/poe2/builds", "poe.ninja’s builds"), `: pick ${build.where} and ${build.skill}, open a player, and load them on the `, toCharacters("Characters page"), "."))),
-    el("section", { className: "card" }, el("h2", { textContent: publishedBy() }), ...videos()));
+      missing ? el("div", { className: "sure" }, el("p", {}, el("strong", { textContent: missing[0] }), missing[1])) : el("div", { className: "sure" }, el("p", {}, el("strong", { textContent: "Needs a character. " }), state.build.published.some(one => one.version) ? "Load a creator’s below, and this page shows their skills, gear and passives." : "Load one that plays it, and this page shows its skills, gear and passives."),
+        el("p", { className: "small" }, "Or find one with ", outward("https://poe.ninja/poe2/builds", "poe.ninja’s builds"), `: pick ${build.where} and ${build.skill}, open a player, and load them on the `, toCharacters("Characters page"), "."))),
+    creators());
 }
 
 function drawBasic() {
   const { basic, build } = state.build, { people } = basic, [lead, ...others] = people, card = (...parts) => el("section", { className: "card" }, ...parts);
   const what = `${build.skill} on ${build.where}`;
-  const more = () => ["Find others with ", outward("https://poe.ninja/poe2/builds", "poe.ninja’s builds"), `: pick ${build.where} and ${build.skill}, open a player, and load them on the `, toCharacters("Characters page"), "."];
+  const more = () => [state.build.published.some(({ version }) => version && !version.character) ? "Load a creator’s below, or find others with " : "Find others with ", outward("https://poe.ninja/poe2/builds", "poe.ninja’s builds"), `: pick ${build.where} and ${build.skill}, open a player, and load them on the `, toCharacters("Characters page"), "."];
   const sure = {
     none: [el("p", {}, el("strong", { textContent: "Needs more characters. " }), `Only ${lead.name} plays ${what} here, so this page shows what ${lead.name} uses and gives no advice.`), el("p", { className: "small" }, ...more())],
     few: [el("p", {}, el("strong", { textContent: "Too few for advice. " }), `Beside ${lead.name}, only ${list(others.map(one => one.name))} ${others.length === 1 ? "plays" : "play"} ${what} here. You can see where they differ, not what is best. Advice starts at three others.`), el("p", { className: "small" }, ...more())],
@@ -874,7 +925,7 @@ function drawBasic() {
       one.league === "unknown" ? el("span", { className: "muted", textContent: ", league unknown" }) : null))),
     basic.apart.length ? el("p", { className: "muted small", textContent: `Not counted: ${list(basic.apart.map(one => `${one.name} ${one.why}`))}.` }) : null,
     basic.elsewhere.length ? el("p", { className: "muted small" }, `Same skill, other ascendancy: ${list(basic.elsewhere.map(one => `${list(one.names)} (${one.where})`))}. Compare their gems and gear on the `, toCharacters("Characters page"), ". Their ascendancy points say nothing about this build.") : null,
-    state.build.published.length ? el("details", {}, el("summary", { textContent: publishedBy() }), ...videos()) : null);
+    null);
 
   const main = basic.skills.find(skill => skill.main), rest = basic.skills.filter(skill => skill !== main);
   const gem = one => el("li", {}, art(one.url, "support", one.name), el("div", {}, el("strong", { textContent: one.name }), " ", usedBy(one.who), el("p", { textContent: one.says })));
@@ -907,7 +958,8 @@ function drawBasic() {
       point.lines.length ? effects(point.lines) : el("p", { className: "muted", textContent: "Opens a choice of other points." }))))) : null;
 
   const raw = [...basic.ascendancy, ...state.build.passives.nodes].some(node => node.lines.some(one => !one.game));
-  $("basic").replaceChildren(...[head, skills, held, uniques, ascendancy, raw ? el("p", { className: "muted small summary" }, el("span", { className: "effects" }, el("span", { className: "raw", textContent: "Text like this: 20" })),
+  const find = state.build.published.length ? creators() : null, enough = basic.sure === "enough";
+  $("basic").replaceChildren(...[head, enough ? null : find, skills, held, uniques, ascendancy, enough ? find : null, raw ? el("p", { className: "muted small summary" }, el("span", { className: "effects" }, el("span", { className: "raw", textContent: "Text like this: 20" })),
     " is the name the game’s files use for an effect. We have no player wording for it yet, so it is shown as it is.") : null].filter(Boolean));
 }
 
@@ -921,6 +973,9 @@ async function load() {
   if (!full) for (const part of $("content").children) part.hidden = part.id !== "footer";     // the rest needs a build file; the tree shows itself
   $("content").hidden = false;
   hideAbout();
+  $("said").hidden = !state.said;
+  $("said").replaceChildren(...(state.said ?? []));
+  state.said = null;
   if (!full) {
     if (!build.basic) return drawListed();
     drawBasic();
@@ -929,7 +984,7 @@ async function load() {
   showPlayer(build.player, reload);
   $("summary").replaceChildren(el("span", { className: "pill accent", textContent: "Full page" }), ` ${build.summary}`);
   $("published").hidden = !build.published.length;
-  if (build.published.length) $("published").replaceChildren(el("summary", { textContent: publishedBy() }), ...videos());
+  if (build.published.length) $("published").replaceChildren(el("summary", { textContent: publishedBy() }), ...videos().filter(Boolean));
   $("questions").replaceChildren(...build.questions.map(text => el("li", { textContent: text })));
   drawStations();
   drawAscendancy();
@@ -945,6 +1000,13 @@ async function load() {
   search();
 }
 
+// A build that was only listed has no tree until a creator's character is loaded
+function watchOnce() {
+  if (!state.build.passives || state.watching) return;
+  state.watching = true;
+  watchTree(drawTree);
+}
+
 const reload = reloader(() => state.build.player, load);
 
 (async () => {
@@ -953,7 +1015,7 @@ const reload = reloader(() => state.build.player, load);
     await load();
     document.title = `${state.build.build?.skill || "Builds"}, POE2 Meta Radar`;
     const build = state.build;
-    if (build.passives) watchTree(drawTree);
+    watchOnce();
     if (!build.build?.full) return;
     $("find").addEventListener("input", search);
     const step = wanted.get("step") - 1, way = wanted.get("way") - 1, route = wanted.get("route") - 1;

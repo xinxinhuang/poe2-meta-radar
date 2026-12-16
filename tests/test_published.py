@@ -93,7 +93,7 @@ def test_the_list_is_asked_for_once_a_day_and_its_page_is_kept(db, tmp_path):
     assert published.update(site, db, NOON) == f"{published.FEWEST + 1} new videos, 1 day on record"
     before = list(map(tuple, db.execute("SELECT * FROM published_videos")))
     assert published.update(site, db, NOON.replace(hour=18)) == "already read today"
-    assert site.asked == [("poebuilds_cc", "skills")]
+    assert site.asked == [("poebuilds_cc", "poe2/skills")]
     assert list(map(tuple, db.execute("SELECT * FROM published_videos"))) == before
     assert gzip.decompress((tmp_path / "poebuilds_cc" / "2026-12-16.html.gz").read_bytes()).decode() == site.text
 
@@ -130,7 +130,18 @@ def test_a_failed_request_leaves_no_day(db, tmp_path):
 
 def test_only_the_list_page_may_be_read():
     sources = load_sources(SOURCES_FILE)
-    assert sources.url_for("poebuilds_cc", "skills") == "https://www.poebuilds.cc/poe2/skills"
-    for path in ("", "build/4CgLynVjLSQ", "top", "skills/../build/x", "author/carn"):
+    assert sources.url_for("poebuilds_cc", "poe2/skills") == "https://www.poebuilds.cc/poe2/skills"
+    for path in ("", "poe2/build/4CgLynVjLSQ", "api/build-pob", "poe2/top", "poe2/skills/../build/x", "poe2/author/carn"):
         with pytest.raises(SourceRefused):
             sources.url_for("poebuilds_cc", path)
+
+
+def test_a_press_opens_one_build_page_and_its_code_and_nothing_else():
+    sources = load_sources(SOURCES_FILE)
+    for path in ("poe2/build/4CgLynVjLSQ", "api/build-pob"):
+        assert sources.url_for("poebuilds_cc", path, pressed=True) == f"https://www.poebuilds.cc/{path}"
+    for path in ("", "poe2/build/", "poe2/build/4CgLynVjLSQ/top", "poe2/build/../../secret", "api/gem-tip", "poe2/top", "poe2/author/carn"):
+        with pytest.raises(SourceRefused):
+            sources.url_for("poebuilds_cc", path, pressed=True)
+    with pytest.raises(SourceRefused):      # a press changes nothing for the other sources
+        sources.url_for("poe_ninja_builds", "x", pressed=True)

@@ -8,15 +8,16 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query
+from fastapi import Path as PathParameter
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import art, basic, builds, catalog, character, gear, levels, neversink, overview, prices, view
+from . import art, basic, builds, catalog, character, gear, levels, neversink, overview, prices, versions, view
 from . import db as database
-from .collector import Collector, SourceStopped
+from .collector import Collector, FetchFailed, SourceStopped
 from .paths import ART_DIR, BUILDS_DIR, CHARACTERS_DIR, DATA_DIR, DB_FILE, SOURCES_FILE
-from .sources import load_sources
+from .sources import SourceRefused, load_sources
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
@@ -160,7 +161,7 @@ def build(tasks: BackgroundTasks, address: Address = "", you: str = "", mine: Mi
         alike = [side.tree for side in known.saved if home and catalog.fits(home, side.playing(asked))]
         found = view.overview(for_player(asked, mine, ahead), asked=levels.Player(mine, ahead) if mine else None, saved=alike)
         listed = overview.listed(asked).get(home.address) if home else None
-        found |= {"published": listed.creators if listed else [], "known": listed is None or listed.known}
+        found |= {"published": versions.creators(asked, DATA_DIR / "raw", listed, [*known.saved, *known.followed()]), "known": listed is None or listed.known}
         if one and not full:
             main = known.main(you)
             found |= basic.page(asked, one, known.saved, main.id if main else "")
@@ -175,11 +176,46 @@ def all_builds(tasks: BackgroundTasks, scope: Annotated[str, Query(alias="in", m
         known = known_builds(db)
         asked, main = replace(known.nothing, art_folder=ART_DIR), known.main(you)
         try:
-            found = overview.page(asked, scope, [plays for *_, plays in known.full], [side.playing(asked) for side in known.saved],
-                                  [side.playing(asked) for side in known.followed() if side.character not in [own.character for own in known.saved]], main and main.playing(asked))
+            own, others = [side for side in known.saved if not side.creators], [side for side in known.saved if side.creators]
+            others += [side for side in known.followed() if side.character not in [one.character for one in known.saved]]
+            found = overview.page(asked, scope, [plays for *_, plays in known.full], [side.playing(asked) for side in own], [side.playing(asked) for side in others],
+                                  main and main.playing(asked))
         except KeyError:
             raise HTTPException(404, "No class or ascendancy has that name") from None
         return {**found, "fetching": fetch_missing(tasks, asked, overview.wanted_pictures(asked))}
+
+
+class Wanted(BaseModel):
+    build: str = Field(max_length=200)      # the address of the build the press was on
+
+
+_pressing = threading.Lock()      # one creator at a time, and a double press finds the first one's answer
+
+
+# This takes JSON only, so a page on another site cannot press it.
+@app.post("/api/versions/{video}")
+def load_version(video: Annotated[str, PathParameter(pattern=r"^[\w-]{1,20}$")], wanted: Wanted) -> dict:
+    """Read one creator's version of a build and keep it here. At most two requests, and none when we have read it before."""
+    with _pressing, closing(database.connect(DB_FILE)) as db:
+        nothing = subject(db, with_filter=False)
+        listed = overview.listed(nothing).get(wanted.build)
+        creator = next((one for one in listed.creators if any(page["video"] == video for page in one["pages"])), None) if listed else None
+        if creator is None:
+            raise HTTPException(404, "The published list has no such version of this build")
+        now = datetime.now().astimezone()
+        try:
+            with Collector(load_sources(SOURCES_FILE), db, DATA_DIR / "raw") as collector:
+                code = versions.read_code(collector, video, now.date())
+        except versions.NoCode:
+            raise HTTPException(422, f"{creator['name']}’s page has no character code we can read.") from None
+        except (SourceStopped, SourceRefused) as error:
+            raise HTTPException(503, "poebuilds.cc turned us away, so the app leaves it alone until tomorrow.") from error
+        except FetchFailed as error:
+            raise HTTPException(502, "poebuilds.cc did not answer as expected. Try again later.") from error
+        side = versions.keep(nothing, CHARACTERS_DIR, code, video, creator["name"], listed.playing, now)
+        plays = side.playing(nothing)
+        return {"id": side.id, "name": side.name, "level": side.character.level, "same": plays.same_as(listed.playing),
+                "plays": f"{plays.skill_name or 'No skill'} on {plays.where}", "address": plays.address}
 
 
 class Pasted(BaseModel):

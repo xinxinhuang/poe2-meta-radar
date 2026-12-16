@@ -20,7 +20,7 @@ class Listed:
     """A build on the published list."""
     playing: catalog.Playing
     known: bool              # whether the game data has a skill of this name
-    creators: list[dict]     # each with their first day with this build and their latest video, the latest first
+    creators: list[dict]     # each with their first day with this build and their latest video, the latest first, and the videos that have a page of their own
     videos: int
 
     def since(self, after: date, until: date) -> int:
@@ -51,12 +51,15 @@ def listed(s: view.Subject) -> dict[str, Listed]:
         one = catalog.Playing(skill, name, id, ascendancy, catalog.class_of(id) if id in names else row["class_name"])
         build = groups.setdefault(one.address, Listed(one, row["skill"].lower() in skills, [], 0))
         build.videos += 1
-        if same := next((creator for creator in build.creators if creator["id"] == row["creator"]), None):
+        same = next((creator for creator in build.creators if creator["id"] == row["creator"]), None)
+        if same:
             same["first"] = row["published"]
             same["videos"] += 1
         else:
-            build.creators.append({"id": row["creator"], "name": row["creator_name"], "title": row["title"], "first": row["published"], "published": row["published"],
-                                   "videos": 1, "url": f"https://www.youtube.com/watch?v={row['video']}"})
+            build.creators.append(same := {"id": row["creator"], "name": row["creator_name"], "title": row["title"], "first": row["published"], "published": row["published"],
+                                   "videos": 1, "url": f"https://www.youtube.com/watch?v={row['video']}", "pages": []})
+        if row["has_page"]:
+            same["pages"].append({"video": row["video"], "title": row["title"], "published": row["published"], "code": bool(row["code_url"])})
     return groups
 
 
@@ -73,8 +76,8 @@ def wanted_pictures(s: view.Subject) -> list[str]:
 
 def page(s: view.Subject, scope: str, full: list[catalog.Playing], saved: list[catalog.Playing], followed: list[catalog.Playing],
          main: catalog.Playing | None) -> dict:
-    """`scope` is an ascendancy's id, a class, or nothing for all. `saved` is what each saved character plays, and `followed` the published
-    ones a build's file names. The lists hold addresses of `builds`, which has every build whatever the scope, so the page can search them all."""
+    """`scope` is an ascendancy's id, a class, or nothing for all. `saved` is what each of your own characters plays, and `followed` the
+    published ones we hold. The lists hold addresses of `builds`, which has every build whatever the scope, so the page can search them all."""
     ascendancies, known, days = _ascendancies(s), listed(s), published.days(s.db)
     classes = list(dict.fromkeys(catalog.class_of(id) for id in ascendancies))
     if scope and scope not in ascendancies and scope not in classes:
@@ -83,7 +86,7 @@ def page(s: view.Subject, scope: str, full: list[catalog.Playing], saved: list[c
     rising = len(days) >= RISING_AFTER
 
     everyone = {address: build.playing for address, build in known.items()}
-    for one in [*full, *(one for one in saved if one.skill)]:
+    for one in [*full, *(one for one in [*saved, *followed] if one.skill)]:
         everyone.setdefault(one.address, one)
     cards = {}
     for address, one in everyone.items():
