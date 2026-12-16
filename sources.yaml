@@ -113,6 +113,11 @@ sources:
     status: blocked
     evidence: robots.txt notice prohibits scraping and AI use without written permission
 
+  metaroad:
+    status: blocked
+    evidence: its terms (section 5, updated 28 Oct 2026) forbid collecting, compiling or reusing its data, "by automated or manual means", without written permission; read 16 Dec 2026
+    removed: ladder shares, two guides and the amulet suggestion that came from it were taken out of the Eviscerate build on 16 Dec 2026
+
   poe_ninja_builds:
     status: blocked
     evidence: docs say the builds and profiles API is not available for third-party use

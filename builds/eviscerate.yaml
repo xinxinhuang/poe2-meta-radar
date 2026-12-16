@@ -626,14 +626,6 @@ survey:
   read: 15 Dec 2026
   about: Builds from YouTube creators. Some are by the same creator, so this shows what is published, not how many people play it.
 
-# The ladder, as MetaRoad counted it from poe.ninja. Everyone on it, not only the top players.
-ladder:
-  listed: 119250
-  name: MetaRoad
-  url: https://metaroad.gg/poe2/meta/poe2-1-0-league-starter-tier-list
-  read: 15 Dec 2026
-  about: Counted by MetaRoad from poe.ninja's softcore trade ladder. It covers every character there, not only the top ones. poe.ninja does not let other apps read its builds pages, so we cannot count it ourselves.
-
 # "points" are in the order to take them. "through" are the small passives on the way; each costs one point, choices are free.
 # "takes" lists what a guide uses. Leave a choice out when the guide does not say which one it took.
 ascendancies:
@@ -641,10 +633,9 @@ ascendancies:
     name: Master at Arms
     of: Duelist
     builds: 12
-    ladder: The most played ascendancy overall, with 19% of 119,250 ladder characters. Engage (49%) and Eviscerate (47%) are its two leading skills. (MetaRoad, 15 Dec)
     fits: A third weapon set for the Parry, Engage and Eviscerate swords, and masteries that make Parried last longer and let each strike hit more enemies.
     order: >-
-      The order is ours. Three guides give one and they disagree: two start with Formative Years, one with Manifold Master.
+      The order is ours. One guide we read gives its order, and it starts with Formative Years.
       We start with Manifold Master, because its Determination gives Engage more time to hit a Parried enemy.
     points:
       - name: Manifold Master
@@ -842,16 +833,6 @@ ascendancies:
         same_build: true
         takes: [Manifold Master, Determination, Ruin, Formative Years, Defensive Styles, Traditions of Combat, Vaal Artefacts]
         note: The page does not say which Formative Years or Defensive Styles choice it uses. A newer page by the same author lists the same points, so it is counted once.
-      - name: MetaRoad, Duelist levelling
-        url: https://metaroad.gg/poe2/build-guides/duelist-master-at-arms-leveling-guide-poe2-10
-        read: 15 Dec 2026
-        takes: [Manifold Master, Determination, Malice, Conviction, Formative Years, Blood of the Arena, Traditions of Combat, Defensive Styles, Life leech overflows]
-        note: Starts with Determination, then moves to Malice and Conviction.
-      - name: MetaRoad, Charged Slash
-        url: https://metaroad.gg/poe2/build-guides/charged-slash-master-at-arms-endgame-guide-poe2-10
-        read: 15 Dec 2026
-        takes: [Formative Years, Blood of the Arena, Manifold Master, Determination, Defensive Styles, Life leech overflows, Traditions of Combat, Karui Artefacts]
-        note: Says 31% at the top take Vaal Artefacts instead. It calls its Defensive Styles choice Abundance, which we take to be the leech one.
       - name: guides-factory, two-handed sword starter
         url: https://guides-factory.com/guides/poe2-master-at-arms-build
         read: 15 Dec 2026
@@ -862,7 +843,6 @@ ascendancies:
     name: Titan
     of: Warrior
     builds: 1
-    ladder: 3% of 119,250 ladder characters, all skills together. (MetaRoad, 15 Dec)
     fits: The tough version. It adds nothing to the Parry and Frenzy Charge loop, but makes you hard to kill. The one build listed is for hardcore.
     order: The order is ours, cheapest protection first. We only know which points the character has, not when it took them.
     points:
@@ -927,7 +907,6 @@ ascendancies:
     name: Knight
     of: Duelist
     builds: 0
-    ladder: About 3% of 119,250 ladder characters, all skills together. (MetaRoad, 15 Dec)
     fits: The other ascendancy a Duelist can choose. None of the listed builds use it, but Honourbound Blade rewards fast Strikes, and Eviscerate is many Strikes.
     order: Our own idea from the game's wording. We found nobody who plays it. It spends 6 points and leaves 2 free.
     points:
@@ -992,7 +971,7 @@ passives:
       passive: armour49
       gives: 25% increased Armour, and 15% of Armour also applies to Elemental Damage.
       highlights: ["25% increased Armour", "15% of Armour also applies to Elemental Damage"]
-      because: Armour normally stops only Physical Damage. MetaRoad finds this on 85% of the top Charged Slash characters, a different skill on the same ascendancy.
+      because: Armour normally stops only Physical Damage.
       evidence:
         - passive: armour49
           says: armour_%_applies_to_fire_cold_lightning_damage 15
@@ -1099,27 +1078,6 @@ passives:
       evidence:
         - passive: duelist50
           says: parry_skill_effect_duration_+% 30
-  amulet:
-    name: Bestial Rage
-    passive: shapeshifting18
-    gives: Gain 1 Rage on Melee Hit, and every 10 Rage also gives 12% increased Physical Damage.
-    highlights: [Gain 1 Rage on Melee Hit, "12% increased Physical Damage"]
-    because: With Battle Trance's 38 Rage that is 36% increased Physical Damage.
-    untested: MetaRoad instills this for a Cyclone Master at Arms. Neither Eviscerate character has an instilled amulet, so using it here is our suggestion.
-    emotions: [Diluted Liquid Ire, Liquid Disgust, Concentrated Liquid Fear]
-    recipe:
-      name: poe2db
-      url: https://poe2db.tw/us/Bestial_Rage
-      read: 15 Dec 2026
-    seen_in:
-      - name: MetaRoad, Duelist levelling
-        url: https://metaroad.gg/poe2/build-guides/duelist-master-at-arms-leveling-guide-poe2-10
-        read: 15 Dec 2026
-    evidence:
-      - passive: shapeshifting18
-        says: gain_x_rage_on_melee_hit 1
-      - passive: shapeshifting18
-        says: physical_damage_+%_per_10_rage 12
   trees:
     - name: CyclonDefinitiv
       url: https://www.poebuilds.cc/poe2/build/4CgLynVjLSQ

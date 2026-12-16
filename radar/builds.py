@@ -223,7 +223,7 @@ class Ascendancy(Strict):
     name: str = Text
     of: str = Text                             # its class
     builds: int = Field(ge=0)                  # how many of the surveyed builds use it
-    ladder: str = Text
+    ladder: str = ""                           # how many people play it, when a source we may use says so
     fits: str = Text
     order: str = Text                          # where the order of the points comes from
     points: list[Point] = Field(min_length=1)  # in the order to take them

@@ -427,9 +427,9 @@ function drawAscendancy(id = state.ascendancy, focus = false) {
   $("asc-panel").replaceChildren(
     el("div", { className: "asc-hero" }, art(picked.hero || picked.url, picked.hero ? "ascendancy" : "passive", picked.name, "asc-banner"), el("p", { textContent: picked.fits })),
     el("ol", { className: "asc-points", ariaLabel: "Points in the order to take them" }, ...path.map(({ point, index }, order) => ascPointCard(point, ascendancyIndex, index, order + 1))),
-    el("details", { className: "asc-more" }, el("summary", { textContent: `Why this order, how many play it${picked.guides.length ? ", and the guides we read" : ""}` }),
+    el("details", { className: "asc-more" }, el("summary", { textContent: `Why this order${picked.guides.length ? ", and the guides we read" : ""}` }),
       el("p", {}, el("strong", { textContent: "Order. " }), picked.order),
-      el("p", {}, el("strong", { textContent: "On the ladder. " }), picked.ladder),
+      picked.ladder ? el("p", {}, el("strong", { textContent: "On the ladder. " }), picked.ladder) : "",
       ...(skipped.length ? [el("h4", { textContent: "Not on this path" }), el("ul", { className: "asc-points" }, ...skipped.map(({ point, index }) => ascPointCard(point, ascendancyIndex, index)))] : []),
       ...ascGuides(picked)));
   if (focus) $("asc-picker").querySelector(`[data-ascendancy="${picked.id}"]`)?.focus();

@@ -1,6 +1,6 @@
 # Builds plan: from one build to any build
 
-Written 16 December 2026, revised the same day after a review of the code. Nothing here is built yet. It replaces Step 10 ("a second build: Cyclone") in [MVP_PLAN.md](MVP_PLAN.md).
+Written 16 December 2026, revised the same day after a review of the code. Steps A0, L and A were approved on 16 December; the table under Steps says what is done. It replaces Step 10 ("a second build: Cyclone") in [MVP_PLAN.md](MVP_PLAN.md).
 
 ## The goal
 
@@ -20,6 +20,10 @@ Written 16 December 2026, revised the same day after a review of the code. Nothi
 **A main skill on an ascendancy**, such as Sunder on Master at Arms. A loaded character already tells us both: Path of Building names the skill its damage is for. A character can have a clear skill and a single-target skill, so the main skill is still a guess; the player can correct it. The correction is kept with the saved character, not in a build file.
 
 A build is known by the game's own ids for the skill and the ascendancy, not by the names on the cards. Two spellings of one skill must not become two builds. A build file will name the key it belongs to; `eviscerate.yaml` will name Eviscerate on Duelist1. Display names are only for the page.
+
+On the published list, 141 of 144 skill headings match a skill in the game data. "Companion", "Mana Flare" and "Uncategorized" match none, and six names, such as Spark, belong to two ids. A short hand-made table settles these; a heading it does not know is kept in the record and shown as unmatched, never guessed.
+
+A card that names only a class (44 of 465, such as "Shadow") is listed under that class and counts for no ascendancy and no top 3.
 
 A build has one of three depths, and the page always says which:
 
@@ -52,9 +56,9 @@ A build has one of three depths, and the page always says which:
 Count **different creators**, not videos or views. One creator posting four videos is one vote. A creator is identified by a stable id from the source, not by a display name that can be spelled two ways.
 
 - **Top:** most creators who published the build in the current league.
-- **New:** creators whose first publication of the build is inside the last 3 days, next to how many had published it before.
+- **New:** creators whose first publication of the build is inside the last 7 days, next to how many had published it before.
 - A creator who published the build before the window and posts again inside it is not new.
-- Only builds from the current league are counted; videos about an older league are left out.
+- Only builds from the current league are counted; videos about an older league are left out. The list names the league on every card.
 
 The list is a **record over time**, so it is kept as one:
 
@@ -68,7 +72,7 @@ The lists are a sample. A build with no entry may simply not have been read yet.
 
 A one-off trial on 16 December (465 builds read, not yet stored):
 
-| Top | Creators | Rising | New in 3 days | Before |
+| Top | Creators | New | Creators in 3 days | Before |
 |---|---|---|---|---|
 | Cyclone, Master at Arms | 10 | Eviscerate, Master at Arms | 9 | 1 |
 | Eviscerate, Master at Arms | 10 | Viper Strike, Assassin | 6 | 1 |
@@ -80,10 +84,10 @@ Freezing Trap (Infiltrator) and Viper Strike (Assassin) also have 7. Sunder on M
 
 | Source | Use | Verdict |
 |---|---|---|
-| poebuilds.cc `/poe2/skills` | The list: one page, once a day | robots.txt allows it and only closes `/top` and `/new`. No rule against it on its About and Privacy pages; it has no terms page. **The user still has to say yes** before it may be read automatically. Start one daily snapshot as soon as they do; keep it to the list page and never walk the build pages. robots.txt allowing it is not the same as permission, so write to its owner if that seems right; do not hold up the work waiting for a reply. |
-| poebuilds.cc build page | A creator's Path of Building code, for a build the user opens | Same. One page for one press, and only when the player asks for more of that build. 75 of the 465 cards link a code directly; the rest cannot be loaded this way. |
+| poebuilds.cc `/poe2/skills` | The list: one page, once a day | robots.txt allows it and only closes `/top` and `/new`. No rule against it on its About and Privacy pages; it has no terms page. **The user said yes on 16 December** to reading the list page once a day. Keep it to the list page and never walk the build pages. robots.txt allowing it is not the same as permission, so write to its owner if that seems right; do not hold up the work waiting for a reply. |
+| poebuilds.cc build page | A creator's Path of Building code, for a build the user opens | Same. One page for one press, and only when the player asks for more of that build. 75 of the 465 cards link a code directly, and 148 have a build page. Both Eviscerate creators have no link on their card, and their codes came from their build pages, so a press tries the build page too. How many of the 148 hold a code is not known yet. |
 | poe.ninja builds | Who really plays what | Still blocked. The Chrome button stays: one press, one character. |
-| MetaRoad | Ladder shares | **Remove, before anything else.** Its terms forbid collecting or reusing its data "by automated or manual means" without permission. This is more than the ladder numbers: it also covers the ascendancy text, the listed guides, the header fields and the "?" source row. Record in `sources.yaml` that it was removed for its terms. |
+| MetaRoad | Ladder shares | **Removed on 16 December.** Its terms forbid collecting or reusing its data "by automated or manual means" without permission. This is more than the ladder numbers: it also covers the ascendancy text, the listed guides, the header fields and the "?" source row. Record in `sources.yaml` that it was removed for its terms. |
 | YouTube API | New videos | Its policy forbids making new metrics from its data, so it cannot drive the rising list. |
 
 A source may be collected automatically only after `sources.yaml` says so. Record the decision that allowed poebuilds.cc, and the date.
@@ -100,9 +104,11 @@ A source may be collected automatically only after `sources.yaml` says so. Recor
 | 1 or 2 | Differences, named after the player. No "most players" |
 | 3 or more | Suggestions, by the rule of today: more than half must agree |
 
-"Other characters" means the same build, in the current league: the ones saved on this PC and the published ones the build lists. The page shows how many there are and their levels. Three characters is still a small sample, so it says the count, not just "3 or more". Three level 20 characters must not read as a verdict on a level 96 one.
+"Other characters" means the same build, in the current league: the ones saved on this PC and the published ones the build lists. The page shows how many there are and their levels. Three characters is still a small sample, so it says the count, not just "3 or more". Three level 20 characters must not read as a verdict on a level 96 one, so a character counts towards the table only within 15 levels of yours, or when both are 85 or higher. The others can still be compared by choosing them.
 
-4. "Find more" lists creators' versions of the same build, each loadable with one press when its card links a code, and links to poe.ninja for ladder players. A press fetches that build's codes only, one page each; it never fetches all 465 cards. The page says how many of its cards have a code. Most builds will not reach three characters quickly, so the page does not promise it.
+A Path of Building code does not name its league; only a poe.ninja address does. A character without one counts, and is labelled "league unknown".
+
+4. "Find more" lists creators' versions of the same build, each loadable with one press when its card links a code or has a build page, and links to poe.ninja for ladder players. One press fetches one page for one card; it never fetches all of them. The page says how many of its cards can be tried. Most builds will not reach three characters quickly, so the page does not promise it.
 5. "Analyse" asks AI for the full page.
 
 **Same skill, other ascendancy:** Sunder on Titan may be compared for skills, supports, gear and common passives, but never for ascendancy points or the build's ascendancy path, and it is labelled. Comparisons for a basic build never invent a path from another ascendancy.
@@ -131,10 +137,10 @@ A source may be collected automatically only after `sources.yaml` says so. Recor
 | **L. Keep the list** | With the user's yes: one raw snapshot a day of poebuilds.cc's list; creator id, skill, ascendancy, date and whether a code is linked | A day's page is stored once and read again without adding it twice. A build's first sight is findable by date. No build page is fetched automatically |
 | **B. Basic page** | Made from characters and game data, with the count and levels, working without a build file | lucawzz has a Sunder page without AI, saying it needs more characters |
 | **C. Builds overview** | Ascendancy menu, top 3, new/rising, all builds, search, your own first, an address for each build | Two presses from the home page to any listed build. A tie at the cutoff is shown or broken by a written rule. New is not called rising until 14 days of snapshots exist |
-| **D. Find more** | One press loads a creator's version when its card links a code; a press fetches one page for one card | A Sunder card with a code loads without pasting anything, and the page says how many of its cards have codes |
+| **D. Find more** | One press loads a creator's version when its card links a code or has a build page; a press fetches one page for one card | A Sunder card with a code loads without pasting anything, and the page says how many of its cards have codes |
 | **E. Analyse** | AI writes the full page, checked against the game's words | A fixed set of at least 30 claims from three builds: 9 of 10 hold up when read by hand, every claim carries evidence, every count carries its characters |
 
-A0 is separate so the MetaRoad data leaves the repo before the rest is built. A comes first because everything else needs it. Start L as soon as the user says yes, while B is being built, so the history is growing by the time C is ready. B before C, so that opening a build from the overview leads somewhere.
+The order is A0, L, A, B, C, D, E. A0 is separate so the MetaRoad data leaves the files before the rest is built; the Git history still has it, and the repository is private. L needs nothing from A, and every day without it is a day the "rising" list comes later, so it goes second. B before C, so that opening a build from the overview leads somewhere.
 
 ## Not now
 
