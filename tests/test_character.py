@@ -92,7 +92,8 @@ def test_several_characters_are_kept_and_the_same_name_updates_one(tmp_path):
 
 
 def test_the_followed_characters_match_the_trees_the_map_draws():
-    for tree in builds.load(BUILDS_DIR / "eviscerate.yaml").passives.trees:
+    # Eviscerate's two creator codes were placeholders and were removed on 17 December 2026; a tree may still name one.
+    for tree in (tree for tree in builds.load(BUILDS_DIR / "eviscerate.yaml").passives.trees if tree.character):
         them = character.read((BUILDS_DIR / "characters" / tree.character).read_text(encoding="utf-8"))
         assert them.level == tree.level and set(tree.main) <= set(them.main)
         assert {number: set(weapons.nodes) for number, weapons in tree.sets.items() if weapons.nodes} == {

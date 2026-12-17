@@ -240,6 +240,7 @@ Added 17 December 2026 at the user's request: the build profile page under Build
 - **Creator pulse (`drawPulse`):** a gold medal with the rank (grey after #3), icon stat tiles, a "Rising check" bar (days on record of the 14 needed), and creators as coloured initials with the video title on one line. **Your characters (`drawRoster`)** shows the class portrait faintly behind the list.
 - **Speed:** `art.held` remembers pictures already on disk (they are never deleted), so the Items/Prices, Alerts, rail and build answers stop checking ~1,400 files each time (`/api/items` 150 → 31 ms). `alerts.past` keeps the earlier-league replay until `past_leagues` or the count of `past_prices` changes (`/api/alerts` 200 → 43 ms; in-memory test databases are never kept). `radar web` now listens on `::1` as well as `127.0.0.1`: Windows tried `localhost` as IPv6 first and waited ~2 s on every request from the extension or any script using `localhost`.
 - `.tmp-qa/` (another session's screenshots and a 24 MB Playwright install) is now in `.gitignore`.
+- **Creator placeholders removed (17 Dec):** the user asked to drop CyclonDefinitiv and FGKorbyn21 from the Characters page. Their codes (`builds/characters/*.txt`) and the `character:` lines on their trees in `builds/eviscerate.yaml` are gone, so `character.follow` returns nothing and no account gets them added. Their trees still draw on the build map from the passive numbers in the build file. A creator can still be loaded on purpose with Load on the build page.
 
 ## Builds-table snapshots
 
