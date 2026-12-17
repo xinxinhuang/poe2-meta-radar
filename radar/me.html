@@ -561,6 +561,32 @@
     .mock-switch b { transform: translateX(13px); }
     .mock-mode { color: #f1f3f4; border-color: rgba(138,180,248,.55); background: rgba(138,180,248,.14); }
   }
+  /* Gear worth: uniques and unique jewels at list prices */
+  .worth-note { margin-top: 4px; }
+  .worth-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-top: 14px; }
+  .worth-col { display: grid; align-content: start; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--plane); min-width: 0; }
+  .worth-col.main { border-color: var(--you); box-shadow: inset 0 0 0 1px var(--you); }
+  .worth-total { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+  .worth-total strong { font-size: 26px; line-height: 1.1; font-weight: 800; }
+  .worth-total span { font-size: 14px; color: var(--ink-2); }
+  .worth-gap { font-size: 13px; font-weight: 700; }
+  .worth-gap.up { color: #2f9e55; } .worth-gap.down { color: var(--warn); } .worth-gap.same { color: var(--ink-2); }
+  .worth-bar { height: 6px; border-radius: 6px; background: var(--wash); overflow: hidden; }
+  .worth-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+  .worth-col.main .worth-bar i { background: var(--you); }
+  .worth-items { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  .worth-items li { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 8px; }
+  .worth-items li.big { background: color-mix(in srgb, var(--you) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--you) 55%, transparent); }
+  .worth-items .art { width: 30px; height: 30px; border-radius: 6px; }
+  .worth-items .what { min-width: 0; }
+  .worth-items .what b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .worth-items .what small { display: block; font-size: 11px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .worth-items .cost { text-align: right; font-size: 13px; font-weight: 700; white-space: nowrap; }
+  .worth-items .cost small { display: block; font-size: 11px; font-weight: 500; color: var(--ink-2); }
+  .worth-items .thin { color: var(--warn); font-weight: 800; margin-left: 3px; cursor: help; }
+  .worth-col details summary { font-size: 12px; font-weight: 600; color: var(--ink-2); padding: 2px 6px; }
+  .worth-col details summary:hover { color: var(--ink); }
+  .worth-rest { font-size: 12px; color: var(--ink-2); }
 </style>
 <link rel="stylesheet" href="/shell.css">
 <script src="/shell.js" defer></script>
@@ -890,13 +916,49 @@ const wide = (className, ...parts) => el("div", { className: "wide" }, el("table
 const headings = () => el("thead", {}, el("tr", {}, el("td", { className: "label" }), ...people().map((one, index) => el("th", { scope: "col" }, named(one, index)))));
 const tableRow = (label, cells) => el("tr", {}, el("th", { className: "label", scope: "row" }, label), ...cells.map(cell => el("td", {}, cell)));
 
+// What each character's gear is worth, from the uniques and unique jewels we hold prices for
+const divines = value => value >= 10 ? Math.round(value).toLocaleString("en") : value >= 1 ? value.toFixed(1) : value >= 0.1 ? value.toFixed(2) : value.toFixed(3);
+const chaoses = value => value === null || value === undefined ? "" : value >= 10 ? Math.round(value).toLocaleString("en") : value.toFixed(1);
+const BIG = 10;     // Divine; anything this dear is lit up so it is not missed
+
+function drawWorth() {
+  const worth = state.data.worth;
+  if (!worth?.people?.length) return null;
+  const all = people(), [mainWorth] = worth.people, most = Math.max(...worth.people.map(one => one.divine), 0.001);
+  const when = time => time ? new Date(time).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  const itemRow = item => el("li", { className: item.divine >= BIG ? "big" : "", title: `${item.slot}: ${item.name}, ${item.base}${item.same_base ? "" : " (priced on another base)"}. ${item.listings.toLocaleString("en")} listed.` },
+    art(item.picture, "unique", item.name),
+    el("span", { className: "what" }, el("b", { textContent: item.name }), el("small", { textContent: item.jewel ? `Jewel · ${item.base}` : item.slot })),
+    el("span", { className: "cost" }, `${divines(item.divine)} div`, item.few ? el("span", { className: "thin", textContent: "!", title: `Only ${item.listings} listed, so this price is shaky` }) : null,
+      item.chaos !== null ? el("small", { textContent: `${chaoses(item.chaos)} chaos` }) : null));
+  const column = (one, index) => {
+    const gap = one.divine - mainWorth.divine, shown = one.priced.slice(0, 4), rest = one.priced.slice(4);
+    const rares = one.unpriced.filter(item => item.rarity !== "unique").length, unlisted = one.unpriced.length - rares;
+    const bar = el("i"); bar.style.width = `${Math.max(2, 100 * one.divine / most)}%`;
+    return el("div", { className: `worth-col${index ? "" : " main"}` },
+      named(all[index], index),
+      el("div", { className: "worth-total" }, el("strong", { textContent: `${divines(one.divine)} div` }),
+        one.chaos !== null ? el("span", { textContent: `≈ ${chaoses(one.chaos)} chaos` }) : null),
+      index ? el("div", { className: `worth-gap ${Math.abs(gap) < 0.05 ? "same" : gap > 0 ? "up" : "down"}`,
+        textContent: Math.abs(gap) < 0.05 ? `Same as ${all[0].name}` : `${gap > 0 ? "+" : "−"}${divines(Math.abs(gap))} div ${gap > 0 ? "more" : "less"} than ${all[0].name}` })
+        : el("div", { className: "worth-gap same", textContent: "Main character" }),
+      el("div", { className: "worth-bar", role: "img", ariaLabel: `${divines(one.divine)} Divine` }, bar),
+      shown.length ? el("ul", { className: "worth-items" }, ...shown.map(itemRow)) : line("No priced uniques or jewels", "muted small"),
+      rest.length ? el("details", {}, el("summary", { textContent: `${rest.length} more priced` }), el("ul", { className: "worth-items" }, ...rest.map(itemRow))) : null,
+      rares || unlisted ? el("div", { className: "worth-rest", textContent: [rares ? `${rares} rare or magic ${rares === 1 ? "item" : "items"} not priced` : "", unlisted ? `${unlisted} ${unlisted === 1 ? "unique" : "uniques"} not on the list` : ""].filter(Boolean).join(" · ") }) : null);
+  };
+  return el("section", { className: "card worth" }, el("h2", { textContent: "Gear worth" }),
+    el("p", { className: "muted small worth-note", textContent: `Uniques and unique jewels at poe.ninja's price${worth.prices_at ? ` of ${when(worth.prices_at)}` : ""}${worth.chaos_per_divine ? `. 1 Divine = ${worth.chaos_per_divine} Chaos on the currency exchange${worth.rate_at ? ` (${when(worth.rate_at)})` : ""}` : ""}. Rares have no list price, so they are left out: the real gap can be bigger. "!" means few are listed.` }),
+    el("div", { className: "worth-grid" }, ...worth.people.map(column)));
+}
+
 function drawOverview() {
   const data = state.data, all = people(), when = time => new Date(time).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const number = (value, { unit, wanted, notes }, index) => value === null ? none("Not in its code")
     : el("div", {}, el("div", { className: wanted && value < wanted ? "no" : "", textContent: value.toLocaleString("en") + unit }), notes[index] ? line(notes[index], "muted small") : null);
   const label = row => row.element ? el("span", {}, sign(row.element, "tiny"), row.element) : row.name;
   const has = have => have === null ? none("Another ascendancy") : have ? line("Yes") : el("div", { className: "no", textContent: "Not taken" });
-  return [drawPoints(), drawNext(), drawResistances(), el("section", { className: "card" }, el("h2", { textContent: "Side by side" }), wide("", headings(), el("tbody", {},
+  return [drawWorth(), drawPoints(), drawNext(), drawResistances(), el("section", { className: "card" }, el("h2", { textContent: "Side by side" }), wide("", headings(), el("tbody", {},
     tableRow("Level and class", all.map(one => `${one.level} ${one.class}`)), tableRow("Passives taken", all.map(one => String(one.points))),
     ...data.numbers.map(row => tableRow(label(row), row.values.map((value, index) => number(value, row, index)))),
     ...data.ascendancy.map(point => tableRow(point.name, point.have.map(has))),

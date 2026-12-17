@@ -606,3 +606,13 @@ def test_a_unique_marks_only_what_the_trade_site_can_search_for():
     assert shown["plannable"] == ["Adds 34 to 40 Fire Damage", "Adds 194 to 479 Fire Damage", "17% increased Attack Speed"]
     assert "Bow Attacks fire an additional Arrow" not in shown["plannable"]
     assert "Avatar of Fire" not in shown["plannable"]
+
+
+def test_jewels_in_the_passive_tree_are_read_from_the_tree_in_use():
+    jewels = ('<Item id="5">Rarity: UNIQUE\nHeart of the Well\nDiamond\nImplicits: 0\nSomething</Item>'
+              '<Item id="6">Rarity: RARE\nGrim Eye\nRuby\nImplicits: 0\n+10 to Strength</Item>')
+    code = export(items=jewels).replace('<Spec nodes="1,2" ascendancyInternalId="Duelist1">',
+        '<Spec nodes="1,2" ascendancyInternalId="Duelist1"><Sockets><Socket nodeId="10" itemId="5"/><Socket nodeId="11" itemId="0"/>'
+        '<Socket nodeId="12" itemId="6"/></Sockets>')
+    you = character.read(pack(code))
+    assert [(one.rarity, one.name, one.base) for one in you.jewels] == [("UNIQUE", "Heart of the Well", "Diamond"), ("RARE", "Grim Eye", "Ruby")]

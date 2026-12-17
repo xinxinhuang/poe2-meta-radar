@@ -100,6 +100,7 @@ class Character:
     main_skill: str = ""                                     # the skill its damage is for
     main_skill_id: str = ""
     ascendancy_id: str = ""                                  # as the game knows it, such as Duelist1
+    jewels: list[Item] = field(default_factory=list)          # in the passive tree's jewel sockets
 
     @cached_property
     def passives(self) -> set[int]:
@@ -255,10 +256,13 @@ def read(code: str) -> Character:
             skills += [Skill(gem.get("skillId", ""), gem.get("nameSpec", ""), int(gem.get("level", 1)), int(gem.get("quality") or 0), supports)
                        for gem in active if group.get("enabled") != "false" and not BASIC.search(gem.get("gemId", ""))
                        and gem.get("nameSpec", "") not in BASIC_NAMES]
+        sockets = spec.find("Sockets")
+        jewels = [items[socket.get("itemId", "")] for socket in (sockets if sockets is not None else [])
+                  if socket.tag == "Socket" and socket.get("itemId", "0") != "0" and socket.get("itemId", "") in items]
         main_skill, main_skill_id = _main_skill(build, used)
         return Character(
             level=int(build.get("level", 1)), class_name=build.get("className", ""), ascendancy=build.get("ascendClassName", ""),
-            main=[node for node in dict.fromkeys(_numbers(spec.get("nodes"))) if node not in apart], sets=sets, gear=gear, skills=skills,
+            main=[node for node in dict.fromkeys(_numbers(spec.get("nodes"))) if node not in apart], sets=sets, gear=gear, skills=skills, jewels=jewels,
             stats={stat.get("stat", ""): float(stat.get("value", 0)) for stat in build.findall("PlayerStat")},
             main_skill=main_skill, main_skill_id=main_skill_id, ascendancy_id=spec.get("ascendancyInternalId", ""))
     except ValueError as error:

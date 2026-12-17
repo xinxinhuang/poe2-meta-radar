@@ -23,7 +23,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
-from . import accounts, alerts, art, basic, builds, catalog, character, drafts, gear, levels, movers, neversink, overview, patches, prices, profiles, snapshots, versions, view
+from . import accounts, alerts, art, basic, builds, catalog, character, drafts, gear, levels, movers, neversink, overview, patches, prices, profiles, snapshots, versions, view, worth
 from . import db as database
 from .collector import Collector, FetchFailed, SourceStopped
 from .paths import ANNOUNCED_FILE, ART_DIR, BUILDS_DIR, CHARACTERS_DIR, DATA_DIR, DB_FILE, DRAFTS_DIR, EXTENSION_DIR, PROFILES_FILE, SNAPSHOTS_DIR, SOURCES_FILE, USERS_DIR
@@ -964,9 +964,24 @@ def compare(request: Request, tasks: BackgroundTasks, you: str = "", beside: Ann
         reach = None if ahead < 0 else min(100, main.character.level + ahead)
         found = {**known.facts(plays), "choices": character.choices(asked, list(everyone.values())), "plays": main.plays,
                  "own_skills": list({skill.name: {"id": skill.id, "name": skill.name} for skill in main.character.skills}.values())}
-        return {**found, "reach": reach, "ahead": ahead,
-                "fetching": fetch_missing(tasks, db, asked.version, character.wanted_pictures(asked, [side.character for side in people])),
+        valued, wanted = gear_worth(db, asked.version, people)
+        return {**found, "reach": reach, "ahead": ahead, "worth": valued,
+                "fetching": fetch_missing(tasks, db, asked.version, [*character.wanted_pictures(asked, [side.character for side in people]), *wanted]),
                 **character.compare(for_gear_level(asked, main.character.level, ahead), people)}
+
+
+def gear_worth(db, version: str | None, people: list[character.Side]) -> tuple[dict, list[str]]:
+    """What each compared character's uniques and jewels are worth, with their pictures, and the pictures we still lack."""
+    valued = worth.compare(db, league_name(), [side.character for side in people])
+    paths = dict(db.execute("SELECT id, path FROM art WHERE version = ? AND kind = 'unique'", (version,))) if version else {}
+    wanted = []
+    for one in valued["people"]:
+        for item in one["priced"]:
+            path = paths.get(item["name"])
+            item["picture"] = f"/art/{path}" if path and art.held(ART_DIR, path) else None
+            if path and not item["picture"]:
+                wanted.append(path)
+    return valued, list(dict.fromkeys(wanted))
 
 
 class Choice(BaseModel):
