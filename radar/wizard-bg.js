@@ -1,5 +1,7 @@
 /* Interactive dot field behind the profile wizard: slow diagonal drift, a soft cursor wave, and save ripples. */
 (() => {
+  // The sign-in page has its own dotted artwork; don't draw the interactive dot field there.
+  if (document.body.classList.contains("auth-login")) return;
   const SPACING = 32;
   const DRIFT = 0.5;                 // px per second: one whole spacing every 64 seconds
   const TAU = Math.PI * 2;

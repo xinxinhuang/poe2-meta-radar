@@ -164,11 +164,43 @@ a:hover { text-decoration: underline; }
 .err { margin: 0 0 14px; padding: 9px 11px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 10%, transparent); color: var(--warn); font-size: 13px; font-weight: 600; }
 .notice { margin: 0 0 14px; padding: 9px 11px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 9%, transparent); color: var(--ink-2); font-size: 13px; }
 .back { display: block; margin-top: 16px; text-align: center; font-size: 13px; color: var(--ink-2); }
+
+/* The sign-in screen keeps a light palette: the artwork sits in a light-grey dotted screen, softened and blurred. */
+body.auth-login { color-scheme: light; --plane: #f0f2ef; --surface: rgba(252,252,250,.89); --ink: #1b211e; --ink-2: #59615d; --border: rgba(26,34,29,.14); --accent: #1f6cc4; --warn: #b42318; background: #e7e9e6; overflow-x: hidden; }
+.auth-backdrop { --halo-x: clamp(270px, calc(36vw - 15px), 460px); --halo-y: clamp(500px, 56vh, 600px); position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: radial-gradient(ellipse at 50% 36%, #eff0ee 0%, #e7e9e6 54%, #dee2de 100%); }
+.auth-backdrop::before {
+  content: ""; position: absolute; inset: -16px;
+  background: #d8dbd8 url("/login-bg.jpg") 50% 40% / cover no-repeat;
+  filter: blur(4px) grayscale(.8) saturate(.32) brightness(1.12) contrast(.86);
+  -webkit-mask-image: radial-gradient(circle at center, #000 0 2px, transparent 2.45px);
+  mask-image: radial-gradient(circle at center, #000 0 2px, transparent 2.45px);
+  -webkit-mask-size: 9px 9px; mask-size: 9px 9px;
+  -webkit-mask-position: center; mask-position: center;
+  -webkit-mask-repeat: repeat; mask-repeat: repeat;
+  opacity: .9;
+}
+.auth-backdrop::after {
+  content: ""; position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse var(--halo-x) var(--halo-y) at 50% 50%, rgba(231,233,230,.95) 0%, rgba(231,233,230,.88) 45%, rgba(231,233,230,.52) 78%, rgba(231,233,230,0) 100%),
+    linear-gradient(180deg, rgba(231,233,230,.5) 0%, rgba(231,233,230,.06) 24%, rgba(231,233,230,.06) 76%, rgba(231,233,230,.48) 100%);
+}
+.auth-login main { z-index: 1; }
+.auth-login #wizard-bg { display: none; }
+.auth-login .card { background: var(--surface); border-radius: 16px; box-shadow: 0 26px 64px rgba(25,34,29,.16), 0 3px 10px rgba(25,34,29,.07); -webkit-backdrop-filter: blur(18px) saturate(.85); backdrop-filter: blur(18px) saturate(.85); }
+@media (max-width: 620px) {
+  .auth-backdrop { --halo-x: 290px; --halo-y: 530px; }
+  .auth-backdrop::after {
+    background:
+      radial-gradient(ellipse var(--halo-x) var(--halo-y) at 50% 50%, rgba(231,233,230,.95) 0%, rgba(231,233,230,.88) 45%, rgba(231,233,230,.52) 78%, rgba(231,233,230,0) 100%),
+      linear-gradient(180deg, rgba(231,233,230,.25) 0%, rgba(231,233,230,0) 24%, rgba(231,233,230,0) 76%, rgba(231,233,230,.34) 100%);
+  }
+}
 """
 
 
 def _auth_html(mode: str, next_url: str = "/", error: str = "", username: str = "", local: bool = False, notice: str = "") -> str:
-    """The sign-in and registration pages. They only use inline CSS because the shared stylesheet is gated too."""
+    """The sign-in and registration pages. Their styling is inline so they still look right before a session exists."""
     login = mode == "login"
     title = "Sign in" if login else "Create your account"
     lead = ("Your characters, build profiles and snapshots stay private to your account."
@@ -213,6 +245,9 @@ def _auth_html(mode: str, next_url: str = "/", error: str = "", username: str = 
   <p class="alt">Already have an account? <a href="/login?next={safe_next}">Sign in</a></p>"""
     action = "/login" if login else "/register"
     back = '<a class="back" href="/">← Back to Meta Radar</a>' if local else ""
+    body_class = ' class="auth-login"' if login else ""
+    backdrop = '<div class="auth-backdrop" aria-hidden="true"></div>\n' if login else ""
+    preload = '<link rel="preload" as="image" href="/login-bg.jpg">\n' if login else ""
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -222,9 +257,9 @@ def _auth_html(mode: str, next_url: str = "/", error: str = "", username: str = 
 <style>{_AUTH_STYLE}</style>
 <link rel="stylesheet" href="/shell.css">
 <script src="/wizard-bg.js" defer></script>
-</head>
-<body>
-<main>
+{preload}</head>
+<body{body_class}>
+{backdrop}<main>
   <div class="brand"><i>R</i>POE2 Meta Radar</div>
   <section class="card">
     <h1>{title}</h1>
@@ -298,7 +333,7 @@ async def require_password(request: Request, call_next):
     local = _is_local_request(request)
     request.state.account = signed or (accounts.OWNER_ACCOUNT if not password and local else None)
     request.state.signed_in = signed is not None
-    if request.state.account is not None or path in ("/login", "/register", "/logout", "/favicon.ico"):
+    if request.state.account is not None or path in ("/login", "/register", "/logout", "/favicon.ico", "/login-bg.jpg", "/shell.css", "/wizard-bg.js"):
         return await call_next(request)
     if path.startswith("/api/") or path.startswith("/art/") or request.method not in ("GET", "HEAD"):
         return JSONResponse({"detail": "Sign in required"}, status_code=401)
@@ -545,6 +580,12 @@ def snapshots_page() -> FileResponse:
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon() -> Response:
     return Response(status_code=204)
+
+
+@app.get("/login-bg.jpg", include_in_schema=False)
+def login_background() -> FileResponse:
+    """The artwork behind the sign-in card; public so it can load before anyone is signed in."""
+    return FileResponse(Path(__file__).with_name("login-bg.jpg"), media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
 
 
 _CLASS_PORTRAITS = {"Druid", "Duelist", "Huntress", "Mercenary", "Monk", "Ranger", "Shadow", "Sorceress", "Warrior", "Witch"}

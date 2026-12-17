@@ -83,3 +83,27 @@ def test_class_picker_uses_large_base_class_portraits_with_hover_ascendancies(cl
         assert portrait.status_code == 200 and portrait.headers["content-type"] == "image/png"
         assert portrait.content.startswith(b"\x89PNG\r\n\x1a\n")
     assert client.get("/portraits/NotAClass").status_code == 404
+
+
+def test_login_art_is_a_public_dotted_grey_background(client, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("POE2_RADAR_PASSWORD", "test-secret")
+    login = client.get("/login")
+    assert login.status_code == 200
+    assert '<body class="auth-login">' in login.text
+    assert '<div class="auth-backdrop" aria-hidden="true"></div>' in login.text
+    assert 'url("/login-bg.jpg")' in login.text and 'rel="preload" as="image" href="/login-bg.jpg"' in login.text
+    # The artwork is blurred, desaturated and lightened before the circular dot mask is applied.
+    assert "filter: blur(4px) grayscale(.8) saturate(.32) brightness(1.12) contrast(.86)" in login.text
+    assert "mask-image: radial-gradient(circle at center" in login.text
+    assert "--surface: rgba(252,252,250,.89)" in login.text
+    # Registration keeps the plain shared form appearance.
+    assert '<body class="auth-login">' not in client.get("/register").text
+    # Both the artwork and the auth pages' shared assets load before a visitor has signed in.
+    art = client.get("/login-bg.jpg", follow_redirects=False)
+    assert art.status_code == 200 and art.headers["content-type"] == "image/jpeg"
+    assert art.headers["cache-control"] == "public, max-age=86400"
+    assert art.content[:2] == b"\xff\xd8" and len(art.content) > 100_000
+    for asset, content_type in (("/shell.css", "text/css"), ("/wizard-bg.js", "javascript")):
+        response = client.get(asset, follow_redirects=False)
+        assert response.status_code == 200 and content_type in response.headers["content-type"]
+    assert "auth-login" in client.get("/wizard-bg.js").text
