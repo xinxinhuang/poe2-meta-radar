@@ -1,0 +1,7 @@
+# GitGuardian: the tests sign up made-up users (alice / longenough, owner-secret) against a
+# throwaway database. Those are not real credentials, so the test folder is not scanned.
+# Real secrets stay out of the repo: data/ is ignored and share.ps1 makes a new owner password each run.
+version: 2
+secret:
+  ignored_paths:
+    - "tests/**"
