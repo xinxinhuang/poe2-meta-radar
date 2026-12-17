@@ -1,16 +1,18 @@
 """Command line: python -m radar <command>"""
 
 import argparse
+import os
 import socket
 import sys
 import traceback
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
 from . import db as database
-from . import backup, builds, facts, finder, jobs, levels, minifilter, neversink, prices, scheduler, trade, view
+from . import alerts, backup, builds, facts, finder, jobs, levels, minifilter, neversink, pastleagues, patches, prices, scheduler, trade, view
 from .collector import Collector
-from .paths import BUILDS_DIR, DATA_DIR, DB_FILE, DRAFTS_DIR, SOURCES_FILE
+from .paths import ANNOUNCED_FILE, BUILDS_DIR, DATA_DIR, DB_FILE, DRAFTS_DIR, SOURCES_FILE
 from .sources import load_sources
 
 
@@ -250,7 +252,6 @@ def show_build(args) -> None:
 
 def find_playing(words: str):
     """The build the characters here play that has this address, or these words in its name."""
-    from contextlib import closing
 
     from . import basic, packet, web      # the web pages know which builds there are
 
@@ -309,6 +310,21 @@ def run_all(args) -> None:
     print("\n".join(lines))
     if not ok:
         sys.exit(1)
+
+
+def import_past(args) -> None:
+    with closing(database.connect(DB_FILE)) as db:
+        print("\n".join(pastleagues.import_files(db, DATA_DIR / "raw" / "poe2scout")))
+
+
+def show_alerts(args) -> None:
+    """Check the prices we hold, without asking any site, and list what has not been judged yet."""
+    league, known = load_sources(SOURCES_FILE).league, patches.announced(ANNOUNCED_FILE)
+    with closing(database.connect(DB_FILE)) as db:
+        print(alerts.update(db, league, known))
+        for one in alerts.page(db, league, known)["alerts"]:
+            if not one["done"]:
+                print(f"  {one['kind']:9} {one['call'] or '-':4} {one['name']} ({one['base']}): {one['was']['divine']:.3g} Divine, {one['was']['listings']} listed, raised {local(one['raised_at'])}")
 
 
 def make_backup(args) -> None:
@@ -374,7 +390,8 @@ def serve(args) -> None:
         taken = probe.connect_ex(("127.0.0.1", args.port)) == 0
     if taken:
         try:
-            ours = "/api/build" in httpx.get(f"{address}/app.js", timeout=5).text
+            probe_resp = httpx.get(f"{address}/app.js", timeout=5, follow_redirects=False)
+            ours = "/api/build" in probe_resp.text or (probe_resp.status_code == 303 and probe_resp.headers.get("location", "").startswith("/login"))
         except httpx.HTTPError:
             ours = False
         if not ours:
@@ -383,10 +400,38 @@ def serve(args) -> None:
         if args.open:
             webbrowser.open(address)
         return
-    print(f"Running at {address}. Press Ctrl+C to stop.", flush=True)
+    if args.password:
+        os.environ["POE2_RADAR_PASSWORD"] = args.password
+    if os.environ.get("POE2_RADAR_PASSWORD"):
+        print(f"Running at {address} (password protected). Press Ctrl+C to stop.", flush=True)
+    else:
+        print(f"Running at {address}. Press Ctrl+C to stop.", flush=True)
     if args.open:
         threading.Timer(1, webbrowser.open, [address]).start()
-    uvicorn.run("radar.web:app", host="127.0.0.1", port=args.port, log_level="warning")
+    uvicorn.Server(uvicorn.Config("radar.web:app", port=args.port, log_level="warning")).run(sockets=_listen(args.port))
+
+
+def _listen(port: int) -> list[socket.socket]:
+    """This PC only, on both of its own addresses. Windows tries "localhost" as ::1 first and waits about two seconds
+    before falling back to 127.0.0.1, which the extension and any script that says localhost paid on every request."""
+    found = []
+    for family, host in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+        try:
+            one = socket.socket(family, socket.SOCK_STREAM)
+        except OSError:
+            continue
+        try:
+            if family == socket.AF_INET6:
+                one.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+            one.bind((host, port))
+        except OSError:
+            one.close()
+            if family == socket.AF_INET:
+                raise
+            continue
+        one.set_inheritable(True)
+        found.append(one)
+    return found
 
 
 def scheduled_tick() -> None:
@@ -439,12 +484,15 @@ def main() -> None:
     commands.add_parser("run", help="collect everything now").set_defaults(run=run_all)
     commands.add_parser("status", help="show recent runs and any price gaps").set_defaults(run=show_status)
     commands.add_parser("backup", help="make today's copy of the database").set_defaults(run=make_backup)
+    commands.add_parser("import-past-leagues", help="read the files of earlier leagues in data/raw/poe2scout").set_defaults(run=import_past)
+    commands.add_parser("alerts", help="check the prices we hold for anything about to move").set_defaults(run=show_alerts)
     price = commands.add_parser("price", help="look up a price")
     price.add_argument("name")
     price.set_defaults(run=show_price)
     web = commands.add_parser("web", help="open the build and price pages")
     web.add_argument("--port", type=int, default=8810)
     web.add_argument("--no-open", dest="open", action="store_false", help="do not open a browser")
+    web.add_argument("--password", default="", help="host/owner password; visitors register their own accounts (or set POE2_RADAR_PASSWORD)")
     web.set_defaults(run=serve)
     build = commands.add_parser("build", help="show how a build works and check its sources")
     build.add_argument("name", nargs="?", default="")

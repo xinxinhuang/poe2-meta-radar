@@ -121,7 +121,9 @@ def test_the_menu_leaves_out_what_nobody_can_play(builds, client):  # noqa: F811
 def test_before_the_first_list_the_page_still_opens(client):  # noqa: F811
     shown = client.get("/api/builds").json()
     assert (shown["days"], shown["last_day"], shown["top"], shown["rising"]) == (0, None, [], False)
-    assert 'id="menu"' in client.get("/").text and 'id="stations"' in client.get("/", params={"build": "x"}).text
+    assert 'id="menu"' in client.get("/builds").text and 'id="stations"' in client.get("/", params={"build": "x"}).text
+    home = client.get("/", follow_redirects=False)
+    assert home.status_code == 303 and home.headers["location"] == "/prices"
 
 
 def test_pictures_of_the_most_published_come_first(builds):

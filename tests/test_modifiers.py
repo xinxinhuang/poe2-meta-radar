@@ -138,3 +138,25 @@ def test_the_rows_start_with_what_most_of_the_others_have():
 def test_words_for_item_classes():
     assert [gear.class_words(name) for name in ("Two Hand Sword", "TowerShield", "Body Armour")] == ["two-handed sword", "shield", "body armour"]
     assert Item("RARE", "A", "B", []).own == []
+
+
+def test_gear_plan_keeps_character_level_cap_and_next_closest_base_level(client):  # noqa: F811
+    with web.closing(web.database.connect(web.DB_FILE)) as db:
+        row = db.execute("SELECT name, requirements FROM bases WHERE pool IS NOT NULL AND item_class = 'Two Hand Sword' LIMIT 1").fetchone()
+    base = row["name"]
+    # Level 80 (at/above top base level in fixture) still keeps the req_filters.lvl.max cap
+    at_80 = client.post("/api/plan", json={"share": 80, "level": 80, "base": base, "mods": []}).json()
+    assert at_80["max_level"] == 80
+    assert searched(at_80["url"])["filters"]["req_filters"] == {"filters": {"lvl": {"max": 80}}}
+
+    # Level 75 with an exact higher-level base caps at that base's required level (next closest), never uncapped
+    req_lvl = (json.loads(row["requirements"] or "null") or {}).get("level", 0)
+    if req_lvl > 50:
+        below = client.post("/api/plan", json={"share": 100, "level": 50, "base": base, "only_base": True, "mods": []}).json()
+        assert below["needs_level"] == req_lvl and below["max_level"] == req_lvl
+        assert searched(below["url"])["filters"]["req_filters"] == {"filters": {"lvl": {"max": req_lvl}}}
+
+    # Uncapped ("Any") omits req_filters
+    any_lvl = client.post("/api/plan", json={"share": 80, "level": None, "base": base, "mods": []}).json()
+    assert any_lvl["max_level"] is None
+    assert "req_filters" not in searched(any_lvl["url"]).get("filters", {})

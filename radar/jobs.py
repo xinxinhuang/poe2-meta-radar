@@ -4,14 +4,14 @@ import sqlite3
 from collections.abc import Callable
 from datetime import datetime
 
-from . import art, builds, catalog, character, facts, minifilter, neversink, overview, prices, published, trade, view
+from . import alerts, art, builds, catalog, character, facts, minifilter, neversink, overview, patches, prices, published, trade, view
 from .collector import Collector, FetchFailed, SourceStopped
 from .db import current_version
-from .paths import ART_DIR, BUILDS_DIR, CHARACTERS_DIR
+from .paths import ANNOUNCED_FILE, ART_DIR, BUILDS_DIR, CHARACTERS_DIR
 from .sources import SourceList, SourceRefused
 
 EXPECTED = (SourceRefused, SourceStopped, FetchFailed, facts.ImportRefused, prices.PricesRefused, builds.BuildInvalid,
-            neversink.FilterChanged, minifilter.NotWritten, published.ListChanged)
+            neversink.FilterChanged, minifilter.NotWritten, published.ListChanged, patches.NotesChanged, patches.AnnouncementsInvalid)
 
 
 def run_all(
@@ -42,6 +42,12 @@ def run_all(
     def published_builds() -> str:
         return published.update(collector, db, started)
 
+    def patch_notes() -> str:
+        return patches.update(collector, db)
+
+    def price_alerts() -> str:
+        return alerts.update(db, league, patches.announced(ANNOUNCED_FILE))
+
     def build_records() -> str:
         version = current_version(db)
         if version is None:
@@ -62,12 +68,14 @@ def run_all(
             sides += character.follow(file, build)
         anyone = view.prepare(db, version, league.name, catalog.BLANK, None)
         wanted += character.wanted_pictures(anyone, [side.character for side in sides]) + overview.wanted_pictures(anyone)
+        wanted += [item["picture"] for item in prices.priced_items(db, league.name, version) if item["picture"]]
         added, missing = art.collect(collector, ART_DIR, wanted, db, version, fallback=art.FALLBACK_IMAGE_SOURCE)
         problems = [f"{len(missing)} not available" if missing else "", f"REVIEW, no picture for {', '.join(unknown)}" if unknown else ""]
         return "; ".join([f"{added} added", *filter(None, problems)])
 
     steps = (("game facts", game_facts), ("exchange prices", exchange), ("unique prices", uniques),
-             ("NeverSink filter", community_filter), ("published builds", published_builds), ("builds", build_records), ("pictures", pictures))
+             ("NeverSink filter", community_filter), ("published builds", published_builds), ("patch notes", patch_notes), ("alerts", price_alerts),
+             ("builds", build_records), ("pictures", pictures))
     ok, lines = True, []
     for name, job in steps:
         try:

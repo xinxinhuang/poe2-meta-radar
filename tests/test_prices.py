@@ -1,3 +1,5 @@
+import base64
+import hashlib
 import json
 import sqlite3
 import tempfile
@@ -53,6 +55,13 @@ def uniques(divine=0.5, primary="divine"):
     return {"core": {"primary": primary, "rates": {"exalted": 200}},
             "lines": [{"itemId": "Greentusk Sanctuary Sword", "name": "Greentusk", "baseType": "Sanctuary Sword",
                        "primaryValue": divine, "listingCount": 10}]}
+
+
+def icon_url(folder="2DItems/Armours/Gloves/Uniques/Darkreach"):
+    """A poe.ninja icon address in the shape its economy lists use."""
+    token = base64.urlsafe_b64encode(json.dumps(
+        [25, 14, {"f": folder, "w": 2, "h": 2, "scale": 1, "realm": "poe2"}]).encode()).decode().rstrip("=")
+    return f"https://web.poecdn.com/gen/image/{token}/0123456789/Darkreach.png"
 
 
 @pytest.fixture
@@ -191,6 +200,33 @@ def test_unique_prices_keep_history_but_not_duplicates(db):
     found = prices.find_uniques(db, LEAGUE.name, "greentusk")
     assert [row["divine"] for row in found] == [0.2]
     assert db.execute("SELECT last_checked_at FROM unique_snapshots WHERE id = 1").fetchone()[0] == at(14).isoformat(timespec="seconds")
+
+
+def test_a_unique_icon_address_fills_the_art_path_repoe_has_not_named(db):
+    with db:
+        db.execute("INSERT INTO game_versions VALUES ('1.0', 'now')")
+    data = uniques()
+    data["lines"][0]["icon"] = icon_url()
+    prices.collect_uniques(FakeSite(uniques=data), db, LEAGUE, ["UniqueWeapons"], at(2))
+    path = "Art/2DItems/Armours/Gloves/Uniques/Darkreach"
+    assert db.execute("SELECT path FROM unique_icons WHERE name = 'Greentusk'").fetchone()[0] == path
+    assert db.execute("SELECT path FROM art WHERE version = '1.0' AND kind = 'unique' AND id = 'Greentusk'").fetchone()[0] == path
+
+
+def test_an_unchanged_list_still_remembers_its_icons(db):
+    """A list first stored before icons were kept still names its pictures on the next run."""
+    data = uniques()
+    data["lines"][0]["icon"] = icon_url()
+    content = json.dumps(data).encode()
+    with db:
+        db.execute("INSERT INTO game_versions VALUES ('1.0', 'now')")
+        db.execute("INSERT INTO unique_snapshots (league, type, digest, collected_at, last_checked_at, exalted_per_divine) "
+                   "VALUES (?, 'UniqueWeapons', ?, ?, ?, 200)", (LEAGUE.name, hashlib.sha256(content).hexdigest(),
+                                                                  at(2).isoformat(), at(2).isoformat()))
+    assert prices.collect_uniques(FakeSite(uniques=data), db, LEAGUE, ["UniqueWeapons"], at(8)) == 0
+    assert db.execute("SELECT count(*) FROM unique_icons").fetchone()[0] == 1
+    assert db.execute("SELECT count(*) FROM art WHERE kind = 'unique' AND id = 'Greentusk'").fetchone()[0] == 1
+    assert db.execute("SELECT last_checked_at FROM unique_snapshots").fetchone()[0] == at(8).isoformat(timespec="seconds")
 
 
 @pytest.mark.parametrize("bad", [uniques(primary="chaos"), {"core": {"primary": "divine", "rates": {"exalted": 1}}, "lines": []}])

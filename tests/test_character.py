@@ -222,6 +222,92 @@ def test_only_the_same_build_gives_advice(client, monkeypatch, tmp_path):  # noq
     assert client.get("/api/drop", params={"name": "Greentusk", "you": sunder}).json()["reasons"] == []
 
 
+def test_side_by_side_lists_ascendancy_points_taken_besides_the_path(client, monkeypatch):  # noqa: F811
+    from test_finder import PARRY, build
+
+    plan = build(PARRY).model_dump(exclude_none=True)
+    plan["survey"] = {"listed": 1, "name": "poebuilds.cc", "url": "https://example.test/builds",
+                      "read": "today", "about": "Published builds."}
+    plan["ascendancies"] = [{
+        "id": "Duelist1", "name": "Master at Arms", "of": "Duelist", "builds": 1,
+        "fits": "Fits", "order": "Ours",
+        "points": [
+            {"name": "Manifold Master", "passive": "Third", "gives": "G", "because": "B",
+             "evidence": [{"passive": "Third", "says": "third_set 1"}]},
+            {"name": "Extra Point", "passive": "ExtraNode", "gives": "G", "because": "B", "skip": True,
+             "evidence": [{"passive": "ExtraNode", "says": "extra 1"}]},
+        ],
+    }]
+    monkeypatch.setattr(web.builds, "load", lambda file: web.builds.Build.model_validate(plan))
+    with web.closing(web.database.connect(web.DB_FILE)) as db:
+        with db:
+            db.execute("INSERT INTO ascendancy_nodes VALUES ('1.0', 8, 'ExtraNode')")
+            db.execute("INSERT INTO game_texts VALUES ('1.0', 'passive', 'ExtraNode', 'Extra Point', 'extra 1')")
+
+    def keep(name, nodes):
+        code = pack(export(level=90, nodes=nodes, skills=f'<Skill>{gem("Eviscerate")}</Skill>'))
+        answer = client.post("/api/characters", json={"code": code, "name": name})
+        assert answer.status_code == 200
+        return answer.json()["id"]
+
+    you, other = keep("You", "1,2,7"), keep("Other", "1,2,8")
+    rows = client.get("/api/compare", params={"you": you, "with": [other]}).json()["ascendancy"]
+    assert rows == [
+        {"name": "Manifold Master", "have": [True, False]},
+        {"name": "Extra Point", "have": [False, True]},
+    ]
+
+
+def test_followed_characters_go_when_their_build_profile_is_removed(client, monkeypatch, tmp_path):  # noqa: F811
+    plan = {**deepcopy(RECORD), "passives": deepcopy(PASSIVES)}
+    plan["passives"]["trees"][0]["character"] = "one.txt"
+    (tmp_path / "characters").mkdir()
+    (tmp_path / "characters" / "one.txt").write_text(pack(export(level=89, nodes="1,2,4", skills=f'<Skill>{gem("Eviscerate")}</Skill>')))
+    monkeypatch.setattr(web.builds, "load", lambda file: builds.Build.model_validate(plan))
+    mace = client.post("/api/characters", json={"name": "Mace", "code": pack(export(level=80, skills=f'<Skill>{gem("Sunder")}</Skill>'))}).json()["id"]
+    followed = "eviscerate-0"
+
+    # Without a saved Eviscerate character or profile its creator character is not part of this account's comparison.
+    alone = client.get("/api/compare", params={"you": mace, "with": followed}).json()
+    assert [one["name"] for one in alone["people"]] == ["Mace"]
+    assert followed not in {one["id"] for one in alone["choices"]}
+
+    # Saving the profile brings its creator character in; deleting the profile takes it out again.
+    profile = client.post("/api/profiles", json={"address": "Duelist1-EvisceratePlayer"}).json()
+    linked = client.get("/api/compare", params={"you": mace, "with": followed}).json()
+    assert [one["name"] for one in linked["people"]] == ["Mace", "One"]
+    assert client.delete(f"/api/profiles/{profile['id']}").json() == {"removed_characters": []}
+    gone = client.get("/api/compare", params={"you": mace, "with": followed}).json()
+    assert [one["name"] for one in gone["people"]] == ["Mace"]
+    assert followed not in {one["id"] for one in gone["choices"]}
+
+
+def test_a_quickly_deleted_character_can_be_restored_for_undo(client):  # noqa: F811
+    code = pack(export(level=70, skills=f'<Skill>{gem("Eviscerate")}</Skill>'))
+    kept = client.post("/api/characters", json={"name": "Oops", "code": code}).json()["id"]
+    assert any(one["id"] == kept for one in client.get("/api/compare").json()["choices"])
+
+    removed = client.delete(f"/api/characters/{kept}")
+    assert removed.status_code == 200 and removed.json() == {"id": kept, "undo": True}
+    assert kept not in {one["id"] for one in client.get("/api/compare").json()["choices"]}
+
+    restored = client.post(f"/api/characters/{kept}/restore")
+    assert restored.status_code == 200 and restored.json() == {"id": kept, "restored": True}
+    assert kept in {one["id"] for one in client.get("/api/compare").json()["choices"]}
+    # It is already active again, so it cannot be restored twice, and an unknown id is not there.
+    assert client.post(f"/api/characters/{kept}/restore").status_code == 409
+    assert client.post("/api/characters/doesnotexist/restore").status_code == 404
+
+
+def test_choices_keep_the_original_profile_url(client):  # noqa: F811
+    code = pack(export(level=70, skills=f'<Skill>{gem("Eviscerate")}</Skill>'))
+    page = "https://poe.ninja/poe2/builds/conquerorsofwraeclast/character/Owner-1/UrlOwner"
+    kept = client.post("/api/characters", json={"name": "UrlOwner", "code": code, "url": page}).json()["id"]
+    choices = client.get("/api/compare").json()["choices"]
+    assert all("url" in one for one in choices)
+    assert next(one for one in choices if one["id"] == kept)["url"] == page
+
+
 def test_one_build_however_its_skill_is_spelled(client):  # noqa: F811
     with web.closing(web.database.connect(web.DB_FILE)) as db:
         db.executemany("INSERT INTO game_texts VALUES ('1.0', 'skill', ?, 'Spark', '')", [("SparkPlayer",), ("UniqueTriggeredSparkPlayer",)])
@@ -504,3 +590,18 @@ def test_socketed_runes_soul_cores_and_weapon_jewels_are_read_and_shown(client):
         rare, _, unique = (row["items"][0] for row in compared)
         assert (rare["item_level"], rare["needs_level"], rare["flags"], rare["parts"]) == (57, 56, [], None)
         assert unique["flags"] == ["Corrupted"] and unique["parts"] == {"added": ["+10% to Fire Resistance"], "base": [], "own": ["294% increased Evasion Rating"]}
+
+
+def test_a_unique_marks_only_what_the_trade_site_can_search_for():
+    item = character.Item(
+        "UNIQUE", "The Flame of Hope", "Tribal Bow", [],
+        added=["Adds 34 to 40 Fire Damage", "Bow Attacks fire an additional Arrow"],
+        built_in=["Grants Skill: Level 20 Blazing Vortex"],
+        made=[("Adds 194 to 479 Fire Damage", ""), ("17% increased Attack Speed", ""), ("Avatar of Fire", "")],
+    )
+    one = character.Character(level=98, class_name="Shadow", ascendancy="Infiltrator", main=[], sets={}, gear={"Weapon 1": item})
+    with web.closing(web.database.connect(web.DB_FILE)) as db:
+        shown = gear.compare(web.subject(db, with_filter=False), [one], ("Weapon 1",))[0]["items"][0]
+    assert shown["plannable"] == ["Adds 34 to 40 Fire Damage", "Adds 194 to 479 Fire Damage", "17% increased Attack Speed"]
+    assert "Bow Attacks fire an additional Arrow" not in shown["plannable"]
+    assert "Avatar of Fire" not in shown["plannable"]

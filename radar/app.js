@@ -123,7 +123,7 @@ async function loadBuild() {
   const full = build.build?.full;
   $("title").textContent = full ? build.name : build.build?.skill || "Builds";
   const items = location.pathname === "/items", where = full ? build.character : build.build?.where;
-  $("character").replaceChildren(...[where, where && " · ", items ? build.build?.skill && el("a", { href: pageOf(build.build), textContent: "About this build" }) : el("a", { href: "/", textContent: "All builds" }),
+  $("character").replaceChildren(...[where, where && " · ", items ? build.build?.skill && el("a", { href: pageOf(build.build), textContent: "About this build" }) : el("a", { href: "/builds", textContent: "All builds" }),
     ...(items && whose().build ? [" · ", el("a", { href: "/items", textContent: "Items for my own build" })] : [])].filter(Boolean));
   // The Items page follows the build being looked at
   if (!items) document.querySelector('nav [href^="/items"]').href = `/items?${new URLSearchParams({ build: build.build.address })}`;

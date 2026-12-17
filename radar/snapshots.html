@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meta snapshots</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  main { max-width: 1260px; }
+  header { margin-bottom: 8px; }
+  .lead { color: var(--ink-2); max-width: 88ch; }
+  .problem { margin: 14px 0 0; padding: 10px 12px; border-left: 3px solid #c93636; background: color-mix(in srgb, #c93636 9%, transparent); border-radius: 4px; }
+  .empty { max-width: 780px; margin-top: 22px; }
+  .steps { margin: 12px 0 0; padding-left: 22px; font-size: 14px; }
+  .steps li { margin-top: 7px; max-width: 80ch; }
+  .empty .note { margin-top: 16px; color: var(--ink-2); font-size: 13px; max-width: 78ch; }
+  .snapbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 16px 0; }
+  .snapbar label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .snapbar select { min-width: 0; max-width: 100%; height: 36px; padding: 0 30px 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
+  .snapbar .source { margin-left: auto; font-size: 13px; }
+  .snapbar .danger { padding: 5px 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--ink-2); font-size: 12px; }
+  .snapbar .danger:hover { border-color: #c93636; color: var(--ink); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 9px; border: 1px solid var(--border); border-radius: 999px; background: var(--wash); font-size: 12px; line-height: 1.55; }
+  .chip span { color: var(--ink-2); }
+  .coverage { margin: 12px 0 0; font-size: 13px; color: var(--ink-2); }
+  .coverage.warn { padding: 9px 11px; border-left: 3px solid var(--warn); border-radius: 4px; background: color-mix(in srgb, var(--warn) 8%, transparent); color: var(--ink); }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .kpi { min-width: 0; padding: 15px 17px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+  .kpi .label { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-2); }
+  .kpi .value { margin-top: 5px; font-size: 29px; font-weight: 650; letter-spacing: -.025em; line-height: 1.13; overflow-wrap: anywhere; }
+  .kpi .sub { margin-top: 5px; font-size: 12px; color: var(--ink-2); }
+  .charts { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.35fr); gap: 16px; margin-bottom: 16px; align-items: start; }
+  .charts .card { margin-bottom: 0; min-width: 0; }
+  .card-note { margin-top: 5px; font-size: 12.5px; color: var(--ink-2); max-width: 86ch; }
+  .pop-list { display: grid; gap: 9px; margin-top: 16px; }
+  .pop-row { display: grid; grid-template-columns: minmax(108px, 184px) minmax(0, 1fr) 80px; align-items: center; gap: 10px; min-width: 0; }
+  .pop-name { font-size: 13.5px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+  .pop-track { height: 23px; overflow: hidden; border-radius: 5px; background: var(--wash); }
+  .pop-fill { display: block; height: 100%; min-width: 3px; border-radius: 5px; background: linear-gradient(90deg, var(--accent), #6cb7ff); }
+  .pop-value { text-align: right; white-space: nowrap; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .pop-value strong { display: block; font-size: 14px; line-height: 1.15; }
+  .pop-value span { display: block; margin-top: 2px; color: var(--ink-2); font-size: 11.5px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 12px; font-size: 12px; color: var(--ink-2); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { display: inline-block; width: 16px; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 24%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); }
+  .legend i.dot-key { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); border: 0; opacity: .8; }
+  .legend i.median-key { display: inline-block; width: 3px; height: 14px; border-radius: 1px; background: #b7800a; border: 0; }
+  @media (prefers-color-scheme: dark) { .legend i.median-key { background: #ffd166; } }
+  .damage-scroll { margin-top: 9px; overflow-x: auto; }
+  #damage { min-width: 660px; }
+  #damage svg { display: block; width: 100%; height: auto; overflow: visible; }
+  #damage text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 11.5px; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+  #damage .skill-label { fill: var(--ink); font-size: 12.5px; font-weight: 600; }
+  #damage .axis-label { fill: var(--ink-2); }
+  #damage .grid { stroke: var(--grid); stroke-width: 1; }
+  #damage .whisker, #damage .cap { stroke: #8a99aa; stroke-width: 1.8; }
+  #damage .band { fill: color-mix(in srgb, var(--accent) 20%, transparent); stroke: color-mix(in srgb, var(--accent) 52%, transparent); stroke-width: 1; }
+  #damage .dot { fill: var(--accent); fill-opacity: .76; stroke: var(--surface); stroke-width: .9; }
+  #damage .median { stroke: #b7800a; stroke-width: 3.2; stroke-linecap: round; }
+  @media (prefers-color-scheme: dark) { #damage .median { stroke: #ffd166; } #damage .whisker, #damage .cap { stroke: #7f91a6; } }
+  details { margin-top: 12px; }
+  details.card { padding-top: 15px; padding-bottom: 15px; }
+  details.card > summary { font-size: 14px; font-weight: 600; color: var(--ink); }
+  details.card .pop-list { margin-top: 14px; }
+  .summary-table { margin-top: 12px; overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { padding: 7px 10px; border-bottom: 1px solid var(--grid); text-align: right; vertical-align: top; }
+  th:first-child, td:first-child { text-align: left; }
+  th { font-size: 11.5px; font-weight: 650; letter-spacing: .025em; color: var(--ink-2); white-space: nowrap; }
+  .summary-table table { font-size: 13px; }
+  .build-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+  .build-head h2 { margin-right: auto; }
+  #find { flex: 1 1 240px; max-width: 360px; height: 36px; padding: 0 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--plane); color: var(--ink); font: inherit; font-size: 13.5px; }
+  .table-scroll { max-height: 620px; overflow: auto; margin-top: 12px; border: 1px solid var(--grid); border-radius: 8px; }
+  .builds { font-size: 13px; }
+  .builds thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); border-bottom: 1px solid var(--border); }
+  .builds tbody tr:hover td { background: var(--wash); }
+  .builds td { white-space: nowrap; }
+  .builds td.skill { text-align: left; font-weight: 600; }
+  .builds td.name { max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+  .builds td.name a { font-weight: 600; }
+  .builds td.stones { white-space: normal; text-align: left; min-width: 190px; max-width: 360px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; }
+  .tag { display: inline-block; padding: 1px 6px; border: 1px solid var(--grid); border-radius: 5px; background: var(--wash); font-size: 11.5px; line-height: 1.5; }
+  .empty-row td { padding: 20px; text-align: center !important; color: var(--ink-2); }
+  .note { margin: 12px 0 0; font-size: 12.5px; color: var(--ink-2); max-width: 86ch; }
+  footer { margin-top: 28px; }
+  @media (max-width: 980px) {
+    .charts { grid-template-columns: 1fr; }
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 600px) {
+    .pop-row { grid-template-columns: minmax(94px, 118px) minmax(0, 1fr) 69px; gap: 7px; }
+    .pop-name { font-size: 12.5px; }
+    .snapbar .source { margin-left: 0; }
+    .kpi .value { font-size: 24px; }
+    .builds td.name { max-width: 190px; }
+  }
+</style>
+<link rel="stylesheet" href="/shell.css">
+<script src="/shell.js" defer></script>
+<script src="/wizard-bg.js" defer></script>
+</head>
+<body class="has-rail">
+<main>
+  <header>
+    <h1>Meta snapshots</h1>
+  </header>
+  <p class="lead">Manual captures of a poe.ninja builds table: who is playing what, the main skill beside each displayed DPS, and how those displayed values are distributed. Each press of the Chrome extension button saves the rows the page has rendered. <a href="/extension.zip" download="poe2-meta-radar-extension.zip">Download Chrome extension (pre-configured)</a></p>
+  <p id="problem" class="problem" role="alert" hidden></p>
+
+  <section id="empty" class="card empty" hidden>
+    <h2>No snapshots yet</h2>
+    <ol class="steps">
+      <li>In Chrome, open a Path of Exile 2 builds list on poe.ninja and wait for the table rows to load.</li>
+      <li>Press the gold arrow extension button. On a builds list it saves every rendered row: name, level, Life, ES, EHP, DPS, the main-skill icon and keystones.</li>
+      <li>This page refreshes with the new snapshot. On a character page, the same button still saves that character.</li>
+    </ol>
+    <p class="note">The extension reads the page already in front of you only when you press the button. It does not call poe.ninja's API or crawl the ladder. Snapshots live under <code>data/snapshots</code>.</p>
+  </section>
+
+  <div id="view" hidden>
+    <div class="snapbar">
+      <label for="pick">Snapshot</label>
+      <select id="pick" aria-label="Choose a snapshot"></select>
+      <a id="source" class="source" target="_blank" rel="noopener noreferrer">Open source page on poe.ninja ↗</a>
+      <button id="remove" class="danger" type="button">Delete snapshot</button>
+    </div>
+
+    <section class="card" id="overview">
+      <h2 id="s-title"></h2>
+      <div class="chips" id="s-chips"></div>
+      <p class="coverage" id="coverage"></p>
+    </section>
+
+    <section class="kpis" id="kpis" aria-label="Snapshot summary"></section>
+
+    <section class="charts" aria-label="Charts for this captured table">
+      <article class="card">
+        <h2>Popular main skills</h2>
+        <p class="card-note">How many captured characters are using each skill shown beside DPS. Share is within this snapshot.</p>
+        <div id="popular" class="pop-list" role="img"></div>
+      </article>
+      <article class="card">
+        <h2>DPS by main skill</h2>
+        <p class="card-note">The site rounds displayed DPS (for example 107k). Each dot is one captured character; the band is the middle 50% and the gold tick is the median.</p>
+        <div class="legend" aria-hidden="true"><span><i></i>Middle 50%</span><span><i class="median-key"></i>Median</span><span><i class="dot-key"></i>One build</span></div>
+        <div class="damage-scroll"><div id="damage" role="img"></div></div>
+        <p class="card-note" id="damage-note"></p>
+        <details id="damage-details">
+          <summary>Show summary numbers</summary>
+          <div class="summary-table" id="damage-table"></div>
+        </details>
+      </article>
+    </section>
+
+    <details class="card" id="keystone-card">
+      <summary id="keystone-summary">Common keystones</summary>
+      <div id="keystones" class="pop-list"></div>
+    </details>
+
+    <section class="card" aria-labelledby="builds-title">
+      <div class="build-head">
+        <h2 id="builds-title">Captured builds</h2>
+        <input id="find" type="search" placeholder="Filter by character, skill or keystone" aria-label="Filter captured builds" autocomplete="off" spellcheck="false">
+        <span class="muted small" id="shown"></span>
+      </div>
+      <div class="table-scroll">
+        <table class="builds" id="builds">
+          <thead><tr><th scope="col">Character</th><th scope="col">Level</th><th scope="col">Main skill</th><th scope="col">DPS</th><th scope="col">Life</th><th scope="col">ES</th><th scope="col">EHP</th><th scope="col">Keystones</th></tr></thead>
+          <tbody id="buildbody"></tbody>
+        </table>
+      </div>
+      <p class="note">Every original table cell, image path and link is also kept in this snapshot's JSON file so a later view can use columns that are not shown here. DPS and EHP were rounded by poe.ninja for display; values and ranges are estimates from that rounded text.</p>
+    </section>
+  </div>
+  <footer class="muted small">Snapshots are a manually captured slice of a table, not a ladder-wide census. Only the rows rendered on the page when you pressed the extension button are included.</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const SVG_NS = "http://www.w3.org/2000/svg";
+const state = { snapshots: [], current: null, query: "" };
+
+function h(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value == null || value === false) continue;
+    if (key === "text") node.textContent = value;
+    else if (key === "style") node.style.cssText = value;
+    else if (key === "dataset") Object.assign(node.dataset, value);
+    else if (key === "value" || key === "hidden") node[key] = value;
+    else node.setAttribute(key, value === true ? "" : String(value));
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child == null || child === false) continue;
+    node.append(child.nodeType ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+
+function svg(tag, attrs = {}, parent, text) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attrs)) if (value != null) node.setAttribute(key, String(value));
+  if (text !== undefined) node.textContent = text;
+  if (parent) parent.append(node);
+  return node;
+}
+
+const integer = value => value == null ? "—" : Number(value).toLocaleString("en");
+const trim = value => String(value).replace(/\.0$/, "");
+function compact(value) {
+  if (value == null) return "—";
+  if (value >= 1e6) return trim((value / 1e6).toFixed(value >= 1e7 ? 0 : 1)) + "M";
+  if (value >= 1e3) return trim((value / 1e3).toFixed(value >= 1e5 ? 0 : 1)) + "k";
+  return integer(value);
+}
+function percent(value) {
+  const number = value * 100;
+  return (number >= 10 ? number.toFixed(0) : number.toFixed(1)) + "%";
+}
+function when(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso || "unknown time";
+  return date.toLocaleString("en", { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+}
+
+function problem(error) {
+  $("problem").hidden = false;
+  $("problem").textContent = error instanceof Error ? error.message : String(error);
+}
+
+async function api(path, options) {
+  let answer;
+  try { answer = await fetch(path, options); }
+  catch { throw new Error("Meta Radar is not running on this PC."); }
+  const body = await answer.json().catch(() => ({}));
+  if (!answer.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Meta Radar could not load that snapshot.");
+  return body;
+}
+
+function pickerLabel(one) {
+  const scope = one.filters?.length ? one.filters.join(" + ") : (one.league || "Builds");
+  return `${when(one.captured_at)} · ${scope} · ${integer(one.captured)} captured`;
+}
+
+function drawPicker() {
+  $("pick").replaceChildren(...state.snapshots.map(one => h("option", { value: one.id, text: pickerLabel(one) })));
+  $("pick").value = state.current.id;
+}
+
+function chip(label, value) {
+  return h("span", { class: "chip" }, h("span", { text: label }), value);
+}
+
+function drawOverview() {
+  const one = state.current, stats = one.stats;
+  $("s-title").textContent = (one.title || "Builds snapshot").replace(/ - Path of Exile 2 - poe\.ninja$/, "");
+  const chips = [];
+  if (one.league) chips.push(chip("League", one.league));
+  for (const filter of one.filters || []) chips.push(chip("Filter", filter));
+  if (one.time_machine) chips.push(chip("Time machine", one.time_machine));
+  chips.push(chip("Captured", when(one.captured_at)));
+  $("s-chips").replaceChildren(...chips);
+
+  const coverage = $("coverage"), total = one.declared_total;
+  coverage.className = "coverage";
+  if (total != null && total > stats.captured) {
+    coverage.classList.add("warn");
+    coverage.textContent = `The page reported ${integer(total)} characters; this snapshot holds the ${integer(stats.captured)} rows rendered in its table. The charts describe only this captured slice, not the full ladder.`;
+  } else if (total != null) {
+    coverage.textContent = `This snapshot holds ${integer(stats.captured)} characters, the full count reported by the builds page.`;
+  } else {
+    coverage.textContent = `The builds page did not report a total; the charts describe the ${integer(stats.captured)} captured rows.`;
+  }
+
+  const source = $("source");
+  if (/^https:\/\/poe\.ninja\/poe2\/builds\//.test(one.url || "")) {
+    source.href = one.url;
+    source.hidden = false;
+  } else source.hidden = true;
+}
+
+function drawKpis() {
+  const one = state.current, stats = one.stats, top = stats.skills[0], values = stats.dps;
+  const cards = [
+    { label: "Captured builds", value: integer(stats.captured), sub: one.declared_total != null ? `of ${integer(one.declared_total)} reported in the table` : "rows in this table slice" },
+    { label: "Main skills", value: integer(stats.skills.length), sub: stats.unattributed ? `${integer(stats.unattributed)} rows had no named skill` : "named by the DPS-column icon" },
+    { label: "Median DPS", value: values.samples ? compact(values.median) : "—", sub: values.samples ? `from ${integer(values.samples)} displayed values` : "no usable DPS values" },
+    { label: "Most common", value: top ? top.name : "—", sub: top ? `${percent(top.share)} of captured rows` : "no named skill in this snapshot" },
+  ];
+  $("kpis").replaceChildren(...cards.map(one => h("article", { class: "kpi" }, h("p", { class: "label", text: one.label }), h("div", { class: "value", text: one.value }), h("div", { class: "sub", text: one.sub }))));
+}
+
+function bars(target, entries, labelOf, valueOf, textOf) {
+  const most = Math.max(1, ...entries.map(valueOf));
+  target.replaceChildren(...entries.map(entry => {
+    const count = valueOf(entry);
+    return h("div", { class: "pop-row", title: `${labelOf(entry)}: ${integer(count)} of ${integer(state.current.stats.captured)} captured builds` },
+      h("div", { class: "pop-name", text: labelOf(entry) }),
+      h("div", { class: "pop-track" }, h("i", { class: "pop-fill", style: `width:${Math.max(1.5, count / most * 100).toFixed(1)}%` })),
+      textOf(entry));
+  }));
+}
+
+function drawPopular() {
+  const skills = state.current.stats.skills, box = $("popular");
+  if (!skills.length) {
+    box.removeAttribute("role");
+    box.replaceChildren(h("p", { class: "muted small", text: "No row named a main skill in its DPS column." }));
+    return;
+  }
+  box.setAttribute("role", "img");
+  box.setAttribute("aria-label", "Main skill popularity: " + skills.slice(0, 6).map(one => `${one.name} ${one.count} builds, ${percent(one.share)}`).join("; "));
+  bars(box, skills, one => one.name, one => one.count, one => h("div", { class: "pop-value" }, h("strong", { text: integer(one.count) }), h("span", { text: percent(one.share) })));
+}
+
+function ticks(maximum, wanted = 5) {
+  if (!(maximum > 0)) return [0, 1];
+  const rough = maximum / wanted, power = 10 ** Math.floor(Math.log10(rough)), fraction = rough / power;
+  const nice = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 2.5 ? 2.5 : fraction <= 5 ? 5 : 10;
+  const step = nice * power, found = [];
+  for (let index = 0; index <= wanted + 2; index++) {
+    const value = +(index * step).toPrecision(12);
+    if (value > maximum * (1 + 1e-9)) break;
+    found.push(value);
+  }
+  if (found.at(-1) < maximum) found.push(+(found.at(-1) + step).toPrecision(12));
+  return found;
+}
+
+function shorten(text, length) {
+  return text.length > length ? `${text.slice(0, length - 1)}…` : text;
+}
+
+function drawDamage() {
+  const one = state.current, stats = one.stats, box = $("damage"), all = stats.skills.filter(skill => skill.dps_count > 0);
+  const shown = all.slice(0, 12);
+  $("damage-note").textContent = all.length
+    ? (all.length > shown.length ? `Showing the ${shown.length} most common of ${all.length} skills with usable DPS. ` : "") + `The chart uses positive DPS values from ${integer(all.reduce((sum, skill) => sum + skill.dps_count, 0))} captured rows.`
+    : "No captured row has a usable positive DPS value.";
+  if (!shown.length) {
+    box.removeAttribute("role");
+    box.replaceChildren(h("p", { class: "muted small", text: "Nothing to plot until the table's DPS column has positive numbers." }));
+    $("damage-details").hidden = true;
+    return;
+  }
+  box.setAttribute("role", "img");
+  box.setAttribute("aria-label", "Displayed DPS by main skill. " + shown.slice(0, 5).map(skill => `${skill.name}: median ${compact(skill.median)}, range ${compact(skill.min)} to ${compact(skill.max)}`).join("; "));
+  $("damage-details").hidden = false;
+
+  const W = 980, LEFT = 182, RIGHT = 30, TOP = 35, ROW = 42, BOTTOM = 22;
+  const H = TOP + shown.length * ROW + BOTTOM;
+  const axis = ticks(Math.max(...shown.map(skill => skill.max)));
+  const top = axis.at(-1), x = value => LEFT + value / top * (W - LEFT - RIGHT);
+  const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "presentation", "aria-hidden": "true" });
+  svg("title", {}, root, "Each dot is a captured build; the band is the middle 50% of DPS and the gold tick is the median.");
+
+  for (const value of axis) {
+    svg("line", { x1: x(value), x2: x(value), y1: TOP - 9, y2: H - BOTTOM, class: "grid" }, root);
+    svg("text", { x: x(value), y: 18, "text-anchor": "middle", class: "axis-label" }, root, compact(value));
+  }
+  shown.forEach((skill, index) => {
+    const center = TOP + index * ROW + ROW / 2, group = svg("g", {}, root);
+    const summary = `${skill.name}: median ${compact(skill.median)}, middle 50% ${compact(skill.q1)}–${compact(skill.q3)}, range ${compact(skill.min)}–${compact(skill.max)}, ${skill.dps_count} builds with DPS.`;
+    svg("title", {}, group, summary);
+    svg("line", { x1: x(skill.min), x2: x(skill.max), y1: center, y2: center, class: "whisker" }, group);
+    for (const at of [skill.min, skill.max]) svg("line", { x1: x(at), x2: x(at), y1: center - 5, y2: center + 5, class: "cap" }, group);
+    svg("rect", { x: x(skill.q1), y: center - 8, width: Math.max(2, x(skill.q3) - x(skill.q1)), height: 16, rx: 5, class: "band" }, group);
+    svg("line", { x1: x(skill.median), x2: x(skill.median), y1: center - 11, y2: center + 11, class: "median" }, group);
+    const people = one.rows.filter(row => row.skill === skill.name && row.dps > 0);
+    people.forEach((row, number) => {
+      const dot = svg("circle", { cx: x(row.dps), cy: center + ((number * 7) % 9 - 4) * 1.8, r: 3.1, class: "dot" }, group);
+      svg("title", {}, dot, `${row.name}: ${row.dps_text || compact(row.dps)} DPS`);
+    });
+    svg("text", { x: LEFT - 12, y: center + 4.5, "text-anchor": "end", class: "skill-label" }, group, shorten(skill.name, 23));
+  });
+  box.replaceChildren(root);
+
+  const rows = shown.map(skill => h("tr", {},
+    h("td", { text: skill.name }), h("td", { text: integer(skill.count) }), h("td", { text: integer(skill.dps_count) }),
+    h("td", { text: compact(skill.median) }), h("td", { text: `${compact(skill.q1)}–${compact(skill.q3)}` }),
+    h("td", { text: compact(skill.max) }), h("td", { text: compact(skill.mean) })));
+  $("damage-table").replaceChildren(h("table", {},
+    h("thead", {}, h("tr", {}, ...["Main skill", "Builds", "With DPS", "Median", "Middle 50%", "Highest", "Mean"].map(label => h("th", { scope: "col", text: label })))),
+    h("tbody", {}, ...rows)));
+}
+
+function drawKeystones() {
+  const stones = state.current.stats.keystones, card = $("keystone-card");
+  if (!stones.length) { card.hidden = true; return; }
+  card.hidden = false;
+  const total = state.current.stats.captured;
+  $("keystone-summary").textContent = `Common keystones (${integer(stones.length)} seen across these builds)`;
+  const box = $("keystones");
+  box.setAttribute("role", "img");
+  box.setAttribute("aria-label", "Most common keystones: " + stones.slice(0, 5).map(one => `${one.name}, ${percent(one.share)} of builds`).join("; "));
+  bars(box, stones.slice(0, 10), one => one.name, one => one.count, one => h("div", { class: "pop-value" }, h("strong", { text: integer(one.count) }), h("span", { text: percent(one.share) })));
+}
+
+function drawBuilds() {
+  const one = state.current, query = state.query.trim().toLocaleLowerCase();
+  const words = query.split(/\s+/).filter(Boolean);
+  const rows = one.rows.filter(row => words.every(word => [row.name, row.skill, ...(row.keystones || [])].join(" ").toLocaleLowerCase().includes(word)));
+  $("shown").textContent = `Showing ${integer(rows.length)} of ${integer(one.rows.length)} captured`;
+  const body = $("buildbody");
+  if (!rows.length) {
+    body.replaceChildren(h("tr", { class: "empty-row" }, h("td", { colspan: "8", text: "No captured build matches that filter." })));
+    return;
+  }
+  body.replaceChildren(...rows.map(row => {
+    const name = row.url
+      ? h("a", { href: row.url, target: "_blank", rel: "noopener noreferrer", text: row.name })
+      : row.name;
+    const stones = (row.keystones || []).length
+      ? h("div", { class: "tags" }, ...row.keystones.map(stone => h("span", { class: "tag", text: stone })))
+      : "—";
+    return h("tr", {},
+      h("td", { class: "name", title: row.name }, name),
+      h("td", { text: row.level == null ? "—" : integer(row.level) }),
+      h("td", { class: "skill", text: row.skill || "—" }),
+      h("td", { text: row.dps_text || compact(row.dps) }),
+      h("td", { text: integer(row.life) }), h("td", { text: integer(row.es) }), h("td", { text: compact(row.ehp) }),
+      h("td", { class: "stones" }, stones));
+  }));
+}
+
+function render() {
+  $("empty").hidden = true; $("view").hidden = false;
+  drawPicker(); drawOverview(); drawKpis(); drawPopular(); drawDamage(); drawKeystones(); drawBuilds();
+}
+
+async function refresh(wanted) {
+  const found = await api("/api/snapshots");
+  state.snapshots = found.snapshots || [];
+  const chosen = wanted && state.snapshots.some(one => one.id === wanted) ? wanted : state.snapshots[0]?.id;
+  if (!chosen) {
+    state.current = null; $("view").hidden = true; $("empty").hidden = false;
+    $("problem").hidden = true; $("pick").replaceChildren();
+    const url = new URL(location.href); url.searchParams.delete("loaded"); history.replaceState(null, "", url);
+    return;
+  }
+  state.current = await api(`/api/snapshots/${encodeURIComponent(chosen)}`);
+  $("problem").hidden = true;
+  render();
+  const url = new URL(location.href); url.searchParams.set("loaded", state.current.id); history.replaceState(null, "", url);
+}
+
+$("pick").addEventListener("change", async event => {
+  try { await refresh(event.target.value); } catch (error) { problem(error); }
+});
+$("find").addEventListener("input", event => { state.query = event.target.value; if (state.current) drawBuilds(); });
+$("remove").addEventListener("click", async () => {
+  if (!state.current || !confirm("Delete this saved snapshot? This cannot be undone.")) return;
+  try { await api(`/api/snapshots/${encodeURIComponent(state.current.id)}`, { method: "DELETE" }); await refresh(""); }
+  catch (error) { problem(error); }
+});
+
+refresh(new URLSearchParams(location.search).get("loaded")).catch(problem);
+</script>
+</body>
+</html>

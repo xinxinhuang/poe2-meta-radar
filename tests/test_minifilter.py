@@ -53,6 +53,13 @@ def test_bases_above_your_reach_wait_but_uniques_do_not(db):
     assert "Swords" not in text and len(parse(text)) == 3   # an empty BaseType would stop the game loading it
 
 
+def test_the_base_names_renamed_by_1_0_0c_are_current_in_the_copy(db):
+    old = 'Show\r\n\tBaseType == "Crimson Copper" "Crimson Iron" "Crimson Leather" "Crimson Silver" "Scarlet Hide"\r\n'
+    text = minifilter.compose([], with_rules(SWORDS), None, neversink.Chosen(None, "abc", old))
+    assert parse(text)[0].conditions == [("BaseType", "==", [
+        "Sanguar Resin", "Crimson Iron", "Sanguar Thread", "Sanguar Oil", "Scarlet Hide"])]
+
+
 def test_two_bases_with_one_name_take_one_place(db):
     bases = finder.droppable_bases(db, "1.0")
     plain = next(base for base in bases if base.name == "Plain Sword")

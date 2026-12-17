@@ -1,3 +1,4 @@
+import base64
 import json
 
 import pytest
@@ -50,6 +51,34 @@ def test_everything_is_found_by_the_name_the_build_uses(db, asked, expected):
 
 def test_an_unknown_name_has_no_picture(db):
     assert art.find(db, "1.0", "Nothing") is None
+
+
+LAST_FLAME_ICON = (
+    "https://web.poecdn.com/gen/image/"
+    "WzI1LDE0LHsiZiI6IjJESXRlbXMvUmVsaWNzL1JlbGljVW5pcXVlNHgxIiwidyI6NCwiaCI6MSwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ"
+    "/65cba8a448/RelicUnique4x1.png"
+)
+
+
+def test_an_icon_address_names_its_game_art():
+    assert art.icon_path(LAST_FLAME_ICON) == "Art/2DItems/Relics/RelicUnique4x1"
+    assert art.icon_path(None) is art.icon_path("https://example.test/icon.png") is None
+    bad = base64.urlsafe_b64encode(json.dumps([25, 14, {"f": "../secret"}]).encode()).decode().rstrip("=")
+    assert art.icon_path(f"https://web.poecdn.com/gen/image/{bad}/x/y.png") is None
+    assert art.icon_path("https://web.poecdn.com/gen/image/not-json/x/y.png") is None
+
+
+def test_icons_from_poe_ninja_fill_in_uniques_repoe_leaves_out(db):
+    art.remember_unique_icons(db, {"The Last Flame": "Art/2DItems/Relics/RelicUnique4x1"})
+    assert art.add_unique_icons(db, "1.0") == 1
+    found = art.find(db, "1.0", "The Last Flame")
+    assert (found.kind, found.name, found.path) == ("unique", "The Last Flame", "Art/2DItems/Relics/RelicUnique4x1")
+    assert art.add_unique_icons(db, "1.0") == 0
+
+    # A path RePoE already names is kept.
+    art.remember_unique_icons(db, {"Greentusk": "Art/Elsewhere"})
+    assert art.add_unique_icons(db, "1.0") == 0
+    assert art.find(db, "1.0", "Greentusk").path == "Art/Greentusk"
 
 
 def test_each_picture_is_fetched_once_and_bad_ones_are_reported(tmp_path):

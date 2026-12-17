@@ -72,7 +72,7 @@ def wanted_pictures(s: Subject) -> tuple[list[str], list[str]]:
 
 def _url(s: Subject, path: str | None) -> str | None:
     """The address of a picture we hold, so the page never asks for one that is missing."""
-    return f"/art/{path}" if path and s.art_folder and art.file_of(s.art_folder, path).exists() else None
+    return f"/art/{path}" if path and s.art_folder and art.held(s.art_folder, path) else None
 
 
 def _base(s: Subject, name: str) -> finder.Base | None:

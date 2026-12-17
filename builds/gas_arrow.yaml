@@ -1,0 +1,520 @@
+# How the Gas Arrow (The Flame of Hope) build works, as jobs.
+# Every evidence entry quotes the game's own wording and is checked by:
+#   .venv\Scripts\python -m radar build gas_arrow
+
+name: Gas Arrow (Flame of Hope)
+key: {skill: GasArrowPlayer, ascendancy: Shadow2}
+character: Shadow, Infiltrator
+reviewed_for: 1.0.0.4.3
+summary: >-
+  Drop flammable Gas Arrow clouds with The Flame of Hope, detonate them into pure Fire blasts
+  through Leave No Trace, and spread fast-ticking Avatar of Fire Ignites across packs.
+
+gear: [Bow, Quiver, Body Armour, Helmet, Gloves, Boots, Belt, Ring, Amulet]
+
+portrait: Art/2DArt/BaseClassIllustrations/ShadowInfiltratorAscendancy
+states:
+  Gas cloud:
+    picture: Art/2DArt/SkillIcons/4k/RangerGasCloudSkill
+    about: >-
+      Gas Arrow leaves a flammable cloud that grows up to +80% radius over 4 seconds
+      and explodes into a fiery blast when hit by a Detonator skill.
+  Fiery blast:
+    picture: Art/2DArt/SkillIcons/4k/RangerDetonatingArrowSkill
+    keyword: AvatarOfFire
+  Flammability:
+    picture: Art/2DArt/SkillIcons/4k/Flammability
+    keyword: Flammability
+  Spreading Ignite:
+    picture: Art/2DArt/SkillIcons/4k/HeraldOfAshSkill
+    keyword: Ignite
+
+jobs:
+  - id: lay-gas
+    name: Drop flammable gas clouds
+    why: Gas Arrow creates the flammable clouds and converts Physical damage to Fire for the detonation.
+    story: >-
+      Fire Gas Arrow with The Flame of Hope. The bow supplies massive flat Fire damage and Avatar of Fire,
+      so every hit and explosion feeds pure Fire damage instead of splitting into Poison or Chaos.
+    picture: GasArrowPlayer
+    makes: [Gas cloud]
+    wants:
+      - name: Projectile skill levels
+        because: Extra gem levels raise Gas Arrow's base damage and explosion scaling.
+        finds: [to Level of all Projectile Skills]
+        classes: [Quiver, Amulet]
+      - name: Attack speed
+        because: Faster firing drops clouds and refreshes detonations smoothly.
+        finds: [increased Attack Speed]
+        list_uniques: false
+        classes: [Quiver, Gloves]
+    options:
+      - name: Gas Arrow
+        pictures: [GasArrowPlayer]
+        gives: Creates a growing flammable cloud and converts 100% of Physical damage to Fire damage.
+        highlights: [growing flammable cloud, converts 100% of Physical damage to Fire damage]
+        needs:
+          - A Bow equipped
+        evidence:
+          - skill: GasArrowPlayer
+            says: creating a cloud of flammable gas
+          - skill: GasArrowPlayer
+            says: Converts 100% of Physical damage to Fire damage
+
+      - name: The Flame of Hope
+        pictures: [The Flame of Hope]
+        gives: Massive flat Fire damage, Attack Speed, and Avatar of Fire in the bow slot.
+        highlights: [Massive flat Fire damage, Avatar of Fire]
+        needs:
+          - The bow slot
+          - Because Avatar of Fire deals no non-Fire damage, Poison and Chaos scaling contribute nothing
+        evidence:
+          - unique: The Flame of Hope Tribal Bow
+            says: Adds (152-195) to (449-515) Fire Damage
+          - unique: The Flame of Hope Tribal Bow
+            says: Avatar of Fire
+          - keyword: AvatarOfFire
+            says: Deal no Non-Fire Damage
+
+  - id: detonate-clouds
+    name: Detonate the clouds
+    why: Gas Arrow clouds need a Detonator skill to trigger their fiery explosion.
+    story: >-
+      Infiltrator's Leave No Trace turns non-persistent Area Fire skills into Detonators and boosts
+      their detonated damage by 20% more. Pair with Flame Wall or Detonating Arrow as needed.
+    picture: DetonatingArrowPlayer
+    uses: [Gas cloud]
+    makes: [Fiery blast]
+    options:
+      - name: Leave No Trace (Infiltrator)
+        pictures: [AscendancyShadow2Notable8]
+        gives: Non-persistent Area Fire skills become Detonators, and detonations deal 20% more damage.
+        highlights: [become Detonators, "20% more damage"]
+        needs:
+          - Shadow, Infiltrator ascendancy
+        untested: Confirm in-game whether firing consecutive Gas Arrows detonates your own clouds cleanly without needing a second skill.
+        evidence:
+          - passive: AscendancyShadow2Notable8
+            says: non_persistent_area_fire_skills_are_detonators 1
+          - passive: AscendancyShadow2Notable8
+            says: ascendancy_infiltrator_damage_+%_final_if_detonated_by_detonator 20
+          - skill: GasArrowPlayer
+            says: The cloud will detonate if hit by a Detonator Skill, creating a fiery blast
+
+      - name: Flame Wall
+        pictures: [FlameWallPlayer]
+        gives: Adds flat Fire damage to arrows fired through it, and acts as a Detonator with Leave No Trace.
+        highlights: [Adds flat Fire damage to arrows]
+        needs:
+          - Fire Gas Arrow through the wall
+        evidence:
+          - skill: FlameWallPlayer
+            says: Any Projectiles fired through the wall by you and Allies deal added Fire damage
+
+      - name: Detonating Arrow
+        pictures: [DetonatingArrowPlayer]
+        gives: Native Bow Detonator skill that gains 120% extra Fire damage per stage, up to 4 stages.
+        highlights: [Native Bow Detonator, 120% extra Fire damage per stage]
+        needs:
+          - Channelling to maximum stages for the detonating explosion
+        evidence:
+          - skill: DetonatingArrowPlayer
+            says: create a Detonating explosion at the end of its flight
+          - skill: DetonatingArrowPlayer
+            says: Gain 120% of Damage as extra Fire Damage per Stage
+
+  - id: ignite-and-spread
+    name: Scale Fire, Ignite & spread speed
+    why: Ignite damage scales off the Fire hit that inflicted it, and faster Ignite ticks also speed up The Flame of Hope's spread.
+    story: >-
+      The Flame of Hope makes Ignites deal damage 50-97% faster and spread to nearby enemies—and
+      every extra modifier that makes Ignite deal damage faster also makes it spread faster.
+      Stack flat Fire on Quiver and Rings, Ignite Magnitude, Flammability, and Fire Resistance reduction.
+    picture: HeraldOfAshPlayer
+    uses: [Fiery blast]
+    makes: [Flammability, Spreading Ignite]
+    wants:
+      - name: Added Fire damage to Attacks
+        because: Flat Fire damage on Quiver, Rings and Gloves raises every detonation hit and the resulting Ignite.
+        finds: [Fire damage to Attacks]
+        classes: [Quiver, Ring, Gloves]
+      - name: Ignite Magnitude
+        because: Directly multiplies the Fire damage per second of every Ignite you inflict.
+        finds: [increased Ignite Magnitude]
+      - name: Flammability Magnitude
+        because: Raises the chance for your Fire hits to Ignite bosses and rares reliably.
+        finds: [increased Flammability Magnitude, Flammability Magnitude is doubled]
+      - name: Quiver bonuses & bow damage
+        because: Scaling quiver stats amplifies flat Fire, attack speed, and projectile levels together.
+        finds: [increased bonuses gained from equipped Quiver, increased Damage with Bow Skills]
+        list_uniques: false
+        classes: [Quiver, Bow, Amulet]
+    options:
+      - name: The Flame of Hope Ignite spread
+        pictures: [The Flame of Hope]
+        gives: Ignites deal damage 50-97% faster and spread within 2 metres; faster Ignite mods speed up spread too.
+        highlights: [50-97% faster, spread within 2 metres, speed up spread too]
+        needs:
+          - The Flame of Hope equipped
+        evidence:
+          - unique: The Flame of Hope Tribal Bow
+            says: Ignites you inflict deal Damage (50-97)% faster
+          - unique: The Flame of Hope Tribal Bow
+            says: Modifiers which make Ignite deal damage faster also affect how quickly it Spreads
+
+      - name: Rare Quiver with Fire damage and Projectile levels
+        pictures: [Fire Quiver]
+        trade: {item_class: Quiver, mods: {Fire damage to Attacks: explicit.stat_1573130764, Level of all Projectile Skills: explicit.stat_1202301673}}
+        gives: High flat Fire damage to Attacks plus +2 to Level of all Projectile Skills on your off-hand.
+        highlights: [flat Fire damage to Attacks, +2 to Level of all Projectile Skills]
+        needs:
+          - Item level 65+ for +2 Projectile Skills and high flat Fire tiers
+        evidence:
+          - mod: QuiverImplicitFireDamage1
+            says: Adds 3 to 5 Fire damage to Attacks
+          - mod: AddedFireDamage8
+            says: Fire damage to Attacks
+
+      - name: Blackgleam
+        pictures: [Blackgleam]
+        gives: Early/mid-game unique Fire Quiver with extra Fire damage, 50% Flammability Magnitude, and Pierce against Ignited enemies.
+        highlights: [50% Flammability Magnitude, Pierce against Ignited enemies]
+        needs:
+          - The quiver slot (replaced later by a strong rare quiver with +Projectile levels)
+        evidence:
+          - unique: Blackgleam Fire Quiver
+            says: 50% increased Flammability Magnitude
+          - unique: Blackgleam Fire Quiver
+            says: Projectiles Pierce all Ignited enemies
+
+      - name: Candlemaker
+        pictures: [Candlemaker]
+        gives: Doubles Flammability Magnitude and adds 30-50% increased Fire Damage.
+        highlights: [Doubles Flammability Magnitude, 30-50% increased Fire Damage]
+        needs:
+          - The gloves slot and covering the Cold Resistance penalty
+        evidence:
+          - unique: Candlemaker Sombre Gloves
+            says: Flammability Magnitude is doubled
+          - unique: Candlemaker Sombre Gloves
+            says: (30-50)% increased Fire Damage
+
+      - name: Radiant Grief
+        pictures: [Radiant Grief]
+        gives: Turns Light Radius rolls on gear into extra Ignite Magnitude.
+        highlights: [Light Radius, extra Ignite Magnitude]
+        needs:
+          - The helmet slot (scales best if you also have Light Radius rolls)
+        evidence:
+          - unique: Radiant Grief Lace Hood
+            says: apply to Ignite Magnitude
+
+      - name: Flammability curse
+        pictures: [FlammabilityPlayer]
+        gives: Lowers enemy Fire Resistance, multiplying both the detonation hit and the Ignite burn.
+        highlights: [Lowers enemy Fire Resistance]
+        needs:
+          - Cast on bosses and tanky rares (1.5s activation delay)
+        evidence:
+          - skill: FlammabilityPlayer
+            says: lowering their Fire Resistance
+
+      - name: Herald of Ash
+        pictures: [HeraldOfAshPlayer]
+        gives: Overkill kills trigger Fire explosions that always Ignite nearby enemies for faster pack clear.
+        highlights: [always Ignite nearby enemies]
+        needs:
+          - Spirit reservation
+        evidence:
+          - skill: HeraldOfAshPlayer
+            says: Always Ignites
+
+  - id: tree-notables
+    name: Key passive tree notables
+    why: Faster Ignite mods on the tree double-dip by speeding up both Ignite DPS and The Flame of Hope's spread.
+    story: >-
+      Prioritise Faster Ignite notables (Arsonist, Burnout, Searing Heat) alongside Ignite Magnitude
+      and Fire Resistance reduction (Burn Away, Immolation, Firestarter).
+    picture: fire63_
+    uses: [Spreading Ignite]
+    options:
+      - name: Arsonist (top anoint candidate)
+        pictures: [fire63_]
+        gives: Ignites you inflict deal damage 18% faster—which also speeds up The Flame of Hope's Ignite spread.
+        highlights: [18% faster, speeds up The Flame of Hope's Ignite spread]
+        needs:
+          - Allocated on the tree or instilled on your amulet
+        evidence:
+          - passive: fire63_
+            says: faster_burn_% 18
+          - unique: The Flame of Hope Tribal Bow
+            says: Modifiers which make Ignite deal damage faster also affect how quickly it Spreads
+
+      - name: Burnout
+        pictures: [ignite17]
+        gives: Ignites you inflict deal damage 15% faster, stacking with Arsonist and The Flame of Hope.
+        highlights: [15% faster]
+        needs:
+          - Allocated on the passive tree
+        evidence:
+          - passive: ignite17
+            says: faster_burn_% 15
+
+      - name: Searing Heat
+        pictures: [fire66]
+        gives: 10% faster Ignite damage and 100% increased Flammability Magnitude for reliable boss Ignites.
+        highlights: [10% faster Ignite damage, 100% increased Flammability Magnitude]
+        needs:
+          - Allocated on the passive tree
+        evidence:
+          - passive: fire66
+            says: faster_burn_% 10
+          - passive: fire66
+            says: ignite_chance_+% 100
+
+      - name: Burn Away
+        pictures: [fire33]
+        gives: 15% increased Fire Damage, 10% increased Ignite Magnitude, and reduces enemy Fire Resistance by 10%.
+        highlights: [10% increased Ignite Magnitude, reduces enemy Fire Resistance by 10%]
+        needs:
+          - Allocated on the passive tree
+        evidence:
+          - passive: fire33
+            says: base_reduce_enemy_fire_resistance_% 10
+          - passive: fire33
+            says: base_ignite_effect_+% 10
+
+      - name: Immolation
+        pictures: [ignite5]
+        gives: 25% increased Ignite Magnitude and +10 Strength.
+        highlights: [25% increased Ignite Magnitude]
+        needs:
+          - Allocated on the passive tree
+        evidence:
+          - passive: ignite5
+            says: base_ignite_effect_+% 25
+
+      - name: Firestarter
+        pictures: [ignite10]
+        gives: 80% increased Flammability Magnitude and Ignites apply -5% to Fire Resistance.
+        highlights: [80% increased Flammability Magnitude, -5% to Fire Resistance]
+        needs:
+          - Allocated on the passive tree
+        evidence:
+          - passive: ignite10
+            says: ignite_chance_+% 80
+          - passive: ignite10
+            says: ignites_apply_fire_resistance_+ -5
+
+  - id: stay-alive
+    name: Sustain & stay alive
+    why: Avatar of Fire turns all hit damage into Fire, so standard Physical Life Leech stops working.
+    story: >-
+      Under Avatar of Fire you deal zero Physical damage, which breaks ordinary Physical leech.
+      Corona of the Red Sun restores leech from Fire hits, while Cloak of Flame softens physical hits
+      and Infiltrator's defensive nodes add Blind and Shade mitigation.
+    picture: Cloak of Flame
+    uses: [Spreading Ignite]
+    options:
+      - name: Corona of the Red Sun
+        pictures: [Corona of the Red Sun]
+        gives: Lets Life Leech recover from Fire damage as well as Physical damage against Ignited enemies.
+        highlights: [Life Leech recover from Fire damage]
+        needs:
+          - The helmet slot (competes with Radiant Grief or a rare helmet)
+        evidence:
+          - unique: Corona of the Red Sun Warrior Greathelm
+            says: Life Leech recovers based on your Fire damage as well as Physical damage
+
+      - name: Cloak of Flame
+        pictures: [Cloak of Flame]
+        gives: Shifts 50% of Physical damage taken into Fire damage, where your Fire Resistance mitigates it.
+        highlights: [50% of Physical damage taken into Fire damage]
+        needs:
+          - The body armour slot and capped Fire Resistance
+        evidence:
+          - unique: Cloak of Flame Silk Robe
+            says: 50% of Physical Damage taken as Fire Damage
+
+      - name: Birth of Fury
+        pictures: [Birth of Fury]
+        gives: Immunity to Flammability on you plus Armour applying to Fire damage.
+        highlights: [Immunity to Flammability]
+        needs:
+          - The boots slot
+        evidence:
+          - unique: Birth of Fury Stone Greaves
+            says: Flammability cannot be inflicted on you
+
+routes:
+  - name: Flame of Hope Core Setup
+    gives: Gas Arrow + Leave No Trace + The Flame of Hope + Blackgleam for pure Fire detonations and fast-spreading Ignites.
+    highlights: [pure Fire detonations, fast-spreading Ignites]
+    steps:
+      - job: lay-gas
+        option: The Flame of Hope
+        does: Provides high flat Fire damage, Attack Speed, and Avatar of Fire.
+      - job: detonate-clouds
+        option: Leave No Trace (Infiltrator)
+        does: Makes non-persistent Area Fire skills Detonators with 20% more detonated damage.
+      - job: ignite-and-spread
+        option: The Flame of Hope Ignite spread
+        does: Accelerates Ignite damage by 50-97% and spreads Ignites to nearby enemies.
+      - job: ignite-and-spread
+        option: Blackgleam
+        does: Adds flat/extra Fire, +50% Flammability Magnitude, and Pierce on Ignited targets.
+    needs:
+      - Shadow, Infiltrator with Leave No Trace allocated
+      - The Flame of Hope Tribal Bow
+    costs:
+      - Avatar of Fire disables all non-Fire damage, so Gas Arrow's Chaos/Poison lines and Chaos uniques like Blackflame do not deal damage.
+      - Locks the bow slot to The Flame of Hope.
+    buy:
+      The Flame of Hope: 1
+      Blackgleam: 1
+    pictures:
+      Bow: The Flame of Hope
+      Skill: GasArrowPlayer
+      Quiver: Blackgleam
+      Curse: FlammabilityPlayer
+    evidence:
+      - unique: The Flame of Hope Tribal Bow
+        says: Avatar of Fire
+      - passive: AscendancyShadow2Notable8
+        says: non_persistent_area_fire_skills_are_detonators 1
+
+survey:
+  listed: 2
+  name: poebuilds.cc
+  url: https://www.poebuilds.cc/poe2?skill=Gas+Arrow
+  read: 16 Dec 2026
+  about: Published Gas Arrow videos recorded in this app's daily poebuilds.cc snapshot (both Shadow, Infiltrator).
+
+ascendancies:
+  - id: Shadow2
+    name: Infiltrator
+    of: Shadow
+    builds: 2
+    fits: Turns Gas Arrow and Flame Wall into Detonators via Leave No Trace while adding 20% more detonated damage and Blind/Shade defences.
+    order: Leave No Trace first so your Gas Arrow detonation loop comes online immediately, then defensive layers (Stolen Sight / Perfect Crime) or Cooldowns.
+    points:
+      - name: Leave No Trace
+        passive: AscendancyShadow2Notable8
+        through: [AscendancyShadow2Small8]
+        gives: Non-persistent Area Fire skills count as Detonators, and skills detonated by a Detonator deal 20% more damage.
+        highlights: [count as Detonators, "20% more damage"]
+        because: Core engine for Gas Arrow Infiltrator.
+        evidence:
+          - passive: AscendancyShadow2Notable8
+            says: non_persistent_area_fire_skills_are_detonators 1
+          - passive: AscendancyShadow2Notable8
+            says: ascendancy_infiltrator_damage_+%_final_if_detonated_by_detonator 20
+      - name: Stolen Sight
+        passive: AscendancyShadow2Notable5
+        through: [AscendancyShadow2Small6]
+        gives: Enemies you Blind have 30% reduced Critical Strike Chance, and grants Stolen Sight near Blinded enemies.
+        highlights: [30% reduced Critical Strike Chance, Stolen Sight]
+        because: Strong defensive layer for a Shadow/Evasion bow build.
+        evidence:
+          - passive: AscendancyShadow2Notable5
+            says: enemies_you_blind_have_critical_strike_chance_+% -30
+      - name: Perfect Crime
+        passive: AscendancyShadow2Notable7
+        through: [AscendancyShadow2Small7]
+        gives: Your Shade takes 20% of damage before you.
+        highlights: [20% of damage before you]
+        because: Smooths out big hits while mapping and bossing.
+        evidence:
+          - passive: AscendancyShadow2Notable7
+            says: shade_takes_%_damage_before_you 20
+      - name: Expert Planning
+        passive: AscendancyShadow2Notable6
+        through: [AscendancyShadow2Small5_]
+        gives: +1 Cooldown use for non-instant skills and 30% increased Cooldown Recovery Rate.
+        highlights: [+1 Cooldown use, 30% increased Cooldown Recovery Rate]
+        because: Helpful utility if running cooldown-based movement or burst skills.
+        evidence:
+          - passive: AscendancyShadow2Notable6
+            says: base_cooldown_speed_+% 30
+      - name: "Target: Cadigan's Forge"
+        passive: AscendancyShadow2Notable3
+        through: [AscendancyShadow2Small3]
+        skip: true
+        gives: Gains Runic Ward from your Body Armour (Armour, Evasion and double from Energy Shield) and removes reservation on your stolen Kalguuran skill.
+        highlights: [Runic Ward from your Body Armour, removes reservation]
+        because: Strong defensive swap for Expert Planning or Perfect Crime if wearing a high-Evasion or Energy Shield chest instead of Cloak of Flame.
+        evidence:
+          - passive: AscendancyShadow2Notable3
+            says: ward_+_per_armour_and_evasion_rating_on_body_armour 1
+          - passive: AscendancyShadow2Notable3
+            says: ward_+_per_maximum_energy_shield_on_body_armour 2
+      - name: "Target: Maligaro's Workshop"
+        passive: AscendancyShadow2Notable1_
+        through: [AscendancyShadow2Small1]
+        skip: true
+        gives: Your Impales are spectral and Impale explosions apply Paralysis.
+        highlights: [Impales are spectral, apply Paralysis]
+        because: Skipped because The Flame of Hope's Avatar of Fire converts damage to Fire and disables non-Fire Impale scaling.
+        evidence:
+          - passive: AscendancyShadow2Notable1_
+            says: impales_are_spectral 1
+          - passive: AscendancyShadow2Notable1_
+            says: your_impale_explosions_apply_paralysis 1
+      - name: "Target: The Lord's Labyrinth"
+        passive: AscendancyShadow2Notable2
+        through: [AscendancyShadow2Small2]
+        skip: true
+        gives: Grants Dart Traps, which trigger in a cross pattern when your Hazards activate and inflict Maim and Poison.
+        highlights: [Dart Traps, Hazards activate]
+        because: Skipped because Gas Arrow with The Flame of Hope scales Fire detonations and Ignite rather than Hazard/Poison traps.
+        evidence:
+          - passive: AscendancyShadow2Notable2
+            says: dummy_display_dart_traps 1
+          - skill: ReleaseDartsPlayer
+            says: Triggered when your Hazards are activated
+      - name: The Grand Heist
+        passive: AscendancyShadow2Notable4
+        through: [AscendancyShadow2Small9]
+        skip: true
+        gives: Infiltrator's heist capstone node.
+        highlights: [heist capstone]
+        because: Skipped in the default 8-point Flame of Hope path while testing core detonations and defences first.
+        told_by: Named on the Infiltrator ascendancy tree in RePoE 1.0.0.4.3 (the passive tree file holds no stat text for this node).
+
+filter:
+  - name: Uniques for Gas Arrow (Flame of Hope)
+    because: Core bow plus Fire/Ignite/sustain uniques that fit the Avatar of Fire setup.
+    look: best
+    rarity: [Unique]
+    uniques: [The Flame of Hope, Blackgleam, Candlemaker, Radiant Grief, Corona of the Red Sun, Cloak of Flame, Birth of Fury]
+
+  - name: High-tier rares for this build
+    because: Higher unidentified tier means better modifiers before you identify.
+    look: best
+    tier: 4
+    same_bases: true
+
+  - name: Fire, Attack Speed and Pierce Quivers
+    because: Quiver is your biggest rare damage slot for flat Fire, +2 Projectile Skills, and Attack Speed.
+    look: good
+    mods: [QuiverImplicitFireDamage1, QuiverImplicitIncreasedAttackSpeed1, QuiverImplicitArrowAdditionalPierce1]
+
+  - name: Gloves for Fire attack damage and speed
+    because: Item level 60+ gloves can roll high Added Fire Damage to Attacks and Attack Speed.
+    look: good
+    item_level: 60
+    strongest: 3
+    classes: [Gloves]
+
+  - name: High-level Quivers to craft on
+    because: Item level 75+ Quivers can roll top-tier Added Fire Damage to Attacks and +2 Projectile Skills.
+    look: craft
+    rarity: [Normal]
+    item_level: 75
+    mods: [QuiverImplicitFireDamage1, QuiverImplicitIncreasedAttackSpeed1, QuiverImplicitArrowAdditionalPierce1]
+
+questions:
+  - With Leave No Trace allocated, does firing a second Gas Arrow detonate the first cloud cleanly, or is Flame Wall / Detonating Arrow smoother for bosses?
+  - Does Blackflame ring work at all with The Flame of Hope's Avatar of Fire, or does "Deal no Non-Fire Damage" zero out Chaos Ignite completely?
+  - How much Flammability Magnitude is needed before pinnacle bosses Ignite on the first detonation?
+  - Is Corona of the Red Sun (Fire Life Leech) better than Radiant Grief (Light Radius -> Ignite Magnitude) in red maps?

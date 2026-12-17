@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 
 from pydantic import BaseModel, Field, ValidationError
 
+from . import art
 from .collector import Collector, FetchFailed
 from .facts import clean_text
 from .sources import League
@@ -129,6 +130,7 @@ class RawLine(BaseModel):
     primaryValue: float
     listingCount: int | None = None
     corrupted: bool = False
+    icon: str | None = None
     sparkLine: RawTrend = Field(default_factory=RawTrend)
     implicitModifiers: list[RawText] = Field(default_factory=list)
     explicitModifiers: list[RawText] = Field(default_factory=list)
@@ -169,16 +171,18 @@ def collect_uniques(
             "SELECT id, digest FROM unique_snapshots WHERE league = ? AND type = ? ORDER BY id DESC LIMIT 1",
             (league.name, kind),
         ).fetchone()
-        if latest and latest["digest"] == digest:
-            with db:
-                db.execute("UPDATE unique_snapshots SET last_checked_at = ? WHERE id = ?", (stamp, latest["id"]))
-            continue
         try:
             data = RawUniques.model_validate_json(content)
         except ValidationError as error:
             raise PricesRefused(f"poe.ninja's {kind} looks wrong: {error.errors()[0]['msg']}") from error
         if data.core.primary != "divine" or not data.core.rates.get("exalted"):
             raise PricesRefused(f"poe.ninja now prices {kind} in {data.core.primary!r}, not divine")
+        # Even an unchanged price list can name the picture of a unique RePoE's list leaves out.
+        art.remember_unique_icons(db, {line.name: path for line in data.lines if (path := art.icon_path(line.icon))})
+        if latest and latest["digest"] == digest:
+            with db:
+                db.execute("UPDATE unique_snapshots SET last_checked_at = ? WHERE id = ?", (stamp, latest["id"]))
+            continue
         with db:
             snapshot = db.execute(
                 """INSERT INTO unique_snapshots
@@ -193,6 +197,7 @@ def collect_uniques(
             )
             store_unique_texts(db, data, stamp)
         changed += 1
+    art.add_unique_icons(db)
     return changed
 
 
@@ -221,44 +226,82 @@ def _pair(db: sqlite3.Connection, league: str, item: str, currency: str) -> dict
     return found
 
 
-def exchange_history(db: sqlite3.Connection, league: str, item_id: str) -> list[Point]:
+def _hourly_rates(db: sqlite3.Connection, league: str) -> dict[int, dict[str, float]]:
+    """For every hour, the latest known Exalted value of each main currency."""
+    to_exalted = {c: _pair(db, league, c, EXALTED) for c in (DIVINE, CHAOS)}
+    rates, known = {}, {EXALTED: 1.0}
+    for (hour,) in db.execute("SELECT hour FROM exchange_hours WHERE league = ? ORDER BY hour", (league,)):
+        for currency, pair in to_exalted.items():
+            if hour in pair:
+                known[currency] = pair[hour][1] / pair[hour][0]
+        rates[hour] = dict(known)
+    return rates
+
+
+def _exchange_points(item_id: str, quotes: dict[str, dict[int, tuple[int, int]]], rates: dict[int, dict[str, float]]) -> list[Point]:
     """One price per hour traded, taken from whichever main currency bought the most of the item.
 
     Choosing by value instead would let a few wildly overpriced trades win.
     """
-    to_exalted = {c: _pair(db, league, c, EXALTED) for c in (DIVINE, CHAOS)}
     if item_id == EXALTED:
-        quotes = {DIVINE: _pair(db, league, EXALTED, DIVINE)}
-    else:
-        quotes = {c: _pair(db, league, item_id, c) for c in (EXALTED, DIVINE, CHAOS) if c != item_id}
-        if item_id in (DIVINE, CHAOS) and quotes[EXALTED]:
-            quotes = {EXALTED: quotes[EXALTED]}  # priced directly, never through each other
-
+        quotes = {DIVINE: quotes.get(DIVINE, {})}
+    elif item_id in (DIVINE, CHAOS) and quotes.get(EXALTED):
+        quotes = {EXALTED: quotes[EXALTED]}  # priced directly, never through each other
     points = []
-    rates = {EXALTED: 1.0}  # latest known Exalted value of each main currency
-    for hour in sorted({h for pair in (*quotes.values(), *to_exalted.values()) for h in pair}):
-        for currency, pair in to_exalted.items():
-            if hour in pair:
-                rates[currency] = pair[hour][1] / pair[hour][0]
+    for hour in sorted({h for pair in quotes.values() for h in pair}):
         offers = [
-            (pair[hour][0], pair[hour][1] * rates[currency])
-            for currency, pair in quotes.items() if hour in pair and currency in rates
+            (pair[hour][0], pair[hour][1] * rates[hour][currency])
+            for currency, pair in quotes.items() if hour in pair and currency in rates[hour]
         ]
         if offers:
             amount, value = max(offers)
             exalted = 1.0 if item_id == EXALTED else value / amount
-            points.append(Point(hour, exalted, exalted / rates[DIVINE] if DIVINE in rates else None, amount))
+            points.append(Point(hour, exalted, exalted / rates[hour][DIVINE] if DIVINE in rates[hour] else None, amount))
     return points
 
 
+def exchange_history(db: sqlite3.Connection, league: str, item_id: str) -> list[Point]:
+    quotes = {c: _pair(db, league, item_id, c) for c in (EXALTED, DIVINE, CHAOS) if c != item_id}
+    return _exchange_points(item_id, quotes, _hourly_rates(db, league))
+
+
+def exchange_histories(db: sqlite3.Connection, league: str) -> dict[str, list[Point]]:
+    """The same for every item at once, in one pass over the trades."""
+    ids = dict(db.execute("SELECT num, id FROM exchange_items"))
+    main = {num: id for num, id in ids.items() if id in (EXALTED, DIVINE, CHAOS)}
+    quotes: dict[str, dict[str, dict[int, tuple[int, int]]]] = {}
+    marks = ",".join("?" * len(main))
+    for a, b, hour, traded_a, traded_b in db.execute(
+        f"""SELECT item_a, item_b, hour, traded_a, traded_b FROM exchange_trades
+            WHERE league = ? AND (item_a IN ({marks}) OR item_b IN ({marks}))""",
+        (league, *main, *main),
+    ):
+        if b in main:
+            quotes.setdefault(ids[a], {}).setdefault(main[b], {})[hour] = (traded_a, traded_b)
+        if a in main:
+            quotes.setdefault(ids[b], {}).setdefault(main[a], {})[hour] = (traded_b, traded_a)
+    rates = _hourly_rates(db, league)
+    return {item_id: _exchange_points(item_id, pairs, rates) for item_id, pairs in quotes.items()}
+
+
+_UNIQUE_ROWS = """SELECT p.item_id, s.collected_at, s.exalted_per_divine, p.divine, p.listings, p.week_trend
+                  FROM unique_prices p JOIN unique_snapshots s ON s.id = p.snapshot WHERE s.league = ?"""
+
+
 def unique_history(db: sqlite3.Connection, league: str, item_id: str) -> list[Point]:
+    return _unique_points(db.execute(_UNIQUE_ROWS + " AND p.item_id = ? ORDER BY s.id", (league, item_id)).fetchall())
+
+
+def unique_histories(db: sqlite3.Connection, league: str) -> dict[str, list[Point]]:
+    """The same for every unique at once."""
+    rows: dict[str, list[sqlite3.Row]] = {}
+    for row in db.execute(_UNIQUE_ROWS + " ORDER BY s.id", (league,)):
+        rows.setdefault(row["item_id"], []).append(row)
+    return {item_id: _unique_points(found) for item_id, found in rows.items()}
+
+
+def _unique_points(rows: list[sqlite3.Row]) -> list[Point]:
     """Our own snapshots, preceded by daily estimates from poe.ninja's trend at the first snapshot."""
-    rows = db.execute(
-        """SELECT s.collected_at, s.exalted_per_divine, p.divine, p.listings, p.week_trend
-           FROM unique_prices p JOIN unique_snapshots s ON s.id = p.snapshot
-           WHERE s.league = ? AND p.item_id = ? ORDER BY s.id""",
-        (league, item_id),
-    ).fetchall()
     if not rows:
         return []
     points = [
@@ -296,21 +339,23 @@ def find_uniques(db: sqlite3.Connection, league: str, text: str) -> list[sqlite3
 
 
 def priced_items(db: sqlite3.Connection, league: str, version: str | None) -> list[dict]:
-    """Everything with a price history, for the picker on the trends page."""
+    """Everything with a price history, for the picker on the trends page. `picture` is a path, which we may not hold yet."""
     exchange = db.execute(
-        """SELECT i.id, coalesce(b.name, i.id) AS name FROM exchange_items i
-           LEFT JOIN bases b ON b.id = i.id AND b.version = ?""",
-        (version,),
+        """SELECT i.id, coalesce(b.name, i.id) AS name, a.path AS picture FROM exchange_items i
+           LEFT JOIN bases b ON b.id = i.id AND b.version = ?
+           LEFT JOIN art a ON a.version = ? AND a.kind = 'base' AND a.id = i.id""",
+        (version, version),
     )
     uniques = db.execute(
-        """SELECT DISTINCT p.item_id, p.name FROM unique_prices p
-           JOIN unique_snapshots s ON s.id = p.snapshot WHERE s.league = ?""",
-        (league,),
+        """SELECT DISTINCT p.item_id, p.name, a.path AS picture FROM unique_prices p
+           JOIN unique_snapshots s ON s.id = p.snapshot
+           LEFT JOIN art a ON a.version = ? AND a.kind = 'unique' AND a.id = p.name WHERE s.league = ?""",
+        (version, league),
     )
-    found = [{"kind": "exchange", "id": row["id"], "name": row["name"], "detail": ""} for row in exchange]
+    found = [{"kind": "exchange", "id": row["id"], "name": row["name"], "detail": "", "picture": row["picture"]} for row in exchange]
     found += [
         {"kind": "unique", "id": row["item_id"], "name": row["name"],
-         "detail": row["item_id"].removeprefix(row["name"]).strip()}
+         "detail": row["item_id"].removeprefix(row["name"]).strip(), "picture": row["picture"]}
         for row in uniques
     ]
     return sorted(found, key=lambda item: (item["name"].lower(), item["detail"]))

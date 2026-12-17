@@ -27,6 +27,27 @@
   .chip[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--wash); }
   .chip .small { margin-left: 6px; }
   .chip.add { border-style: dashed; }
+  /* Quick delete chips, plus the top undo/redo controls for deleted characters. */
+  header { align-items: center; }
+  .history { display: flex; align-items: center; gap: 6px; margin: 10px 2px 14px; }
+  .history[hidden] { display: none; }
+  .history-btn { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: color .15s, border-color .15s, background .15s, opacity .15s; }
+  .history-btn svg, .main-delete svg, .char-chip-x svg, .char-chip-link svg { display: block; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .history-btn:disabled { opacity: .3; cursor: default; }
+  .history-btn:not(:disabled) { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--surface)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent); }
+  .history-btn:not(:disabled):hover { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+  .char-chip { display: inline-flex; align-items: stretch; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); overflow: hidden; font-size: 14px; }
+  .char-chip.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--wash); }
+  .char-chip-main { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0; padding: 7px 7px 7px 14px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .char-chip-main:disabled { cursor: default; }
+  .char-chip-main .small { margin-left: 6px; color: var(--ink-2); }
+  .char-chip-x { display: grid; place-items: center; align-self: stretch; width: 27px; margin-left: -1px; padding: 0 7px 0 1px; border: 0; border-left: 1px solid color-mix(in srgb, var(--border) 75%, transparent); background: transparent; color: var(--ink-2); cursor: pointer; opacity: .68; }
+  .char-chip-x:hover, .char-chip-x:focus-visible { color: var(--warn); opacity: 1; background: color-mix(in srgb, var(--warn) 9%, transparent); }
+  .char-chip-link { display: grid; place-items: center; align-self: stretch; width: 27px; margin-left: -1px; padding: 0 6px 0 1px; border-left: 1px solid color-mix(in srgb, var(--border) 75%, transparent); color: var(--ink-2); text-decoration: none; opacity: .7; }
+  .char-chip-link:hover, .char-chip-link:focus-visible { color: var(--accent); opacity: 1; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .main-delete { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--ink-2); cursor: pointer; }
+  .main-delete:hover, .main-delete:focus-visible { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
+  @media (max-width: 520px) { .history-btn { padding: 6px 8px; } }
   /* The menu stays at the top of the window while the page scrolls under it */
   .bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; margin: 0 -12px 14px; padding: 10px 12px; background: color-mix(in srgb, var(--plane) 90%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
   .tabs { display: flex; gap: 6px; overflow-x: auto; }
@@ -410,17 +431,157 @@
     .stack .tree-board { top: 0; }
     .stack .tree-board svg { height: min(440px, 62vh); }
   }
+  /* The guided add-character panel: three steps, one small animated browser mock. */
+  .setup-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 18px; margin-bottom: 14px; }
+  .setup-head h2 { font-size: 19px; }
+  .setup-head p { margin: 0; color: var(--ink-2); font-size: 13px; }
+  .setup-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(290px, .95fr); gap: 22px; align-items: center; }
+  .setup-steps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .setup-step { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); transition: border-color .15s, box-shadow .15s; }
+  .setup-step[data-active] { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
+  .setup-toggle { display: flex; align-items: center; gap: 11px; width: 100%; padding: 10px 12px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .setup-num { display: grid; place-items: center; flex: none; width: 27px; height: 27px; border-radius: 50%; background: var(--wash); color: var(--ink-2); font-size: 12px; font-weight: 700; }
+  .setup-step[data-active] .setup-num { background: var(--accent); color: #fff; }
+  .setup-toggle strong { font-size: 14px; font-weight: 650; }
+  .setup-copy { display: none; padding: 0 14px 13px 50px; color: var(--ink-2); font-size: 13px; line-height: 1.45; }
+  .setup-step[data-active] .setup-copy { display: block; }
+  .setup-copy p { margin: 0; }
+  .setup-copy code { padding: 2px 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--wash); color: var(--ink); font: 12px ui-monospace, Consolas, monospace; }
+  .setup-copy code.setup-address { padding: 3px 8px; border-color: color-mix(in srgb, var(--you) 65%, var(--border)); background: color-mix(in srgb, var(--you) 26%, var(--surface)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--you) 20%, transparent); color: var(--ink); font-weight: 700; cursor: text; user-select: all; }
+  .setup-copy code.setup-address:hover, .setup-copy code.setup-address:focus-visible { border-color: var(--you-line); }
+  .setup-copy code.setup-address::selection { background: var(--you); color: #14120f; }
+  .setup-mark { display: inline-block; padding: 0 5px; border: 1px solid color-mix(in srgb, var(--you) 70%, var(--border)); border-radius: 5px; background: color-mix(in srgb, var(--you) 24%, var(--surface)); font-weight: 650; line-height: 1.4; }
+  .setup-address-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 7px; }
+  .setup-copy-btn { padding: 3px 9px; font-size: 12px; }
+  .setup-copy-note { margin-top: 6px; color: var(--ink-2); font-size: 12px; }
+  .setup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 9px; }
+  .setup-btn, .setup-ghost { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 8px; font: inherit; font-size: 13px; font-weight: 600; line-height: 1.3; text-decoration: none; cursor: pointer; }
+  .setup-btn { border: 1px solid var(--ink); background: var(--ink); color: var(--surface); }
+  .setup-btn:hover { opacity: .86; }
+  .setup-ghost { border: 1px solid var(--border); background: var(--surface); color: var(--ink); }
+  .setup-ghost:hover { border-color: var(--line); }
+  .setup-ghost.copied { border-color: var(--accent); color: var(--accent); }
+  .setup-note { color: var(--ink-2); font-size: 12px; }
+  .setup-visual { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 16px; background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 6%, var(--surface)), var(--surface)); }
+  .setup-browser { overflow: hidden; border: 1px solid rgba(255,255,255,.12); border-radius: 12px; background: #202124; color: #e8eaed; box-shadow: 0 14px 30px rgba(0,0,0,.16); font: 12px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; text-align: left; }
+  .setup-browser-bar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: #35363a; }
+  .setup-browser-bar > i { width: 7px; height: 7px; border-radius: 50%; background: #5f6368; }
+  .setup-browser-bar > i:nth-child(1) { background: #ff5f57; }
+  .setup-browser-bar > i:nth-child(2) { background: #febc2e; }
+  .setup-browser-bar > i:nth-child(3) { background: #28c840; }
+  .setup-url { flex: 1; margin-left: 3px; padding: 3px 10px; overflow: hidden; border-radius: 999px; background: #202124; color: #bdc1c6; font: 11px ui-monospace, Consolas, monospace; white-space: nowrap; text-overflow: ellipsis; user-select: all; cursor: text; }
+  .setup-url.setup-url-address { background: #17324b; box-shadow: inset 0 0 0 1px #8ab4f8; color: #f1f3f4; font-weight: 700; }
+  .setup-screen { display: grid; min-height: 222px; padding: 16px; }
+  .setup-scene { display: none; align-content: center; gap: 12px; }
+  .setup-guide[data-step="1"] .setup-scene[data-scene="1"], .setup-guide[data-step="2"] .setup-scene[data-scene="2"], .setup-guide[data-step="3"] .setup-scene[data-scene="3"] { display: grid; animation: setup-in .25s ease both; }
+  @keyframes setup-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .mock-download { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; text-align: center; }
+  .mock-file, .mock-folder { display: grid; justify-items: center; align-content: center; gap: 7px; min-height: 120px; padding: 11px 8px; border-radius: 12px; }
+  .mock-file { border: 1px solid rgba(255,255,255,.15); background: #2b2d30; }
+  .mock-folder { border: 1px dashed rgba(255,255,255,.22); color: #c8ccd0; animation: mock-folder-land 4.8s ease-in-out infinite; }
+  .mock-file b, .mock-folder b { color: #f1f3f4; font-size: 11px; line-height: 1.3; overflow-wrap: anywhere; }
+  .mock-file small, .mock-folder small { color: #9aa0a6; font-size: 10px; }
+  .mock-file-icon { display: grid; place-items: center; width: 36px; height: 42px; border: 1px solid #8ab4f8; border-radius: 6px; background: rgba(138,180,248,.1); color: #8ab4f8; font-size: 9px; font-weight: 800; }
+  .mock-dir { border-color: #e8c36a; color: #e8c36a; background: rgba(232,195,106,.1); }
+  .mock-zip { animation: mock-zip-open 4.8s ease-in-out infinite; }
+  .mock-flow { display: grid; justify-items: center; gap: 2px; }
+  .mock-flow small { color: #9aa0a6; font-size: 10px; font-weight: 600; }
+  .mock-arrow { color: #9aa0a6; font-size: 18px; animation: mock-arrow-flow 4.8s ease-in-out infinite; }
+  .mock-unzip { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+  .mock-piece { position: absolute; left: 22%; top: 35%; width: 13px; height: 17px; border: 1px solid #8ab4f8; border-radius: 3px; opacity: 0;
+    background: linear-gradient(#8ab4f8,#8ab4f8) 5px 5px / 6px 1px no-repeat,
+                linear-gradient(#8ab4f8,#8ab4f8) 5px 8px / 4px 1px no-repeat,
+                linear-gradient(#8ab4f8,#8ab4f8) 5px 11px / 5px 1px no-repeat,
+                #303236;
+    animation: mock-unzip-file 4.8s ease-in-out infinite; }
+  .mock-piece:nth-child(2) { animation-delay: .4s; }
+  .mock-piece:nth-child(3) { animation-delay: .8s; }
+  @keyframes mock-zip-open { 0%, 5%, 100% { transform: none; } 10% { transform: translateY(1px) scale(1.06); } 22% { transform: none; } }
+  @keyframes mock-arrow-flow { 0%, 100% { color: #9aa0a6; transform: none; } 25%, 60% { color: #8ab4f8; transform: translateX(2px); } }
+  @keyframes mock-unzip-file {
+    0%, 8% { left: 22%; top: 35%; opacity: 0; transform: translate(-50%,-50%) scale(.55) rotate(-14deg); }
+    15% { left: 22%; top: 35%; opacity: 1; transform: translate(-50%,-50%) scale(1) rotate(0deg); }
+    29% { left: 46%; top: 22%; transform: translate(-50%,-50%) scale(1) rotate(0deg); }
+    52% { left: 78%; top: 35%; opacity: 1; transform: translate(-50%,-50%) scale(1) rotate(0deg); }
+    62% { left: 78%; top: 35%; opacity: 0; transform: translate(-50%,-50%) scale(.45) rotate(0deg); }
+    100% { left: 78%; top: 35%; opacity: 0; transform: translate(-50%,-50%) scale(.45); }
+  }
+  @keyframes mock-folder-land {
+    0%, 55%, 100% { border-color: rgba(255,255,255,.22); box-shadow: none; }
+    68%, 84% { border-color: #e8c36a; box-shadow: 0 0 0 4px rgba(232,195,106,.13); }
+  }
+  .mock-ext-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .mock-ext-head strong { font-size: 15px; color: #f1f3f4; }
+  .mock-mode { display: inline-flex; align-items: center; gap: 7px; padding: 3px 5px 3px 8px; border: 1px solid transparent; border-radius: 999px; color: #bdc1c6; font-size: 11px; animation: mock-mode-glow 3s ease-in-out infinite; }
+  @keyframes mock-mode-glow {
+    0%, 12%, 100% { color: #bdc1c6; border-color: transparent; background: transparent; box-shadow: 0 0 0 0 rgba(138,180,248,0); }
+    48%, 88% { color: #f1f3f4; border-color: rgba(138,180,248,.55); background: rgba(138,180,248,.14); box-shadow: 0 0 0 3px rgba(138,180,248,.12); }
+  }
+  .mock-switch { display: inline-flex; align-items: center; width: 30px; height: 17px; padding: 2px; border-radius: 999px; background: #5f6368; animation: mock-switch 3s ease-in-out infinite; }
+  .mock-switch b { display: block; width: 13px; height: 13px; border-radius: 50%; background: #fff; animation: mock-knob 3s ease-in-out infinite; }
+  @keyframes mock-knob { 0%, 12% { transform: translateX(0); } 48%, 88% { transform: translateX(13px); } 100% { transform: translateX(0); } }
+  @keyframes mock-switch { 0%, 12% { background: #5f6368; } 48%, 88% { background: #8ab4f8; } 100% { background: #5f6368; } }
+  .mock-ext-tools { display: flex; align-items: center; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,.12); color: #9aa0a6; font-size: 11px; }
+  .mock-btn { padding: 5px 9px; border-radius: 6px; background: #8ab4f8; color: #202124; font-weight: 700; animation: mock-pulse 3s ease-in-out infinite; }
+  @keyframes mock-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(138,180,248,.45); } 45%, 70% { box-shadow: 0 0 0 5px rgba(138,180,248,0); } }
+  .mock-ext-card { display: flex; align-items: center; gap: 10px; }
+  .mock-ext-logo { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 8px; background: linear-gradient(145deg,#303a30,#182019); color: #e8c36a; font-weight: 800; }
+  .mock-ext-card strong { display: block; color: #f1f3f4; font-size: 12px; }
+  .mock-ext-card small { color: #9aa0a6; font-size: 10px; }
+  .mock-pin { margin-left: auto; padding: 2px 7px; border: 1px solid rgba(255,255,255,.18); border-radius: 999px; color: #9aa0a6; font-size: 10px; }
+  .mock-site { overflow: hidden; border: 1px solid rgba(255,255,255,.14); border-radius: 10px; background: #292a2d; }
+  .mock-site-top { display: flex; align-items: center; justify-content: space-between; padding: 9px 11px; background: #35363a; font-weight: 700; color: #e8eaed; }
+  .mock-site-top em { color: #9aa0a6; font-style: normal; font-weight: 400; font-size: 10px; }
+  .mock-extension { position: relative; display: inline-grid; place-items: center; width: 28px; height: 24px; border: 1px solid #8f7533; border-radius: 6px; background: #202124; color: #e8c36a; font-weight: 800; animation: mock-ring 3s ease-in-out infinite; }
+  @keyframes mock-ring { 0%, 100% { box-shadow: 0 0 0 0 rgba(232,195,106,.55); } 45%, 70% { box-shadow: 0 0 0 7px rgba(232,195,106,0); } }
+  .mock-site-body { display: flex; align-items: center; gap: 9px; padding: 14px 11px; }
+  .mock-avatar { display: block; flex: none; width: 25px; height: 25px; border-radius: 50%; background: linear-gradient(145deg,#596457,#30362f); }
+  .mock-site-body strong { display: block; color: #f1f3f4; font-size: 12px; }
+  .mock-site-body small { color: #9aa0a6; font-size: 10px; }
+  .mock-saved { margin-left: auto; padding: 4px 8px; border-radius: 999px; background: rgba(129,201,149,.15); color: #81c995; font-size: 10px; font-weight: 700; animation: setup-in .8s ease 1.1s both; }
+  .setup-pob { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .setup-pob summary { color: var(--ink-2); font-size: 13px; }
+  .setup-pob .setup-pob-hint { margin-top: 8px; }
+  #add > .row:last-child { margin-top: 14px; }
+  @media (max-width: 860px) {
+    .setup-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .setup-visual { order: -1; }
+  }
+  @media (max-width: 520px) {
+    .setup-copy { padding-left: 14px; }
+    .setup-visual { padding: 8px; }
+    .setup-screen { min-height: 200px; padding: 12px; }
+    .mock-site-top em { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .setup-switch, .mock-switch, .mock-switch b, .mock-btn, .mock-extension, .mock-saved, .setup-scene,
+    .mock-arrow, .mock-zip, .mock-piece, .mock-folder, .mock-mode { animation: none !important; }
+    .mock-piece { display: none; }
+    .mock-switch { background: #8ab4f8; }
+    .mock-switch b { transform: translateX(13px); }
+    .mock-mode { color: #f1f3f4; border-color: rgba(138,180,248,.55); background: rgba(138,180,248,.14); }
+  }
 </style>
+<link rel="stylesheet" href="/shell.css">
+<script src="/shell.js" defer></script>
+<script src="/wizard-bg.js" defer></script>
 </head>
-<body>
+<body class="has-rail">
 <main>
   <header>
     <h1 id="title">Characters</h1><span class="muted" id="character"></span>
-    <nav aria-label="Pages"><a href="/">Builds</a><a href="/items">Items</a><a href="/prices">Prices</a><a href="/me" aria-current="page">Characters</a></nav>
   </header>
   <p class="summary" id="summary"></p>
   <section class="card" id="add" aria-label="Add your character" hidden></section>
   <div id="pick"></div>
+  <div class="history" id="history-controls" role="group" aria-label="Character delete history" hidden>
+    <button type="button" id="undo-delete" class="history-btn" title="Undo delete (Ctrl+Z)" aria-label="Undo delete" disabled>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5L3 9l4.5 4.5M3 9h8a5.5 5.5 0 0 1 5.5 5.5"/></svg><span>Undo</span>
+    </button>
+    <button type="button" id="redo-delete" class="history-btn" title="Redo delete (Ctrl+Y)" aria-label="Redo delete" disabled>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5L17 9l-4.5 4.5M17 9h-8a5.5 5.5 0 0 0-5.5 5.5"/></svg><span>Redo</span>
+    </button>
+  </div>
   <div class="bar" id="bar" hidden><div class="tabs" id="tabs" role="tablist" aria-label="What to compare"></div><div class="like" id="like" hidden></div></div>
   <div id="result" role="tabpanel"></div>
 </main>
@@ -428,7 +589,8 @@
 <script src="/tree.js"></script>
 <script>
 // `others` is null until it was chosen here, so the first visit starts with the published characters
-const state = { you: "", others: null, adding: false, data: null, tab: "overview", layout: null, view: null, show: "all", person: null, like: 50, tour: [], way: null, slot: "", pinned: null, sort: false, plans: {}, held: null, joining: null };
+const state = { you: "", others: null, ahead: 2, adding: false, data: null, tab: "overview", layout: null, view: null, show: "all", person: null, like: 50, tour: [], way: null, slot: "", pinned: null, sort: false, plans: {}, held: null, joining: null };
+const deleteHistory = { undo: [], redo: [], busy: false };
 const remembered = COMPARED;
 const tabs = { overview: "Overview", tree: "Passive tree", skills: "Skills and gems", gear: "Gear" };
 const fromCreator = one => (one.url ?? "").startsWith("https://www.poebuilds.cc/");
@@ -453,21 +615,109 @@ async function send(code, name = "") {
   await load(kept.id);
 }
 
+function characterSetup(first) {
+  const root = el("div", { className: "setup-guide", data: { step: "1" } });
+  const urls = { 1: "meta-radar / characters", 2: "chrome://extensions", 3: "poe.ninja / poe2 / builds" };
+  const url = el("span", { className: "setup-url", textContent: urls[1] });
+  const selectContents = node => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  };
+  const scenes = {};
+  for (const number of [1, 2, 3]) scenes[number] = el("div", { className: "setup-scene", data: { scene: String(number) } });
+  scenes[1].innerHTML = '<div class="mock-download">'
+    + '<div class="mock-file"><span class="mock-file-icon mock-zip">ZIP</span><b>poe2-meta-radar-extension.zip</b><small>For this account</small></div>'
+    + '<span class="mock-flow" aria-hidden="true"><span class="mock-arrow">→</span><small>Unzip</small></span>'
+    + '<div class="mock-folder"><span class="mock-file-icon mock-dir">DIR</span><b>poe2-meta-radar-extension</b><small>Unzipped folder</small></div>'
+    + '<div class="mock-unzip" aria-hidden="true"><span class="mock-piece"></span><span class="mock-piece"></span><span class="mock-piece"></span></div>'
+    + '</div>';
+  scenes[2].innerHTML = '<div class="mock-ext-head"><strong>Extensions</strong><span class="mock-mode"><span>Developer mode</span><span class="mock-switch"><b></b></span></span></div><div class="mock-ext-tools"><span class="mock-btn">Load unpacked</span><span>Pack extension</span><span>Update</span></div><div class="mock-ext-card"><span class="mock-ext-logo">M</span><span><strong>PoE2 Meta Radar</strong><small>On · 2.5</small></span><span class="mock-pin">Pinned</span></div>';
+  scenes[3].innerHTML = '<div class="mock-site"><div class="mock-site-top"><span>poe.ninja <em>/ builds</em></span><span class="mock-extension">M</span></div><div class="mock-site-body"><span class="mock-avatar"></span><span><strong>Character</strong><small>Level 98 · poe.ninja</small></span><span class="mock-saved">✓ Saved</span></div></div>';
+  const browser = el("div", { className: "setup-browser" }, el("div", { className: "setup-browser-bar" }, el("i"), el("i"), el("i"), url),
+    el("div", { className: "setup-screen" }, scenes[1], scenes[2], scenes[3]));
+  const visual = el("div", { className: "setup-visual" }, browser);
+
+  const titles = ["Download the extension", "Load it in Chrome", "Save your character"];
+  const list = el("ol", { className: "setup-steps" });
+  const toggles = [];
+  const select = number => {
+    root.dataset.step = String(number);
+    url.textContent = urls[number];
+    url.classList.toggle("setup-url-address", number === 2);
+    url.title = number === 2 ? "Click to select chrome://extensions" : "";
+    for (const li of list.children) {
+      const active = Number(li.dataset.step) === number;
+      if (active) li.dataset.active = "1";
+      else delete li.dataset.active;
+      li.querySelector(".setup-toggle").setAttribute("aria-expanded", String(active));
+    }
+  };
+  url.addEventListener("click", () => { if (root.dataset.step === "2") selectContents(url); });
+  titles.forEach((title, index) => {
+    const number = index + 1;
+    const toggle = el("button", { type: "button", className: "setup-toggle", onclick: () => select(number) },
+      el("span", { className: "setup-num", textContent: String(number) }), el("strong", { textContent: title }));
+    toggle.setAttribute("aria-expanded", String(number === 1));
+    toggle.setAttribute("aria-controls", `setup-copy-${number}`);
+    toggles.push(toggle);
+    let detail;
+    if (number === 1) {
+      detail = el("div", { className: "setup-copy", id: `setup-copy-${number}` },
+        el("p", { textContent: "Get the extension zip already configured for this account." }),
+        el("div", { className: "setup-actions" }, el("a", { className: "setup-btn", href: "/extension.zip", download: "poe2-meta-radar-extension.zip", textContent: "Download extension" }),
+          el("span", { className: "setup-note", textContent: "Chrome · v2.5" })));
+    } else if (number === 2) {
+      const address = el("code", { className: "setup-address", textContent: "chrome://extensions", tabIndex: 0, title: "Click to select the address" });
+      const pickAddress = () => selectContents(address);
+      address.addEventListener("click", pickAddress);
+      address.addEventListener("keydown", event => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); pickAddress(); }
+      });
+      const copy = el("button", { type: "button", className: "setup-ghost setup-copy-btn", textContent: "Copy", ariaLabel: "Copy chrome://extensions", title: "Copy chrome://extensions" });
+      copy.addEventListener("click", async () => {
+        let copied = true;
+        try { await navigator.clipboard.writeText("chrome://extensions"); }
+        catch { copied = false; pickAddress(); }
+        copy.textContent = copied ? "Copied ✓" : "Selected — press Ctrl+C";
+        copy.classList.toggle("copied", copied);
+        setTimeout(() => { copy.textContent = "Copy"; copy.classList.remove("copied"); }, copied ? 1800 : 4000);
+      });
+      detail = el("div", { className: "setup-copy", id: `setup-copy-${number}` },
+        el("p", { textContent: "Unzip the download, then open this address in Chrome:" }),
+        el("div", { className: "setup-address-row" }, address, copy),
+        el("p", { className: "setup-copy-note" }, "Turn on ", el("span", { className: "setup-mark", textContent: "Developer mode" }), ", click ", el("strong", { textContent: "Load unpacked" }), " and choose the unzipped folder."));
+    } else {
+      const open = away("https://poe.ninja/poe2/builds", "Open poe.ninja", "Open poe.ninja characters");
+      open.className = "setup-ghost";
+      detail = el("div", { className: "setup-copy", id: `setup-copy-${number}` },
+        el("p", { textContent: "Pin Meta Radar in Chrome. Open a character on poe.ninja and click the gold arrow in the toolbar. Your character appears here." }),
+        el("div", { className: "setup-actions" }, open));
+    }
+    list.append(el("li", { className: "setup-step", data: { step: String(number) } }, toggle, detail));
+  });
+  list.firstElementChild.dataset.active = "1";
+  root.append(el("div", { className: "setup-head" }, el("h2", { textContent: first ? "Add your first character" : "Add a character" }), el("p", { textContent: "Three steps, about a minute." })),
+    el("div", { className: "setup-grid" }, list, visual));
+  return root;
+}
+
 function drawAdd(first) {
   const box = el("textarea", { id: "code", ariaLabel: "Path of Building code", placeholder: "Paste the code here. It is one long line.", spellcheck: false });
   const name = el("input", { id: "name", type: "text", maxLength: 60, placeholder: "Character name", ariaLabel: "Character name", autocomplete: "off" });
   const problem = el("p", { className: "no", id: "problem", role: "alert" });
   $("add").hidden = false;
-  $("add").replaceChildren(...[el("h2", { textContent: first ? "Add your character" : "Add or update a character" }),
-    el("ol", { className: "steps" },
-      el("li", {}, "Open any character on ", away("https://poe.ninja/poe2/builds", "poe.ninja"), ": yours, or a player you want to learn from."),
-      el("li", { textContent: "Press the gold arrow in Chrome's toolbar. The character is saved here and this page opens." })),
-    el("p", { className: "muted small", textContent: "Pressing it on a character you already have updates that one. Everything stays on this PC." }),
-    el("details", {}, el("summary", { textContent: "Paste a Path of Building code instead" }), name, box, problem,
-      el("div", { className: "row" }, el("button", { className: "go", textContent: "Load this code", onclick: async () => {
-        problem.textContent = "";
-        try { await send(box.value, name.value); } catch (error) { problem.textContent = error instanceof TypeError ? "The app is not responding. Is it still running?" : error.message; }
-      } }))),
+  const fallback = el("details", { className: "setup-pob" },
+    el("summary", { textContent: "Or paste a Path of Building code" }),
+    el("p", { className: "muted small setup-pob-hint", textContent: "Copy the code from Path of Building and paste it here." }),
+    name, box, problem,
+    el("div", { className: "row" }, el("button", { className: "go", textContent: "Load this code", onclick: async () => {
+      problem.textContent = "";
+      try { await send(box.value, name.value); } catch (error) { problem.textContent = error instanceof TypeError ? "The app is not responding. Is it still running?" : error.message; }
+    } })));
+  $("add").replaceChildren(...[characterSetup(first), fallback,
     first ? null : el("div", { className: "row" }, el("button", { textContent: "Close", onclick: () => { state.adding = false; $("add").hidden = true; } }))].filter(Boolean));
 }
 
@@ -481,6 +731,98 @@ async function correctSkill(id, skill) {
   } catch (error) { failed(error); }
 }
 
+const removeIcon = () => {
+  const span = el("span", { className: "x-icon", ariaHidden: "true" });
+  span.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg>';
+  return span;
+};
+const profileLinkIcon = () => {
+  const span = el("span", { className: "x-icon", ariaHidden: "true" });
+  span.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 3h3.5v3.5M13 3L7.2 8.8M6.8 3.5H3.5V12.5h9V9.2"/></svg>';
+  return span;
+};
+
+function updateDeleteHistory() {
+  $("undo-delete").disabled = deleteHistory.busy || !deleteHistory.undo.length;
+  $("redo-delete").disabled = deleteHistory.busy || !deleteHistory.redo.length;
+  $("history-controls").hidden = !deleteHistory.undo.length && !deleteHistory.redo.length && !(state.data?.people?.length);
+}
+
+async function requestCharacterDelete(id) {
+  const answer = await fetch(`/api/characters/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!answer.ok) {
+    const body = await answer.json().catch(() => ({}));
+    throw new Error(body.detail || "Could not delete that character.");
+  }
+}
+
+function forgetFromSelection(id) {
+  if (state.you === id) state.you = "";
+  if (Array.isArray(state.others)) state.others = state.others.filter(one => one !== id);
+}
+
+async function quickDelete(one) {
+  if (deleteHistory.busy) return;
+  deleteHistory.busy = true;
+  updateDeleteHistory();
+  const entry = { id: one.id, name: one.name, you: state.you, others: Array.isArray(state.others) ? [...state.others] : null };
+  try {
+    await requestCharacterDelete(one.id);
+    deleteHistory.undo.push(entry);
+    deleteHistory.redo = [];
+    forgetFromSelection(one.id);
+    await load();
+  } catch (error) {
+    failed(error);
+  } finally {
+    deleteHistory.busy = false;
+    updateDeleteHistory();
+  }
+}
+
+async function undoDelete() {
+  if (deleteHistory.busy || !deleteHistory.undo.length) return;
+  deleteHistory.busy = true;
+  updateDeleteHistory();
+  const entry = deleteHistory.undo[deleteHistory.undo.length - 1];
+  try {
+    const answer = await fetch(`/api/characters/${encodeURIComponent(entry.id)}/restore`, { method: "POST" });
+    if (!answer.ok) {
+      const body = await answer.json().catch(() => ({}));
+      throw new Error(body.detail || "Could not restore that character.");
+    }
+    deleteHistory.undo.pop();
+    deleteHistory.redo.push(entry);
+    state.you = entry.you;
+    state.others = entry.others ? [...entry.others] : null;
+    await load();
+  } catch (error) {
+    failed(error);
+  } finally {
+    deleteHistory.busy = false;
+    updateDeleteHistory();
+  }
+}
+
+async function redoDelete() {
+  if (deleteHistory.busy || !deleteHistory.redo.length) return;
+  deleteHistory.busy = true;
+  updateDeleteHistory();
+  const entry = deleteHistory.redo[deleteHistory.redo.length - 1];
+  try {
+    await requestCharacterDelete(entry.id);
+    deleteHistory.redo.pop();
+    deleteHistory.undo.push(entry);
+    forgetFromSelection(entry.id);
+    await load();
+  } catch (error) {
+    failed(error);
+  } finally {
+    deleteHistory.busy = false;
+    updateDeleteHistory();
+  }
+}
+
 function drawPick() {
   const { choices, build, own_skills: skills, plays } = state.data, [main, ...others] = people(), chosen = new Set(others.map(one => one.id));
   const mine = choices.find(one => one.id === main.id), alike = one => one.build === mine.build && one.id !== main.id;
@@ -489,10 +831,18 @@ function drawPick() {
     state.others = [...chosen];
     load().catch(failed);
   };
-  const chip = one => el("button", { className: "chip", ariaPressed: String(chosen.has(one.id)), onclick: () => toggle(one.id),
+  const chip = one => {
+    const selected = chosen.has(one.id);
     // With nobody chosen, those who play the same build come back, so the last one stays
-    disabled: chosen.has(one.id) && chosen.size === 1 && choices.some(alike) }, `${chosen.has(one.id) ? "✓ " : ""}${one.name}`,
-    el("span", { className: "muted small", textContent: `${one.level}${one.saved ? alike(one) ? "" : `, ${one.skill || "skill not known"}${one.skill === build.skill ? ` ${one.class}` : ""}` : `, ${one.skill} creator`}` }));
+    const locked = selected && chosen.size === 1 && choices.some(alike);
+    const label = el("button", { type: "button", className: "char-chip-main", ariaPressed: String(selected), onclick: () => toggle(one.id), disabled: locked },
+      `${selected ? "✓ " : ""}${one.name}`,
+      el("span", { className: "muted small", textContent: `${one.level}${one.saved ? alike(one) ? "" : `, ${one.skill || "skill not known"}${one.skill === build.skill ? ` ${one.class}` : ""}` : `, ${one.skill} creator`}` }));
+    return el("span", { className: `char-chip${selected ? " selected" : ""}` }, label,
+      one.url ? el("a", { className: "char-chip-link", href: one.url, target: "_blank", rel: "noopener noreferrer",
+        title: fromCreator(one) ? `Open ${one.name}’s creator page` : `Open ${one.name}’s original poe.ninja profile`, ariaLabel: `Open original page for ${one.name}` }, profileLinkIcon()) : null,
+      one.saved ? el("button", { type: "button", className: "char-chip-x", title: `Delete ${one.name}`, ariaLabel: `Delete ${one.name}`, onclick: () => quickDelete(one) }, removeIcon()) : null);
+  };
   const offered = choices.filter(one => one.id !== main.id && (one.saved || alike(one))), [same, rest] = [offered.filter(alike), offered.filter(one => !alike(one))];
   $("pick").replaceChildren(el("section", { className: "card" },
     el("div", { className: "pick" },
@@ -504,6 +854,7 @@ function drawPick() {
         state.you = next;
         load().catch(failed);
       } }, ...choices.map(one => el("option", { value: one.id, selected: one.id === main.id, textContent: `${one.name}, level ${one.level} ${one.class}${one.skill ? `, ${one.skill}` : ""}` }))),
+        mine?.saved ? el("button", { type: "button", className: "main-delete", title: `Delete ${main.name}`, ariaLabel: `Delete ${main.name}`, onclick: () => quickDelete(main) }, removeIcon()) : null,
         main.url && main.saved_at ? away(main.url, fromCreator(main) ? `${main.name}’s page` : `Update ${main.name} on poe.ninja`) : null, away("https://poe.ninja/poe2/builds", "Find players on poe.ninja")),
       el("span", { textContent: "Main skill" }),
       el("div", { className: "main-pick" }, skills.length && main.saved_at ? el("select", { ariaLabel: "Main skill", onchange: event => correctSkill(main.id, event.target.value) },
@@ -518,12 +869,7 @@ function drawPick() {
       rest.length ? el("span", { textContent: "Other builds" }) : null,
       rest.length ? el("div", { className: "chips", role: "group", ariaLabel: "Compare with other builds" }, ...rest.map(chip)) : null,
       el("span"), el("div", { className: "chips" },
-        el("button", { className: "chip add", textContent: "+ Add a character", onclick: () => { state.adding = true; drawAdd(false); $("add").scrollIntoView({ block: "nearest" }); } }))),
-    el("details", {}, el("summary", { textContent: "Remove a saved character" }), el("div", { className: "row" }, ...choices.filter(one => one.saved).map(one => el("button", { textContent: `Remove ${one.name}`, onclick: async () => {
-      if (!confirm(`Remove ${one.name} from this app? You can load it again${fromCreator(one) ? " from its build’s page" : " from poe.ninja"}.`)) return;
-      await fetch(`/api/characters/${one.id}`, { method: "DELETE" });
-      load().catch(failed);
-    } }))))));
+        el("button", { className: "chip add", textContent: "+ Add a character", onclick: () => { state.adding = true; drawAdd(false); $("add").scrollIntoView({ block: "nearest" }); } })))));
 }
 
 // The main character's name in gold wherever a sentence says it (skipping big modifier/gem tables and SVGs)
@@ -870,7 +1216,7 @@ function effectivePlanBaseline(plan, slot) {
 // What you plan for a slot starts as what you wear there, with weapon DPS or armour defence anchored to the median of the compared players
 function startPlan(slot) {
   const own = slot.items[0], like = own ?? slot.items.find(Boolean), info = slotEquipmentReference(slot);
-  return { class: like.class, words: like.class_words, type: like.type, only: false, changed: false, out: [], note: "",
+  return { class: like.class, words: like.class_words, type: like.type, only: false, changed: false, out: [], note: "", extras: [],
     dps_mode: info?.median ? "auto" : "off", dps_kind: info?.kind ?? "dps", dps: null, dps_ref: null, dps_scaled: true,
     mods: own && own.kind !== "unique" ? slot.rows.filter(row => row.cells[0] && row.generation).map(row => piece(row, 0)) : [] };
 }
@@ -882,7 +1228,10 @@ const without = (mods, id) => mods.flatMap(mod => {
   return first ? [{ ...first, must: mod.must, or: rest }] : [];
 });
 const planId = () => `${state.you}/${slotRow().slot}`;
-const planNow = () => state.plans[planId()] ?? startPlan(slotRow());
+const planNow = () => {
+  const saved = state.plans[planId()];
+  return saved ? { extras: [], ...saved } : startPlan(slotRow());
+};
 
 const roomIn = slot => /^(Charm|Flask)/.test(slot.slot) ? 1 : 3;       // of prefixes, and the same of suffixes
 
@@ -900,19 +1249,28 @@ function redrawPlan() {
 
 // Puts a modifier in the plan: one that somebody has (`from`, `row`), or one that was in the plan already (`mod`).
 // `over` is the planned one it was dropped on. Either of the two will do then.
-function putIn({ from, row, mod }, over = null) {
+function putIn({ from, row, mod, extra }, over = null) {
   const slot = slotRow(), item = slot.items[from], plan = planNow(), room = roomIn(slot);
-  let mods = [...plan.mods], out = plan.out, note = "";
+  let mods = [...plan.mods], extras = [...plan.extras], out = plan.out, note = "";
   if (item && item.class !== plan.class) {
     const info = slotEquipmentReference(slot);
     Object.assign(plan, { class: item.class, words: item.class_words, type: item.type, only: false,
       dps_mode: info?.median ? "auto" : "off",
       dps_kind: info?.kind ?? "dps",
       dps_ref: null, dps_scaled: true, dps: null });
-    mods = []; out = []; over = null;
+    mods = []; extras = []; out = []; over = null;
     note = `Now a ${item.class_words}, as that is what the modifier was on.`;
   }
-  if (row?.generation === "base") {
+  if (extra || mod?.extra) {
+    // A searchable line from a unique (or one of its runes). It is not a prefix or suffix of a rare, so it does not use one of their places.
+    const chosen = mod ?? piece(row, from);
+    const fresh = { ...chosen, text: chosen.lines.join(" and "), generation: "extra", extra: true, must: chosen.must ?? false, or: [] };
+    if (extras.some(one => one.id === fresh.id)) return;
+    if (mods.length + extras.length >= 12) return keepPlan({ ...plan, note: "Twelve modifiers are the most." });
+    out = out.filter(one => one.id !== fresh.id);
+    extras.push(fresh);
+    plan.latest = fresh.id;
+  } else if (row?.generation === "base") {
     Object.assign(plan, { type: item.type, only: true });
     note = `That is built into ${item.type}, so the search is for that base.`;
   } else {
@@ -944,7 +1302,7 @@ function putIn({ from, row, mod }, over = null) {
     }
     plan.latest = fresh.id;
   }
-  keepPlan({ ...plan, mods, out, note });
+  keepPlan({ ...plan, mods, extras, out, note });
 }
 
 // Anything that takes a dropped modifier. A planned one only takes its own kind; the rest goes to the panel around it.
@@ -1078,8 +1436,8 @@ function flaskFacts({ flask: f }) {
 // One modifier on a card. Those that can be planned can be dragged or pressed.
 function modLine(row, from, tone, alone) {
   const slot = slotRow(), cell = row.cells[from], tier = cell.source || row.source ? "◆" : cell.tier ? `T${cell.tier}` : "";
-  const usable = ["prefix", "suffix", "base"].includes(row.generation) && !row.unique && slot.items[from].kind !== "unique";
-  const held = { from, row }, put = () => putIn(held, state.joining?.plan === planId() ? state.joining : null);
+  const usable = Boolean(cell.extra) || (["prefix", "suffix", "base"].includes(row.generation) && !row.unique && slot.items[from].kind !== "unique");
+  const held = { from, row, extra: Boolean(cell.extra) }, put = () => putIn(held, state.joining?.plan === planId() ? state.joining : null);
   const node = el("div", { className: `mod ${tier ? "" : "flat"} ${alone ? "alone" : ""}`, data: { id: row.id, hard: cell.hard ?? 0, tone },
     title: [cell.lines.join("\n"), tierWords(cell), row.source ? sources[row.source][1] : "", slot.wearers && usable ? `${row.count} of the ${slot.wearers} others have it.` : "", cell.about ? "Two modifiers were added up here, so this is an estimate." : "",
       usable ? "Drag it onto your item, or click, to plan with it." : ""].filter(Boolean).join("\n") },
@@ -1087,7 +1445,7 @@ function modLine(row, from, tone, alone) {
   if (!usable) return node;
   Object.assign(node, { role: "button", tabIndex: 0, ariaLabel: `Plan with ${cell.lines.join(" and ")}, from ${slot.items[from].name}`, onclick: put,
     onkeydown: event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); put(); } } });
-  return drags(node, held, { generation: row.generation, lines: cell.lines });
+  return drags(node, held, { generation: cell.extra ? "extra" : row.generation, lines: cell.lines });
 }
 
 // Everything on one item, before it is laid out: the lines about it, the figure at its foot, and a unique's own modifiers
@@ -1101,7 +1459,7 @@ function cardFacts(worn, from) {
   if (kind) kind.dataset.prop = "class";
   return { foot, lines: [kind, quality ? prop("Quality", coloured(`+${quality}%`, "magic")) : null, ...facts.lines,
     worn.item_level ? prop("Item Level", String(worn.item_level)) : null, worn.needs_level ? prop("Requires", `Level ${worn.needs_level}`) : null].filter(Boolean),
-    parts: worn.kind === "unique" ? worn.parts ?? { added: [], base: [], own: worn.lines ?? [] } : null };
+    parts: worn.kind === "unique" ? worn.parts ?? { added: [], base: [], own: worn.lines ?? [] } : null, plannable: worn.plannable ?? [] };
 }
 const PROPS = ["class", "Quality", "Block chance", "Armour", "Evasion Rating", "Energy Shield", "Physical Damage", "Elemental Damage", "Chaos Damage", "Critical Hit Chance", "Attacks per Second",
   "Recovers Life", "Recovers Mana", "Duration", "Uses", "Item Level", "Requires"];
@@ -1113,7 +1471,7 @@ function withUniques(rows, part, facts) {
     const id = `${part}/${text.replace(/[+-]?\d+(?:\.\d+)?/g, "#").toLowerCase()}`;
     let row = all.find(other => other.id === id);
     if (!row) all.push(row = { id, generation: part === "own" ? "unique" : part, unique: true, count: 0, cells: facts.map(() => null) });
-    row.cells[at] = { lines: [...row.cells[at]?.lines ?? [], text] };
+    row.cells[at] = { ...row.cells[at], lines: [...row.cells[at]?.lines ?? [], text], ...(one?.plannable?.includes(text) ? { extra: true } : {}) };
   } });
   return all;
 }
@@ -1172,6 +1530,8 @@ function drawSheet(ats) {
   across(from => slot.items[from] && el("div", { className: "poe-head", data: { rarity: slot.items[from].rarity || "Rare" } }, el("span", { textContent: slot.items[from].name }),
     slot.items[from].base ? el("span", { className: "poe-base", textContent: slot.items[from].base }) : null));
   const start = at;
+  // The picture goes at the top of the card, right under the item's name, for every slot
+  across(from => slot.items[from] && el("div", { className: "poe-visual" }, weaponPicture(slot.items[from]), drawSockets(slot.items[from].sockets)));
   const labels = [...new Set(ats.flatMap(from => facts[from]?.lines.map(node => node.dataset.prop) ?? []))].sort((a, b) => PROPS.indexOf(a) - PROPS.indexOf(b));
   for (const label of labels) across(from => facts[from]?.lines.find(node => node.dataset.prop === label));
   section("Runes and enchantments", "added", withUniques(slot.added, "added", facts));
@@ -1188,7 +1548,6 @@ function drawSheet(ats) {
   across(from => slot.items[from]?.flags?.length ? el("div", { className: "poe-flag", textContent: slot.items[from].flags.join(", ") }) : null);
 
   across(from => facts[from]?.foot, "floor");
-  across(from => slot.items[from] && el("div", { className: "poe-visual" }, weaponPicture(slot.items[from]), drawSockets(slot.items[from].sockets)));
   ats.forEach((from, index) => slot.items[from] || place(el("div", { className: "whole blank", textContent: "Empty" }), index + 2, { row: start, tall: at - start + 1 }));
   across(from => slot.items[from]?.similar && el("div", { className: "poe-foot" }, tradeLink(slot.items[from].similar.links[state.like].url, similarLabel(slot.items[from]), `something like ${slot.items[from].name}`)));
 
@@ -1256,7 +1615,10 @@ function bestOf(row) {
 
 function drawBoard(slot) {
   const all = people(), others = slot.wearers, own = slot.items[0];
-  if (!others) return el("p", { className: "muted", textContent: all.length === 1 ? "Nobody is beside this character, so there are no popular mods." : "None of the others has a rare or magic item here, so there are no popular mods." });
+  if (!others) {
+    const hint = slot.items.some(one => one?.plannable?.length) ? " Modifiers the trade site knows can still be dragged from the cards below into the plan." : "";
+    return el("p", { className: "muted", textContent: (all.length === 1 ? "Nobody is beside this character, so there are no popular mods." : "None of the others has a rare or magic item here, so there are no popular mods.") + hint });
+  }
   const worn = slot.items.map((item, at) => ({ item, at })).slice(1).filter(({ item }) => item && item.kind !== "unique");      // in the order of the cards
   const pop = row => {
     const best = bestOf(row), usable = row.generation !== "added", show = from => usable ? roll(row, from) : el("span", { className: "none", textContent: row.cells[from].amount });
@@ -1285,15 +1647,17 @@ function drawBoard(slot) {
 }
 
 function similarLabel(worn) {
-  if (worn.kind === "unique") return "Find another";
-  if (worn.similar?.dps) return `Find ≥ ${Math.floor(worn.similar.dps * state.like / 100)} DPS`;
+  const cap = worn.similar?.links?.[state.like]?.max_level;
+  const lvl = cap ? ` · ≤ lvl ${cap}` : "";
+  if (worn.kind === "unique") return `Find another${lvl}`;
+  if (worn.similar?.dps) return `Find ≥ ${Math.floor(worn.similar.dps * state.like / 100)} DPS${lvl}`;
   if (worn.similar?.defence) {
     const parts = [["ar", "AR"], ["ev", "EV"], ["es", "ES"], ["block", "% Blk"]]
       .filter(([k]) => worn.similar.defence[k] > 0)
       .map(([k, tag]) => `${Math.floor(worn.similar.defence[k] * state.like / 100)}${tag.startsWith("%") ? tag : ` ${tag}`}`);
-    if (parts.length) return `Find ≥ ${parts.slice(0, 2).join(" / ")}`;
+    if (parts.length) return `Find ≥ ${parts.slice(0, 2).join(" / ")}${lvl}`;
   }
-  return "Find similar";
+  return `Find similar${lvl}`;
 }
 
 // One card while each character keeps 165px. After that in even parts, so ten are five and five rather than nine and one.
@@ -1345,7 +1709,7 @@ function drawGear() {
 
 // The ticks beside modifiers that are in your plan, and the active equipment baseline highlight
 function markPlanned() {
-  const slot = slotRow(), plan = planNow(), inside = new Set(plan.mods.flatMap(choices).map(mod => mod.id));
+  const slot = slotRow(), plan = planNow(), inside = new Set([...plan.mods, ...plan.extras].flatMap(choices).map(mod => mod.id));
   const eff = effectivePlanBaseline(plan, slot);
   for (const row of document.querySelectorAll(".gear [data-id]")) row.classList.toggle("planned", Boolean(plan.changed) && inside.has(row.dataset.id));
   for (const box of document.querySelectorAll(".items [data-baseline]")) {
@@ -1355,12 +1719,37 @@ function markPlanned() {
   }
 }
 
+function levelSwitch() {
+  const main = people()[0];
+  const baseLvl = main?.level ?? 1;
+  const presets = [
+    { ahead: 0, text: `Now (${baseLvl})` },
+    { ahead: 2, text: `+2 (${Math.min(100, baseLvl + 2)})` },
+    { ahead: 5, text: `+5 (${Math.min(100, baseLvl + 5)})` },
+    { ahead: -1, text: "Any" },
+  ];
+  return el("div", { className: "controls", style: "margin-top:8px" },
+    el("span", { className: "muted", textContent: "Max level:" }),
+    el("div", { className: "switch", role: "group", ariaLabel: "Search max character level" },
+      ...presets.map(({ ahead, text }) => el("button", {
+        type: "button",
+        ariaPressed: String(state.ahead === ahead),
+        textContent: text,
+        onclick: () => { if (state.ahead !== ahead) { state.ahead = ahead; load().catch(failed); } },
+      }))));
+}
+
 function drawBaseline(plan, slot, change) {
   const all = people(), eff = effectivePlanBaseline(plan, slot);
+  const lvlSummary = state.data.reach
+    ? `Searching up to level ${state.data.reach} (${all[0].name} lvl ${all[0].level}${state.ahead > 0 ? ` + ${state.ahead}` : ""})`
+    : `No level cap (${all[0].name} is lvl ${all[0].level})`;
   if (!eff.kinds.length) {
-    // Non-weapon/non-defence slots (Rings, Amulets, Belts, Charms, Flasks): still surface the 50/80/100% dial right in the planner
+    // Non-weapon/non-defence slots (Rings, Amulets, Belts, Charms, Flasks): still surface the 50/80/100% dial and level cap right in the planner
     return el("div", { className: "baseline" },
-      el("div", { className: "controls", style: "margin-top:0" }, el("span", { className: "muted", textContent: "Modifier strength:" }), likeSwitch()));
+      el("div", { className: "controls", style: "margin-top:0" }, el("span", { className: "muted", textContent: "Modifier strength:" }), likeSwitch()),
+      levelSwitch(),
+      el("div", { className: "summary-line", textContent: lvlSummary }));
   }
   const meta = BASELINE_KINDS[eff.kind], refInfo = slotEquipmentReference(slot, eff.kind);
   const candidates = all.map((who, at) => ({ who, at, val: itemMetric(slot.items[at], eff.kind) })).filter(one => one.val > 0);
@@ -1398,11 +1787,14 @@ function drawBaseline(plan, slot, change) {
         eff.min ? el("button", { type: "button", className: "again", textContent: "Off", onclick: () => change({ dps_mode: "off", dps: null, dps_ref: null }) }) : null)),
     el("div", { className: "controls" }, likeSwitch(), "→ Min", box, mode),
     summary,
+    levelSwitch(),
+    el("div", { className: "summary-line", textContent: lvlSummary }),
     othersPresets.length ? el("details", {}, el("summary", { textContent: "Or anchor to one compared player" }), el("div", { className: "presets" }, ...othersPresets)) : null);
 }
 
 function drawPlan() {
   const plan = planNow(), slot = slotRow(), own = slot.items[0], room = roomIn(slot), what = plan.only ? plan.type : plan.words;
+  const extras = plan.extras;
   const change = changes => keepPlan({ ...plan, note: "", ...changes });
   // `first` is the one this is an alternative to, or the modifier itself
   const planned = (mod, first) => drags(takes(el("li", { className: `${mod === first ? "" : "either"} ${mod.id === plan.latest && plan.changed ? "latest" : ""}`, data: { hard: mod.hard ?? 0 } },
@@ -1421,31 +1813,43 @@ function drawPlan() {
       el("ul", {}, ...mods.flatMap(mod => choices(mod).map(one => planned(one, mod))), ...Array.from({ length: empty }, () => el("li", { className: "empty", textContent: `Room for a ${generation}` }))));
   };
   const back = mod => drags(el("button", { className: "chip", title: "Put it back, or drag it onto one that it could stand in for", textContent: `↩ ${said(mod)}`, onclick: () => putIn({ mod }) }), { mod }, mod);
+  const extraItem = mod => drags(el("li", { className: mod.id === plan.latest && plan.changed ? "latest" : "", data: { hard: mod.hard ?? 0 } },
+    el("div", {}, el("b", { textContent: mod.lines.join(" and ") }), el("div", { className: "facts" }, badge(mod.source))),
+    plan.changed ? el("button", { className: "must", ariaPressed: String(mod.must), title: "Must have: the search never leaves this one out", ariaLabel: `Must have ${mod.text}`, textContent: mod.must ? "★" : "☆",
+      onclick: () => change({ extras: extras.map(one => one.id === mod.id ? { ...mod, must: !mod.must } : one) }) }) : null,
+    el("button", { className: "out", ariaLabel: `Take out ${mod.text}`, title: "Take it out", textContent: "×", onclick: () => change({ extras: extras.filter(one => one.id !== mod.id), out: [{ ...mod, or: [] }, ...plan.out] }) })), { mod }, { generation: "extra", lines: mod.lines });
+  const extraGroup = extras.length ? el("div", { className: "group", data: { generation: "extra" } }, el("h4", { textContent: "Other modifiers" }), el("ul", {}, ...extras.map(extraItem))) : null;
   const search = el("div", { className: "search", ariaLive: "polite" }), eff = effectivePlanBaseline(plan, slot);
-  if (plan.mods.length + plan.only || eff.min) findPlan(plan, what, search, eff);
+  if (plan.mods.length + extras.length + plan.only || eff.min) findPlan(plan, what, search, eff);
   return takes(el("aside", { id: "plan", className: `plan ${plan.changed ? "changed" : ""}`, ariaLabel: "Your plan for this slot" },
     el("div", { className: "head" }, own && !plan.changed ? weaponPicture(own) : null, el("div", {}, el("h3", { textContent: plan.changed ? `New ${what}` : own ? own.name : `No ${what} yet` }),
-      line(plan.changed ? own ? `Started from ${own.name}` : "Started from nothing" : own?.kind === "unique" ? "A unique. Drop modifiers here to plan a rare instead." : "Drop a modifier here to plan a better one. Drop it on another one to search for either.", "muted small")),
+      line(plan.changed ? own ? `Started from ${own.name}` : "Started from nothing" : own?.kind === "unique" ? "A unique. Drag a modifier from any card here to plan a rare instead. Drop one on another to search for either." : "Drop a modifier here to plan a better one. Drop it on another one to search for either.", "muted small")),
       plan.changed ? el("button", { className: "again", textContent: "Start over", onclick: () => keepPlan(null) }) : null),
     state.joining?.plan === planId() ? el("p", { className: "note small", textContent: `Now click the ${state.joining.generation} that would do as well.` }) : plan.note ? el("p", { className: "note small", textContent: plan.note }) : null,
     plan.only ? el("p", { className: "only small" }, `Only the base ${plan.type}`, el("button", { textContent: `Any ${plan.words}`, onclick: () => change({ only: false }) })) : null,
     drawBaseline(plan, slot, change),
-    group("prefix"), group("suffix"), search,
+    group("prefix"), group("suffix"), extraGroup, search,
     plan.out.length ? el("div", { className: "taken-out" }, el("h4", { textContent: "Taken out" }), el("div", { className: "chips" }, ...plan.out.map(back))) : null));
 }
 
 async function findPlan(plan, what, box, eff = effectivePlanBaseline(plan, slotRow())) {
   const eqPayload = eff.min ? { [eff.kind]: eff.min } : {};
   const meta = BASELINE_KINDS[eff.kind] ?? BASELINE_KINDS.dps;
+  const everything = [...plan.mods, ...plan.extras];
   const answer = await fetch("/api/plan", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ share: state.like, level: state.data.reach, base: plan.type, only_base: plan.only, ...eqPayload,
-      mods: plan.mods.map(({ lines, must, base, or = [] }) => ({ lines, must, base, alternatives: or.map(({ lines, base }) => ({ lines, base })) })) }) }).catch(() => null);
+      mods: everything.map(({ lines, must, base, or = [] }) => ({ lines, must, base, alternatives: or.map(({ lines, base }) => ({ lines, base })) })) }) }).catch(() => null);
   if (!answer?.ok) { box.replaceChildren(el("p", { className: "warn small", textContent: "The search could not be made. Reload the page and try again." })); return; }
   const tag = eff.min ? ` (≥ ${eff.min}${meta.short.startsWith("%") ? meta.short : ` ${meta.short}`})` : "";
   const found = await answer.json(), name = found.only || what, link = tradeLink(found.url, `Find ${name.endsWith("s") ? "these" : "this"} ${name}${tag}`);
   link.className = "find";
-  const always = [plan.mods.some(mod => mod.must && !mod.or?.length) ? "the ★ ones" : "", plan.mods.some(mod => mod.or?.length) ? "one from each “or”" : ""].filter(Boolean);
-  const usable = found.needs_level ? ` ${plan.type} itself needs level ${found.needs_level}.` : ` Usable by level ${state.data.reach}.`;
+  const always = [everything.some(mod => mod.must && !mod.or?.length) ? "the ★ ones" : "", everything.some(mod => mod.or?.length) ? "one from each “or”" : ""].filter(Boolean);
+  const main = people()[0];
+  const usable = found.needs_level
+    ? ` ${plan.type} needs level ${found.needs_level} — searching up to level ${found.max_level} (next closest level).`
+    : found.max_level
+      ? ` Usable up to level ${found.max_level} (${main.name} lvl ${main.level}${state.ahead > 0 ? ` + ${state.ahead}` : ""}).`
+      : " No level cap.";
   const eqWords = eff.min ? `At least ${eff.min} ${meta.label}${found.mods ? ", plus " : "."}` : "Asks for ";
   const modWords = found.mods ? `${found.mods === 1 ? "that modifier" : found.needs === found.mods ? `all ${found.mods}` : `${found.needs} of these ${found.mods}`}, ${state.like === 100 ? "at least as strong" : `at least ${state.like}% as strong`}${always.length ? `, always with ${list(always)}` : ""}.` : eff.min ? "" : "the base only.";
   box.replaceChildren(link, el("p", { className: "muted small", textContent: eqWords + modWords + usable }),
@@ -1723,7 +2127,7 @@ function drawTab() {
 // Who was compared last is remembered in this browser. A character that was just loaded joins them.
 async function load(loaded = "") {
   const ask = async () => {
-    const answer = await fetch(`/api/compare?${new URLSearchParams([["you", state.you], ...(state.others ?? []).map(id => ["with", id])])}`), data = await answer.json();
+    const answer = await fetch(`/api/compare?${new URLSearchParams([["you", state.you], ["ahead", String(state.ahead)], ...(state.others ?? []).map(id => ["with", id])])}`), data = await answer.json();
     if (!answer.ok) throw new Error(data.detail);
     return data;
   };
@@ -1733,13 +2137,16 @@ async function load(loaded = "") {
     data = await ask();
   }
   state.data = data;
-  $("summary").textContent = data.people ? "" : "See what your character is missing, next to others that play the same build.";
+  updateDeleteHistory();
+  $("summary").textContent = "";
   if (!data.people || state.adding) drawAdd(!data.people); else $("add").hidden = true;
   if (!data.people) {
     $("character").textContent = "";
     $("bar").hidden = true;
     $("pick").replaceChildren();
     $("result").replaceChildren();
+    Object.assign(state, { you: "", others: [] });
+    try { localStorage.setItem(remembered, JSON.stringify({ you: "", others: [] })); } catch { /* it only has to be picked again */ }
     return;
   }
   const [main, ...others] = data.people;
@@ -1762,7 +2169,7 @@ function toStudy() {
 // Pictures of a new character arrive one by one. The page is drawn again when there are more, but never while a tree plays.
 let waiting = 0;
 async function refresh() {
-  const mine = ++waiting, asked = new URLSearchParams([["you", state.you], ...state.others.map(id => ["with", id])]);
+  const mine = ++waiting, asked = new URLSearchParams([["you", state.you], ["ahead", String(state.ahead)], ...state.others.map(id => ["with", id])]);
   const data = await fetch(`/api/compare?${asked}`).then(answer => answer.ok ? answer.json() : null).catch(() => null);
   if (!data?.people || mine !== waiting || data.people.map(one => one.id).join() !== people().map(one => one.id).join()) return;
   const { fetching, ...now } = data, { fetching: _, ...before } = state.data;
@@ -1777,6 +2184,17 @@ async function failed(error) {
   $("summary").textContent = !(error instanceof TypeError) ? error.message : answers ? "This page could not be drawn. If the app was just updated, close its window, run start.bat again and reload this page."
     : "The app is not responding. Is it still running?";
 }
+$("undo-delete").addEventListener("click", undoDelete);
+$("redo-delete").addEventListener("click", redoDelete);
+document.addEventListener("keydown", event => {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+  const tag = event.target?.tagName;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || event.target?.isContentEditable) return;
+  const key = event.key.toLowerCase();
+  if (key === "z" && !event.shiftKey) { event.preventDefault(); undoDelete(); }
+  else if (key === "y" || (key === "z" && event.shiftKey)) { event.preventDefault(); redoDelete(); }
+});
+updateDeleteHistory();
 try {
   const { you, others } = JSON.parse(localStorage.getItem(remembered)) ?? {};
   Object.assign(state, { you: you ?? "", others: Array.isArray(others) ? others : null });

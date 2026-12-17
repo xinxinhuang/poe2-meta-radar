@@ -1,10 +1,13 @@
 """Pictures of bases, uniques, skills, gems and passives. Each one is fetched once and then kept on this PC."""
 
+import base64
+import json
 import re
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel
 
@@ -61,6 +64,27 @@ class Picture:
     gem: str | None = None
 
 
+def icon_path(url: str | None) -> str | None:
+    """The game's art path inside a poe.ninja icon address (an image on GGG's CDN).
+
+    The address carries the path as URL-safe base64 JSON, for example
+    [25, 14, {"f": "2DItems/Relics/RelicUnique4x1", ...}]. Only a path inside `Art/` is kept.
+    """
+    if not url or "/gen/image/" not in url:
+        return None
+    token = urlsplit(url).path.split("/gen/image/", 1)[1].split("/", 1)[0]
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)))
+        folder = payload[-1]["f"]
+        if not isinstance(folder, str):
+            return None
+        path = "Art/" + folder.removesuffix(".dds")
+        file_of(Path("."), path)
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError):
+        return None
+    return path
+
+
 def import_paths(db: sqlite3.Connection, version: str, files: dict[str, bytes]) -> None:
     """Store where each thing's picture is. The pictures themselves are fetched later, and only when needed."""
     rows: dict[tuple[str, str], tuple[str, str]] = {}
@@ -108,6 +132,7 @@ def update(collector: Collector, db: sqlite3.Connection, version: str) -> None:
         "SELECT 1 FROM art WHERE version = ? AND kind = 'ascendancy' LIMIT 1", (version,)
     ).fetchone():
         import_paths(db, version, {"ascendancies": collector.fetch("repoe", "ascendancies.min.json")})
+    add_unique_icons(db, version)
 
 
 _art_index: dict[tuple, dict[str, Picture]] = {}
@@ -127,6 +152,31 @@ def _db_tag(db: sqlite3.Connection) -> tuple[str | int, int]:
 def import_paths_clear_cache() -> None:
     _art_index.clear()
     _art_conn.clear()
+
+
+def remember_unique_icons(db: sqlite3.Connection, icons: dict[str, str]) -> None:
+    """Keep the art paths poe.ninja's icon addresses name, by unique name."""
+    if not icons:
+        return
+    with db:
+        db.executemany("INSERT OR REPLACE INTO unique_icons (name, path) VALUES (?, ?)", icons.items())
+
+
+def add_unique_icons(db: sqlite3.Connection, version: str | None = None) -> int:
+    """Give uniques RePoE's list leaves out the picture path poe.ninja names. Returns how many art rows were added."""
+    if version is None:
+        row = db.execute("SELECT version FROM game_versions ORDER BY imported_at DESC, rowid DESC LIMIT 1").fetchone()
+        if row is None:
+            return 0
+        version = row["version"]
+    with db:
+        added = db.execute(
+            """INSERT OR IGNORE INTO art (version, kind, id, name, path)
+               SELECT ?, 'unique', name, name, path FROM unique_icons""", (version,)
+        ).rowcount
+    if added:
+        import_paths_clear_cache()
+    return added
 
 
 def find(db: sqlite3.Connection, version: str, reference: str) -> Picture | None:
@@ -179,6 +229,21 @@ def file_of(folder: Path, path: str) -> Path:
     if not re.fullmatch(r"Art/[\w /'&.,()-]+", path) or ".." in path:
         raise ValueError(f"{path!r} is not a picture path")
     return folder / f"{path}.webp"
+
+
+_held: set[tuple[str, str]] = set()
+
+
+def held(folder: Path, path: str) -> bool:
+    """Whether we hold a picture. Pictures are never deleted, so a yes is remembered and only a no asks the disk again.
+    The price pages ask about some 1,400 pictures each time; one disk check each cost about 0.1 s per page."""
+    key = (str(folder), path)
+    if key in _held:
+        return True
+    if file_of(folder, path).exists():
+        _held.add(key)
+        return True
+    return False
 
 
 def collect(

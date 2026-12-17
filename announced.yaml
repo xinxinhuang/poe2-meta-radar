@@ -1,0 +1,20 @@
+# Changes GGG has announced, written by hand. An alert is raised for each unique named here that has a price.
+# call: rise | fall, what we expect. The scorecard on the Alerts page keeps count of how often that was right.
+# Set live: true once the change is in the game. Never reuse an id.
+
+- id: 2026-12-16-working-on
+  posted: 2026-12-16
+  title: What We Are Working On
+  url: https://pathofexile2.com/news/11223
+  # Read in two write-ups that agree (opiest.com, mmohuts.com), not in the post itself.
+  says:
+    - Poison, traps, Blade Vortex and Cobra Lash get stronger for Shadow.
+    - Cyclone gets about 28% more base damage.
+    - Thunderstep, Zalatl's Ire, Gatecrasher, Graveturn Bell and Grasp of Undeath come back.
+    - It arrives in pieces over the coming days.
+  uniques:
+    The Flame of Hope: {call: rise, why: "Poison is announced to get stronger, and this bow adds one more poison to each target."}
+    Thunderstep: {call: fall, why: "It returns soon. The first ones listed cost the most."}
+    Zalatl's Ire: {call: fall, why: "It returns soon. The first ones listed cost the most."}
+    Gatecrasher: {call: fall, why: "It returns soon. The first ones listed cost the most."}
+    Graveturn Bell: {call: fall, why: "It returns soon. The first ones listed cost the most."}

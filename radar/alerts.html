@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Price alerts</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  :root { --up: #007a1f; --down: #c93636; }
+  @media (prefers-color-scheme: dark) { :root { --up: #35b44f; --down: #ee6a6a; } }
+  .up { color: var(--up); } .down { color: var(--down); }
+  .rows { margin-top: 12px; }
+  .rows > li { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 4px 20px; padding: 12px 0; border-top: 1px solid var(--grid); overflow-wrap: anywhere; }
+  .what { display: flex; gap: 14px; min-width: 0; }
+  .what > div { min-width: 0; }
+  .what a { color: var(--ink); font-weight: 600; }
+  .art { width: 48px; height: 48px; }
+  .meta { text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .meta b { display: block; font-size: 16px; }
+  .proof { margin-top: 6px; }
+  .says { list-style: disc; padding-left: 20px; }
+  .scroll { overflow-x: auto; margin-top: 12px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 7px 10px; border-bottom: 1px solid var(--grid); }
+  th { color: var(--ink-2); font-weight: 600; font-size: 13px; }
+  th:first-child, td:first-child { text-align: left; }
+  details { margin-top: 12px; }
+  .more { margin-top: 10px; height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: none; }
+  .more:hover { background: var(--wash); }
+  @media (max-width: 640px) {
+    .rows > li { grid-template-columns: minmax(0, 1fr); } .meta { text-align: left; } .meta b { display: inline; margin-right: 8px; }
+    .card { padding: 16px; } th, td { padding: 6px 5px; } table { font-size: 13px; }
+  }
+</style>
+<link rel="stylesheet" href="/shell.css">
+<script src="/shell.js" defer></script>
+<script src="/wizard-bg.js" defer></script>
+</head>
+<body class="has-rail">
+<main>
+  <header>
+    <h1>Price alerts</h1><span class="muted" id="league"></span>
+  </header>
+  <p class="summary" id="summary">Loading the alerts</p>
+  <div id="content"></div>
+</main>
+<script src="/app.js"></script>
+<script>
+const when = t => new Date(t * 1000).toLocaleString("en", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const day = t => new Date(t * 1000).toLocaleDateString("en", { day: "numeric", month: "short" });
+const price = v => v.toLocaleString("en", v >= 1000 ? { maximumFractionDigits: 0 } : { maximumSignificantDigits: 3 });
+const count = v => v.toLocaleString("en");
+const days = stage => `days ${stage[0]} to ${stage[1]}`;
+
+function changed(v) {
+  if (v === null || v === undefined) return el("span", { className: "muted" }, "–");
+  if (Math.abs(v) < 0.005) return el("span", {}, "0%");
+  const text = v >= 2 ? `${(v + 1).toLocaleString("en", { maximumSignificantDigits: 2 })}×` : `${v > 0 ? "+" : "−"}${Math.round(Math.abs(v) * 100)}%`;
+  return el("span", {}, el("span", { className: v > 0 ? "up" : "down", ariaHidden: "true" }, v > 0 ? "▲ " : "▼ "), text);
+}
+
+function why(one) {
+  const { past, before, lines, why: reason, title, url } = one.why;
+  if (one.kind === "riser") return el("div", { className: "small muted" }, "The week after this day in earlier leagues: ",
+    ...past.flatMap((p, i) => [i ? ", " : "", `${p.league} `, changed(p.change)]));
+  if (one.kind === "flood") return el("div", { className: "small muted" }, `${count(before)} listed two days before, ${count(one.was.listings)} at the alert.`);
+  if (one.kind === "patch") return el("div", { className: "small muted" }, `Patch ${one.ref}: ${lines.join(" ")}`);
+  return el("div", { className: "small muted" }, `${reason} `, el("a", { href: url, target: "_blank", rel: "noopener", className: "small" }, title));
+}
+
+const VERDICT = { right: "Right", wrong: "Wrong", flat: "Hardly moved", "": "" };
+
+function row(one, wait) {
+  const link = el("a", { href: "/prices#" + new URLSearchParams({ kind: "unique", id: one.item_id }) }, one.name);
+  const side = one.done
+    ? [el("b", {}, VERDICT[one.verdict] ?? "No price"), el("div", {}, changed(one.change), ` in ${wait} days`), el("div", { className: "muted" }, "Typical unique ", changed(one.typical))]
+    : [el("b", {}, one.now ? `${price(one.now.divine)} Divine` : "Not listed"),
+       one.now ? el("div", { className: "muted" }, `${count(one.now.listings)} listed`) : "",
+       one.change === null ? el("div", { className: "muted" }, "New") : el("div", {}, changed(one.change), " since the alert"),
+       el("div", { className: "muted" }, `Judged ${day(one.due)}`)];
+  return el("li", {}, el("div", { className: "what" }, art(one.picture, "unique", one.name),
+    el("div", {}, link, el("div", { className: "small muted" }, `${one.base} · alert ${when(one.raised_at)} at ${price(one.was.divine)} Divine`), why(one))),
+    el("div", { className: "meta" }, ...side));
+}
+
+// What the rule did at this point of earlier leagues, so that nobody has to trust it blindly.
+function proof(data, kind) {
+  const stage = data.stage, found = stage && data.stages[stage.join("-")]?.[kind];
+  if (!found || !data.past_leagues.length) return el("p", { className: "small muted proof" }, "There is no record of this rule for this point of a league.");
+  const { called, others } = found, rising = kind === "riser", hits = rising ? called.rose : called.fell, misses = rising ? called.fell : called.rose;
+  const rate = t => t.cases ? (rising ? t.rose : t.fell) / t.cases : 0;
+  const weak = called.few || hits <= misses || rate(called) < rate(others) + 0.1;
+  const text = called.cases
+    ? `In earlier leagues, on ${days(stage)}: ${rising ? "rose" : "fell"} 20% or more within a week in ${hits} of ${called.cases} cases (${called.items} different items), and ${rising ? "fell" : "rose"} that much in ${misses}. Without this sign: ${rising ? others.rose : others.fell} of ${others.cases}.`
+    : `It never happened on ${days(stage)} of an earlier league.`;
+  return el("div", { className: "proof small" }, el("p", { className: "muted" }, text),
+    weak ? el("p", { className: "warn" }, "Weak at this point of a league. Do not lean on it.") : "");
+}
+
+function section(title, intro, alerts, data, kind) {
+  return el("section", { className: "card" }, el("h2", {}, title), el("p", { className: "small" }, intro), kind ? proof(data, kind) : "",
+    alerts.length ? shorten(alerts.map(one => row(one, data.wait))) : el("p", { className: "muted" }, "Nothing right now."));
+}
+
+function shorten(rows, most = 8) {
+  const box = el("ul", { className: "rows" }, ...rows.slice(0, most));
+  if (rows.length <= most) return box;
+  const more = el("button", { type: "button", className: "more" }, `Show ${rows.length - most} more`);
+  more.onclick = () => { box.append(...rows.slice(most)); more.remove(); };
+  return el("div", {}, box, more);
+}
+
+const KINDS = { riser: "Repeat risers", flood: "Listing floods", announced: "Announced changes", patch: "Patch notes" };
+
+function scorecard(data, judged) {
+  const head = ["Alert", "Open", "Judged", "Right", "Wrong", "Hardly moved", "Middle change", "Typical unique"];
+  const rows = Object.entries(KINDS).map(([kind, name]) => {
+    const s = data.score[kind], told = kind !== "patch";
+    return el("tr", {}, ...[name, s.open, s.judged, told && s.judged ? s.right : "–", told && s.judged ? s.wrong : "–", s.judged ? s.flat : "–"].map(v => el("td", {}, String(v))),
+      el("td", {}, changed(s.median)), el("td", {}, changed(s.typical)));
+  });
+  return el("section", { className: "card" }, el("h2", {}, "Scorecard"),
+    el("p", { className: "small" }, `Every alert is judged ${data.wait} days later and cannot be edited. Right means the price moved 20% or more the way the alert said, in Divine.`),
+    judged.length ? "" : el("p", { className: "muted" }, "None is old enough to judge yet."),
+    el("div", { className: "scroll" }, el("table", {}, el("thead", {}, el("tr", {}, ...head.map(text => el("th", { scope: "col" }, text)))), el("tbody", {}, ...rows))),
+    el("p", { className: "small muted" }, "Typical unique is what the middle unique worth 0.1 Divine or more did over the same days. An alert is only worth something if it beats that."),
+    judged.length ? el("details", {}, el("summary", {}, `${judged.length} judged`), el("ul", { className: "rows" }, ...judged.map(one => row(one, data.wait)))) : "");
+}
+
+function announcement(one) {
+  return el("section", { className: "card" }, el("h2", {}, one.live ? "GGG has changed" : "GGG has announced"),
+    el("p", { className: "small muted" }, `${new Date(one.posted + "T12:00").toLocaleDateString("en", { day: "numeric", month: "long" })} · `,
+      el("a", { href: one.url, target: "_blank", rel: "noopener" }, one.title), one.live ? "" : " · not in the game yet when this was written"),
+    el("ul", { className: "questions" }, ...one.says.map(text => el("li", {}, text))));
+}
+
+function orb(data) {
+  if (!data.orb.length) return "";
+  const low = Math.min(...data.orb.map(o => o.change)), high = Math.max(...data.orb.map(o => o.change)), rose = data.orb.filter(o => o.change > 0).length;
+  return el("section", { className: "card" }, el("h2", {}, "Divine against Exalted"),
+    el("p", {}, `In the two weeks after day ${data.day}, the Divine Orb rose against Exalted in ${rose} of ${data.orb.length} earlier leagues.`),
+    el("p", { className: "small muted" }, ...data.orb.flatMap((o, i) => [i ? ", " : "", `${o.league} `, changed(o.change)])));
+}
+
+(async () => {
+  try {
+    const answer = await fetch("/api/alerts");
+    const data = await answer.json();
+    if (!answer.ok) throw new Error(data.detail);
+    $("league").textContent = data.league;
+    if (!data.checked) { $("summary").textContent = "No prices collected yet."; return; }
+    const old = Math.floor((Date.now() / 1000 - data.checked) / 3600);
+    $("summary").textContent = `Day ${data.day} of the league. Newest prices: ${when(data.checked)}${old ? `, ${old} ${old === 1 ? "hour" : "hours"} ago` : ""}. Alerts are checked after each collection.`;
+    const open = data.alerts.filter(one => !one.done), of = (...kinds) => open.filter(one => kinds.includes(one.kind));
+    const missing = data.past_leagues.length ? "" : el("p", { className: "warn" }, "Earlier leagues are not imported yet. Run: python -m radar import-past-leagues");
+    $("content").append(...[missing,
+      section("Likely to rise", "Uniques that rose in the week after this day in every earlier league we know, and in at least two.", of("riser"), data, "riser"),
+      section("Likely to fall", "Uniques worth 1 Divine or more with at least half as many again for sale as two days before. Sellers are undercutting each other, so a price often drops next.", of("flood"), data, "flood"),
+      ...data.announced.map(announcement),
+      section("From GGG’s changes", "Uniques named in an announcement or in this week’s patch notes. In earlier leagues a buff was a coin flip: 6 of 12 beat the market by 20% a week later.", of("announced", "patch"), data),
+      orb(data), scorecard(data, data.alerts.filter(one => one.done)),
+      el("p", { className: "small muted" }, "Prices are what sellers ask on poe.ninja, not completed sales. A rule that held in five earlier leagues can still fail in this one, so risk only what you can lose.")].filter(Boolean));
+  } catch (error) { $("summary").textContent = error instanceof TypeError || error instanceof SyntaxError ? "The price service is not responding. Is it still running?" : error.message; }
+})();
+</script>
+</body>
+</html>

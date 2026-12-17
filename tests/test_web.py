@@ -1,3 +1,5 @@
+from contextlib import closing
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -5,7 +7,7 @@ from radar import facts, neversink, prices, web
 from radar.db import connect
 from radar.prices import DIVINE, EXALTED
 from test_finder import PARRY, build, data
-from test_prices import LEAGUE, FakeSite, at, market, uniques
+from test_prices import LEAGUE, FakeSite, at, icon_url, market, uniques
 
 
 def test_page_and_histories(tmp_path, monkeypatch):
@@ -41,7 +43,10 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(web, "DB_FILE", path)
     monkeypatch.setattr(web, "BUILDS_DIR", tmp_path)
     monkeypatch.setattr(web, "CHARACTERS_DIR", tmp_path / "saved")
+    monkeypatch.setattr(web, "USERS_DIR", tmp_path / "users")
     monkeypatch.setattr(web, "DRAFTS_DIR", tmp_path / "drafts")
+    monkeypatch.setattr(web, "SNAPSHOTS_DIR", tmp_path / "snapshots")
+    monkeypatch.setattr(web, "PROFILES_FILE", tmp_path / "profiles.json")
     monkeypatch.setattr(web, "fetch_pictures", lambda paths, version: None)     # no test goes online
     monkeypatch.setattr(web, "league_name", lambda: LEAGUE.name)
     monkeypatch.setattr(web.builds, "load", lambda file: build(PARRY, physical))
@@ -77,6 +82,36 @@ def test_checking_a_drop_depends_on_its_level(client):
     ({"name": "Test Sword", "level": 0}, 422), ({"name": "Test Sword", "level": "x"}, 422)])
 def test_bad_questions_get_a_clear_refusal(client, asked, status):
     assert client.get("/api/drop", params=asked).status_code == status
+
+
+def test_priced_items_show_the_pictures_we_hold_and_ask_for_the_rest(client, tmp_path, monkeypatch):
+    asked = []
+    monkeypatch.setattr(web, "ART_DIR", tmp_path / "art")
+    monkeypatch.setattr(web, "_asked", set())
+    monkeypatch.setattr(web, "fetch_pictures", lambda paths, version: asked.append(paths))
+    with closing(connect(web.DB_FILE)) as db, db:
+        db.execute("INSERT OR REPLACE INTO art VALUES ('1.0', 'unique', 'Greentusk', 'Greentusk', 'Art/Greentusk')")
+    item = lambda: next(i for i in client.get("/api/items").json()["items"] if i["name"] == "Greentusk")
+    assert item()["picture"] is None
+    item()
+    assert asked == [["Art/Greentusk"]]      # once, however often the page looks again
+    (tmp_path / "art" / "Art").mkdir(parents=True)
+    (tmp_path / "art" / "Art" / "Greentusk.webp").write_bytes(b"RIFF")
+    assert item()["picture"] == "/art/Art/Greentusk"
+    assert client.get("/api/items").json()["fetching"] is False
+
+
+def test_movers_are_kept_until_prices_are_collected_again(client):
+    def listed(divine, hour):
+        prices_now = uniques(divine)
+        prices_now["lines"][0]["listingCount"] = 30
+        with closing(connect(web.DB_FILE)) as db:
+            prices.collect_uniques(FakeSite(uniques=prices_now), db, LEAGUE, ["UniqueWeapons"], at(hour))
+        return client.get("/api/movers").json()["uniques"][0]
+
+    assert client.get("/api/movers").json()["uniques"] == []      # only 10 listed
+    assert (listed(1, 10)["divine"], listed(1, 10)["day"]) == (1, None)
+    assert (listed(2, 34)["divine"], listed(2, 34)["day"]) == (2, 1)
 
 
 def test_a_new_price_list_refreshes_the_kept_search(client):
@@ -241,3 +276,107 @@ def test_an_option_shows_its_price_and_who_uses_it(client, monkeypatch):
     option = client.get("/api/build").json()["jobs"][0]["options"][0]
     assert [(p["name"], p["price"]["divine"]) for p in option["prices"]] == [("Greentusk", 0.5)]
     assert option["highlights"] == ["G"] and option["seen_in"][0]["url"] == "https://example.com/guide"
+
+
+def test_the_alerts_page_works_before_anything_was_raised(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(web, "ANNOUNCED_FILE", tmp_path / "none.yaml")
+    assert "Price alerts" in client.get("/alerts").text
+    found = client.get("/api/alerts").json()
+    assert (found["alerts"], found["announced"], found["past_leagues"], found["score"]["riser"]["judged"]) == ([], [], [], 0)
+    (tmp_path / "none.yaml").write_text("- id: a\n")
+    assert client.get("/api/alerts").status_code == 503
+
+
+def test_an_alert_gets_the_picture_its_unique_icon_names(client, tmp_path, monkeypatch):
+    from radar import art
+    from test_art import WEBP
+
+    monkeypatch.setattr(web, "ART_DIR", tmp_path / "art")
+    monkeypatch.setattr(web, "_asked", set())
+    asked = []
+    monkeypatch.setattr(web, "fetch_pictures", lambda paths, version: asked.append(paths))
+    path = "Art/2DItems/Armours/Gloves/Uniques/Darkreach"
+    data = uniques(2.0)
+    data["lines"][0]["icon"] = icon_url()
+    league = web.load_sources(web.SOURCES_FILE).league
+    with closing(connect(web.DB_FILE)) as db:
+        prices.collect_uniques(FakeSite(uniques=data), db, league, ["UniqueWeapons"], at(30))
+        with db:
+            db.execute(
+                "INSERT INTO alerts (league, kind, ref, call, item_id, name, base, raised_at, day, divine, listings, why) "
+                "VALUES (?, 'riser', '', 'rise', 'Greentusk Sanctuary Sword', 'Greentusk', 'Sanctuary Sword', ?, 1, 2, 10, ?)",
+                (league.name, int(at(30).timestamp()), '{"past": []}'))
+    one = client.get("/api/alerts").json()["alerts"][0]
+    assert (one["name"], one["picture"]) == ("Greentusk", None)
+    assert asked == [[path]]        # asked for in the background
+
+    art.file_of(web.ART_DIR, path).parent.mkdir(parents=True)
+    art.file_of(web.ART_DIR, path).write_bytes(WEBP)
+    one = client.get("/api/alerts").json()["alerts"][0]
+    assert one["picture"] == f"/art/{path}"
+    assert client.get(one["picture"]).content == WEBP
+    assert next(item for item in client.get("/api/items").json()["items"] if item["name"] == "Greentusk")["picture"] == f"/art/{path}"
+
+
+def test_password_protection_gates_pages_and_apis(client, monkeypatch):
+    monkeypatch.setenv("POE2_RADAR_PASSWORD", "test-secret")
+    web._failed_logins.clear()
+
+    # Pages redirect to /login preserving query string; APIs return 401
+    redirect = client.get("/items?build=a&mine=65", follow_redirects=False)
+    assert redirect.status_code == 303
+    assert redirect.headers["location"] == "/login?next=/items%3Fbuild%3Da%26mine%3D65"
+    assert client.get("/api/items").status_code == 401
+    assert client.post("/api/profiles", json={"address": "a"}).status_code == 401
+
+    # Wrong password is rejected
+    bad = client.post("/login", data={"password": "wrong", "next": "/items?build=a&mine=65"}, follow_redirects=False)
+    assert bad.status_code == 401
+    assert "Incorrect password" in bad.text
+
+    # Open redirects are neutralized
+    good_evil = client.post("/login", data={"password": "test-secret", "next": "//evil.example"}, follow_redirects=False)
+    assert good_evil.status_code == 303 and good_evil.headers["location"] == "/"
+
+    # Right password sets session cookie and unlocks pages and APIs
+    client.cookies.clear()
+    ok = client.post("/login", data={"password": "test-secret", "next": "/items?build=a&mine=65"}, follow_redirects=False)
+    assert ok.status_code == 303 and ok.headers["location"] == "/items?build=a&mine=65"
+    assert client.get("/items").status_code == 200
+    assert client.get("/api/items").status_code == 200
+
+    # Logout revokes session cookie
+    out = client.post("/logout", follow_redirects=False)
+    assert out.status_code == 303 and out.headers["location"] == "/login"
+    assert client.get("/api/items").status_code == 401
+
+    # HTTP Basic auth works as a fallback
+    assert client.get("/api/items", auth=("friend", "test-secret")).status_code == 200
+    assert client.get("/api/items", auth=("friend", "nope")).status_code == 401
+
+
+def test_extension_zip_is_gated_and_preconfigured(client, monkeypatch):
+    import io, json, zipfile
+
+    monkeypatch.setenv("POE2_RADAR_PASSWORD", "zip-secret")
+    web._failed_logins.clear()
+    unauth = client.get("/extension.zip", follow_redirects=False)
+    assert unauth.status_code == 303 and unauth.headers["location"].startswith("/login")
+
+    resp = client.get(
+        "/extension.zip",
+        auth=("friend", "zip-secret"),
+        headers={"x-forwarded-proto": "https", "host": "demo-tunnel.trycloudflare.com"},
+    )
+    assert resp.status_code == 200 and resp.headers["content-type"] == "application/zip"
+    with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
+        names = set(zf.namelist())
+        assert "poe2-meta-radar-extension/manifest.json" in names
+        assert "poe2-meta-radar-extension/background.js" in names
+        assert "poe2-meta-radar-extension/options.html" in names
+        assert "poe2-meta-radar-extension/options.js" in names
+        cfg = json.loads(zf.read("poe2-meta-radar-extension/config.json"))
+        assert set(cfg) == {"server", "token"} and cfg["server"] == "https://demo-tunnel.trycloudflare.com" and cfg["token"]
+        # The token in the zip works as a bearer token and does not reveal the owner password.
+        assert "zip-secret" not in cfg["token"]
+        assert client.get("/api/items", headers={"authorization": f"Bearer {cfg['token']}"}).status_code == 200

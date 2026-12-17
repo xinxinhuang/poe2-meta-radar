@@ -397,7 +397,11 @@ def _beyond(s: view.Subject, base) -> int | None:
 
 
 def _own_level(s: view.Subject, base) -> int | None:
-    return None if _beyond(s, base) else s.reach
+    """Cap at the character's reach, or if this specific base needs a higher level, cap at that next closest usable level."""
+    if s.reach is None:
+        return None
+    beyond = _beyond(s, base)
+    return beyond if beyond is not None else s.reach
 
 
 def similar(s: view.Subject, item: Item, codes: Callable[[str | None], dict[str, int]],
@@ -420,16 +424,22 @@ def similar(s: view.Subject, item: Item, codes: Callable[[str | None], dict[str,
     pdps = weapon["pdps"] if use_dps and not weapon["edps"] else None
     eq_def = {k: defence[k] for k in def_keys} if use_def else {}
 
+    def link_level(share: int) -> int | None:
+        if item.rarity == "UNIQUE" or share == 100 or not kind or (not mods and not use_dps and not use_def):
+            return _own_level(s, base)
+        return s.reach
+
     def link(share: int) -> str:
+        cap = link_level(share)
         if item.rarity == "UNIQUE":
-            return trade.similar(s.league, share, mods, _own_level(s, base), name=item.name, base=base["name"])
+            return trade.similar(s.league, share, mods, cap, name=item.name, base=base["name"])
         if share == 100 or not kind or (not mods and not use_dps and not use_def):
-            return trade.similar(s.league, share, mods, _own_level(s, base), base=base["name"], dps=dps, pdps=pdps, **eq_def)
-        return trade.similar(s.league, share, mods, s.reach, item_class=kind, dps=dps, pdps=pdps, **eq_def)
+            return trade.similar(s.league, share, mods, cap, base=base["name"], dps=dps, pdps=pdps, **eq_def)
+        return trade.similar(s.league, share, mods, cap, item_class=kind, dps=dps, pdps=pdps, **eq_def)
 
     return {"mods": len(mods), "dps": weapon["dps"] if use_dps else None,
             "defence": eq_def if use_def else None,
-            "links": {share: {"url": link(share), "needs": trade.needed(share, len(mods))} for share in SHARES}}
+            "links": {share: {"url": link(share), "needs": trade.needed(share, len(mods)), "max_level": link_level(share)} for share in SHARES}}
 
 
 def _shown(s: view.Subject, item: Item | None, codes: Callable, base=None, by_id: dict | None = None) -> dict | None:
@@ -442,6 +452,13 @@ def _shown(s: view.Subject, item: Item | None, codes: Callable, base=None, by_id
     defence = None if weapon else defence_stats(s, item, base)
     flask = None if (weapon or defence) else flask_stats(s, item, base)
     summary = _accessory_summary(item, item_class) if not weapon and not flask else []
+    parts = {"added": item.added, "base": item.built_in, "own": [line for line in item.own if line not in modifiers.FLAGS]} if unique else None
+    # A unique's own lines are not modifiers of a rare, but some of them are still wordings the trade site can search for.
+    # Mark those so they can be dragged into a rare-item plan; the rest would only be "not searched for".
+    plannable = list(dict.fromkeys(
+        line for lines in (parts or {}).values() for line in lines
+        if base and trade.wanted([line], codes(base["pool"]))
+    )) if unique else []
     return {"name": item.name, "base": item.base if item.base != item.name else "", "rarity": item.rarity.title(),
             "kind": "unique" if unique else "base", "url": view._url(s, found.path) if found else None,
             "weapon": weapon, "defence": defence, "flask": flask, "summary": summary,
@@ -452,7 +469,7 @@ def _shown(s: view.Subject, item: Item | None, codes: Callable, base=None, by_id
             "item_level": item.item_level, "needs_level": item.needs_level or None,
             "flags": [line for line in item.lines if line in modifiers.FLAGS],
             # A unique's modifiers are only here. Those of any other item are rows of their own.
-            "parts": {"added": item.added, "base": item.built_in, "own": [line for line in item.own if line not in modifiers.FLAGS]} if unique else None}
+            "parts": parts, "plannable": plannable}
 
 
 def _amount(lines: list[str]) -> str:
@@ -564,9 +581,10 @@ def plan(s: view.Subject, share: int, base: str, only_base: bool, mods: list[tup
             found += known[0]
             must |= {mod.code for mod in known[0] if needed}
     wanted, exact = trade.together(found), only_base or not kind
+    cap = _own_level(s, row) if exact else s.reach
     url = trade.planned(s.league, share, [mod for mod in wanted if mod.code in must], [mod for mod in wanted if mod.code not in must],
-                        _own_level(s, row) if exact else s.reach, either=either, dps=dps, pdps=pdps, ar=ar, ev=ev, es=es, block=block,
+                        cap, either=either, dps=dps, pdps=pdps, ar=ar, ev=ev, es=es, block=block,
                         **({"base": row["name"]} if exact else {"item_class": kind}))
     return {"url": url, "mods": len(wanted) + len(either), "needs": max(len(must) + len(either), trade.needed(share, len(wanted) + len(either))),
             "left_out": left_out, "by_dps": by_dps, "dps": dps, "pdps": pdps, "ar": ar, "ev": ev, "es": es, "block": block,
-            "only": row["name"] if exact else "", "needs_level": _beyond(s, row) if exact else None}
+            "only": row["name"] if exact else "", "needs_level": _beyond(s, row) if exact else None, "max_level": cap}

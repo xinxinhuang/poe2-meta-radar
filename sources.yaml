@@ -21,6 +21,7 @@ schedule:
 league:
   name: Conquerors of Wraeclast
   prices_from: 2026-12-11T00:00:00Z      # launch day; earlier hours simply hold no trades
+  started: 2026-12-11T19:00:00Z          # when people could play, so a day here can be put beside the same day of an earlier league
 
 sources:
   repoe:
@@ -30,7 +31,7 @@ sources:
     files: [base_items, mods, mods_by_base, uniques, skill_gems, skills, keywords, passive_skill_trees/Default, ascendancies, stat_translations/stat_descriptions]
     how: download only when the version on the index page changes
     evidence: fetched all ten files; index page says 1.0.0.4
-    limits: pictures are GGG's art, for use on this PC only; fetch each one once, and only those a build, the list of published builds or a saved character shows
+    limits: pictures are GGG's art, for use on this PC only; fetch each one once, and only those a build, the list of published builds, a saved character or the Prices page shows
 
   poe2db_images:
     status: automatic
@@ -54,12 +55,27 @@ sources:
   poe_ninja_economy:
     status: automatic
     needs_contact: true
-    gives: unique item prices, listing counts and modifier wording
+    gives: unique item prices, listing counts, modifier wording and the game art path behind each icon address
     base_url: https://poe.ninja/poe2/api/economy/
-    unique_types: [UniqueWeapons, UniqueArmours, UniqueAccessories, UniqueJewels, UniqueFlasks, UniqueCharms]
+    unique_types: [UniqueWeapons, UniqueArmours, UniqueAccessories, UniqueJewels, UniqueFlasks, UniqueCharms, UniqueTablets, UniqueSanctumRelics]
     how: send If-None-Match; data refreshes about hourly
     evidence: docs say public access to economy endpoints is allowed; UniqueWeapons fetched, repeat request returned 304
     limits: no PoE2 category for white bases; may change without notice; docs ask for a User-Agent with a contact
+
+  poe2wiki:
+    status: automatic                    # the user asked on 16 Dec 2026 for GGG's patch notes to be watched
+    gives: GGG's patch notes for every 1.x version, as the wiki copies them
+    base_url: https://www.poe2wiki.net/
+    only: [api.php]
+    how: one request in each scheduled run, for the pages named "Version 1."
+    evidence: robots.txt allows api.php; read 16 Dec 2026. The official site's terms forbid automated software, so it is not asked
+    limits: kept on this PC; a line is shown with the version it came from
+
+  poe2scout:
+    status: manual                       # downloaded once by hand on 16 Dec 2026, at the user's request
+    gives: what uniques cost each day in five earlier leagues (36 MB in data/raw/poe2scout, then `radar import-past-leagues`)
+    evidence: robots.txt allows all and the site links its public API documentation; no terms for the data were found
+    limits: for use on this PC; its prices for the current league are up to a day old, so poe.ninja stays the source for those
 
   neversink_filter:
     status: automatic
@@ -125,4 +141,4 @@ sources:
   poe_ninja_builds:
     status: blocked
     evidence: docs say the builds and profiles API is not available for third-party use
-    by_hand: the Chrome extension (chrome-extension) reads the Path of Building code from a character page the person has open. It makes no requests to poe.ninja, so keep it to one press, one character
+    by_hand: the Chrome extension (chrome-extension) reads either the Path of Building code from a character page or the already-rendered rows of a builds list, only when the person presses the button on the page they have open. It sends that page data to the app on this PC (localhost:8810) and makes no requests to poe.ninja. Keep each snapshot to the rows rendered at that moment, not an attempt to crawl the ladder.

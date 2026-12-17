@@ -209,6 +209,83 @@ CREATE TABLE published_skills (
     FOREIGN KEY (source, video) REFERENCES published_videos ON DELETE CASCADE
 );
 """,
+    """
+-- What uniques cost on each day of earlier leagues, in Divine. Imported once from files by `radar import-past-leagues`.
+CREATE TABLE past_leagues (league TEXT PRIMARY KEY, started INTEGER NOT NULL);
+CREATE TABLE past_prices (
+    league TEXT NOT NULL REFERENCES past_leagues ON DELETE CASCADE,
+    name TEXT NOT NULL, base TEXT NOT NULL, day INTEGER NOT NULL, divine REAL NOT NULL, listings INTEGER NOT NULL,
+    PRIMARY KEY (league, name, base, day)
+) WITHOUT ROWID;
+-- The Divine Orb itself, in Exalted.
+CREATE TABLE past_orb (
+    league TEXT NOT NULL REFERENCES past_leagues ON DELETE CASCADE, day INTEGER NOT NULL, exalted REAL NOT NULL,
+    PRIMARY KEY (league, day)
+) WITHOUT ROWID;
+
+-- Lines of GGG's patch notes that name a unique.
+CREATE TABLE patch_lines (
+    version TEXT NOT NULL, released TEXT NOT NULL, name TEXT NOT NULL, line TEXT NOT NULL,
+    PRIMARY KEY (version, name, line)
+);
+
+-- What the radar said and the price at that moment. Never changed afterwards, so it can be judged by what came next.
+-- `call` is rise or fall, or empty when the alert only says that something happened. `ref` is the patch or announcement.
+CREATE TABLE alerts (
+    id INTEGER PRIMARY KEY,
+    league TEXT NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL, call TEXT NOT NULL,
+    item_id TEXT NOT NULL, name TEXT NOT NULL, base TEXT NOT NULL,
+    raised_at INTEGER NOT NULL, day INTEGER NOT NULL, divine REAL NOT NULL, listings INTEGER, why TEXT NOT NULL,
+    UNIQUE (league, kind, item_id, raised_at)
+);
+""",
+    """
+-- A patch version or announcement is part of what an alert says. The same unique can be
+-- named by two patch versions in one run, and those are two separate pieces of news.
+CREATE TABLE alerts_next (
+    id INTEGER PRIMARY KEY,
+    league TEXT NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL, call TEXT NOT NULL,
+    item_id TEXT NOT NULL, name TEXT NOT NULL, base TEXT NOT NULL,
+    raised_at INTEGER NOT NULL, day INTEGER NOT NULL, divine REAL NOT NULL, listings INTEGER, why TEXT NOT NULL,
+    UNIQUE (league, kind, item_id, ref, raised_at)
+);
+INSERT INTO alerts_next (id, league, kind, ref, call, item_id, name, base, raised_at, day, divine, listings, why)
+SELECT id, league, kind, ref, call, item_id, name, base, raised_at, day, divine, listings, why FROM alerts;
+DROP TABLE alerts;
+ALTER TABLE alerts_next RENAME TO alerts;
+""",
+    """
+-- Accounts on a shared copy of the app. The host is the special `owner` id and keeps the original data files.
+-- Passwords, login sessions and extension tokens are stored only as hashes.
+CREATE TABLE users (
+    id TEXT PRIMARY KEY,
+    username TEXT NOT NULL,
+    username_key TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+);
+CREATE INDEX sessions_by_user ON sessions (user_id);
+CREATE TABLE api_tokens (
+    id INTEGER PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX api_tokens_by_user ON api_tokens (user_id);
+""",
+    """
+-- The art path poe.ninja's icon address names for each unique. Its price list knows new uniques
+-- that RePoE's list of pictures does not name yet, so the art table takes their path from here.
+CREATE TABLE unique_icons (
+    name TEXT PRIMARY KEY, path TEXT NOT NULL
+);
+""",
 ]
 
 
@@ -225,7 +302,16 @@ def connect(path: Path | str) -> sqlite3.Connection:
         db.close()
         raise RuntimeError(f"Database is version {found}; this code only knows {len(MIGRATIONS)}")
     for number, script in enumerate(MIGRATIONS[found:], start=found + 1):
-        db.executescript(f"BEGIN; {script} PRAGMA user_version = {number}; COMMIT;")
+        # Two requests can open an older database at once after an update. If the other connection
+        # has already applied this migration, skip it; a rollback clears any failed partial script.
+        if db.execute("PRAGMA user_version").fetchone()[0] >= number:
+            continue
+        try:
+            db.executescript(f"BEGIN; {script} PRAGMA user_version = {number}; COMMIT;")
+        except sqlite3.OperationalError:
+            db.rollback()
+            if db.execute("PRAGMA user_version").fetchone()[0] < number:
+                raise
     return db
 
 

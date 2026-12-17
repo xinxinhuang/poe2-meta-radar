@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Meta Radar Extension Options</title>
+<style>
+:root { color-scheme: light dark; --plane: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666; --border: rgba(11,11,11,.15); --accent: #1f6cc4; --ok: #127a3e; --err: #b42318; }
+@media (prefers-color-scheme: dark) { :root { --plane: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --border: rgba(255,255,255,.16); --accent: #62a8f5; --ok: #5cd68d; --err: #f97066; } }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 16px; min-width: 340px; background: var(--plane); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+label { display: block; font-weight: 600; margin: 12px 0 4px; }
+input { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }
+.hint { margin: 4px 0 0; font-size: 12px; color: var(--ink-2); }
+.row { display: flex; gap: 8px; margin-top: 16px; }
+button { padding: 8px 14px; border: 0; border-radius: 6px; font: inherit; font-weight: 600; cursor: pointer; }
+#save { background: var(--accent); color: #fff; }
+#reset { background: transparent; color: var(--ink); border: 1px solid var(--border); }
+#status { margin: 10px 0 0; font-size: 13px; min-height: 18px; }
+.ok { color: var(--ok); }
+.err { color: var(--err); }
+</style>
+</head>
+<body>
+<form id="form">
+  <label for="server">Meta Radar URL</label>
+  <input id="server" type="url" placeholder="http://localhost:8810" required>
+  <p class="hint">Use <code>http://localhost:8810</code> on this PC, or paste the shared <code>https://….trycloudflare.com</code> link.</p>
+
+  <label for="token">Account token (optional)</label>
+  <input id="token" type="password" placeholder="Included in your account's extension zip" autocomplete="off">
+  <p class="hint">Sign in on Meta Radar, open <strong>Account</strong>, and download the extension there: its zip already carries your account token. Only paste a token here if you are configuring this copy yourself.</p>
+
+  <div class="row">
+    <button id="save" type="submit">Save</button>
+    <button id="reset" type="button">Use bundled account</button>
+  </div>
+  <p id="status" role="status"></p>
+</form>
+<script src="options.js"></script>
+</body>
+</html>

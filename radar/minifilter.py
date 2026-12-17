@@ -21,6 +21,16 @@ LOOKS = {
 }
 
 
+# 1.0.0c renamed these Reforging currencies on 16 December 2026. NeverSink's 1.0.0b filter still
+# lists their old names, and a BaseType the game no longer knows stops the whole filter loading.
+# Use the new names until the filter we copy has caught up; rename them there, not in the original.
+RENAMED_BASES = {
+    "Crimson Copper": "Sanguar Resin",
+    "Crimson Leather": "Sanguar Thread",
+    "Crimson Silver": "Sanguar Oil",
+}
+
+
 class NotWritten(Exception):
     """The copy could not be made. Nothing was changed."""
 
@@ -70,12 +80,19 @@ def blocks(db: sqlite3.Connection, build: Build, bases: list[finder.Base], playe
     return [Block(rule, rares if rule.same_bases else chosen[rule.name]) for rule in build.filter]
 
 
+def _renamed(text: str) -> str:
+    """Put the names a patch has replaced into filter text, quoted as BaseType values are."""
+    for old, new in RENAMED_BASES.items():
+        text = text.replace(f'"{old}"', f'"{new}"')
+    return text
+
+
 def compose(made: list[Block], build: Build, player: levels.Player | None, original: neversink.Chosen) -> str:
     level = f"{player.level} {player.ahead}" if player else "any"
     head = [f"{neversink.COPY_OF}{original.name}", f"{neversink.COPY_LEVEL}{level}",
             f"# Rules for {build.name}. Your own filter follows them unchanged.", ""]
     rules = [line for block in made if block.bases for line in block.lines]
-    return "\r\n".join([*head, *rules, neversink.COPY_STARTS, ""]) + original.text
+    return _renamed("\r\n".join([*head, *rules, neversink.COPY_STARTS, ""]) + original.text)
 
 
 def file_for(build: Build, folder: Path) -> Path:

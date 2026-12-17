@@ -1,0 +1,85 @@
+"""The left navigation rail, its price-trends front page, and its profile endpoint."""
+
+from test_web import client  # noqa: F401, the app with the sample data
+
+
+def test_price_trends_is_the_front_page_and_builds_has_its_own_url(client):  # noqa: F811
+    home = client.get("/", follow_redirects=False)
+    assert home.status_code == 303 and home.headers["location"] == "/prices"
+    prices = client.get("/prices")
+    assert prices.status_code == 200 and "Price trends" in prices.text
+    builds = client.get("/builds")
+    assert builds.status_code == 200 and 'id="menu"' in builds.text and "Builds" in builds.text
+    # A build-map link still lives at /?build=<address>.
+    assert 'id="stations"' in client.get("/", params={"build": "x"}).text
+
+
+def test_every_app_page_loads_the_shared_rail_instead_of_the_old_top_nav(client):  # noqa: F811
+    for path in ("/prices", "/builds", "/items", "/alerts", "/me", "/snapshots"):
+        page = client.get(path)
+        assert page.status_code == 200
+        assert '/shell.css' in page.text and '/shell.js' in page.text and '/wizard-bg.js' in page.text
+        assert '<nav aria-label="Pages">' not in page.text
+    for path in ("/login", "/register", "/account"):
+        assert '/wizard-bg.js' in client.get(path).text
+    shell = client.get("/shell.js")
+    stylesheet = client.get("/shell.css")
+    assert shell.status_code == 200 and stylesheet.status_code == 200
+    script = shell.text
+    for target in ('href="/prices"', 'href="/builds"', 'href="/me"', 'href="/items"', 'href="/alerts"', 'href="/snapshots"', 'href="/account"', '"/api/nav"'):
+        assert target in script
+    assert "rail-profile-empty" in script and 'a.textContent = "?"' in script
+    assert 'href = "/builds?new=1"' in script or 'href="/builds?new=1"' in script
+    assert ".rail-add.open .rail-new" in stylesheet.text and "@media (max-width: 760px)" in stylesheet.text
+
+
+def test_rail_endpoint_lists_the_account_and_saved_profile_circles(client):  # noqa: F811
+    empty = client.get("/api/nav").json()
+    assert empty["account"] == {"name": "Owner", "owner": True, "signed_in": False}
+    assert empty["profiles"] == []
+    made = client.post("/api/profiles", json={"address": "Duelist1-EvisceratePlayer", "label": "Test main"}).json()
+    rail = client.get("/api/nav").json()
+    assert len(rail["profiles"]) == 1
+    saved = rail["profiles"][0]
+    assert (saved["id"], saved["skill"], saved["where"], saved["label"], saved["address"]) == (
+        made["id"], made["skill"], made["ascendancy_name"], "Test main", "Duelist1-EvisceratePlayer",
+    )
+
+
+def test_characters_onboarding_has_three_illustrated_steps(client):  # noqa: F811
+    html = client.get("/me").text
+    assert "Three steps, about a minute." in html
+    assert "Developer mode" in html and "Load unpacked" in html and "chrome://extensions" in html
+    assert "Download the extension" in html and "Save your character" in html
+    assert "mock-switch" in html and "mock-extension" in html
+    assert "mock-unzip" in html and html.count("mock-piece") >= 4 and "mock-dir" in html
+    assert "setup-address" in html and "setup-copy-btn" in html and "setup-mark" in html and "setup-url-address" in html
+    # The old paragraph that crammed the whole extension setup into one line is gone.
+    assert "unzip, open <code>chrome://extensions</code>" not in html
+
+
+def test_characters_have_quick_delete_with_top_undo_and_redo(client):  # noqa: F811
+    html = client.get("/me").text
+    for marker in ('id="undo-delete"', 'id="redo-delete"', "char-chip-x", "main-delete", "function quickDelete", "async function undoDelete", "async function redoDelete"):
+        assert marker in html
+    assert "char-chip-link" in html and "profileLinkIcon" in html and "Open original page for" in html
+    assert 'confirm(`Remove ' not in html
+    assert "Remove a saved character" not in html
+    assert "beforeunload" not in html and "confirm(" not in html.split("async function quickDelete", 1)[1].split("function drawPick", 1)[0]
+
+
+def test_class_picker_uses_large_base_class_portraits_with_hover_ascendancies(client):  # noqa: F811
+    html = client.get("/builds").text
+    assert "class-card" in html and "class-portrait" in html and "class-asc-panel" in html and "class-asc-bg" in html
+    assert "class-asc-title" not in html and "class-hint" not in html
+    assert "/portraits/${encodeURIComponent(group.name)}" in html
+    assert 'className: "choice-card"' not in html
+    assert "wizard-mode" in html and "wizard-stage" in html and "/wizard-bg.js" in html
+    bg = client.get("/wizard-bg.js")
+    assert bg.status_code == 200 and "window.WizardBG" in bg.text and "prefers-reduced-motion" in bg.text
+    assert "wizard-mode" not in bg.text          # the dot field is global, not gated to the wizard
+    for name in ("Druid", "Duelist", "Huntress", "Mercenary", "Monk", "Ranger", "Shadow", "Sorceress", "Warrior", "Witch"):
+        portrait = client.get(f"/portraits/{name}")
+        assert portrait.status_code == 200 and portrait.headers["content-type"] == "image/png"
+        assert portrait.content.startswith(b"\x89PNG\r\n\x1a\n")
+    assert client.get("/portraits/NotAClass").status_code == 404

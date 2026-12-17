@@ -49,6 +49,7 @@ class ScheduleSettings(BaseModel):
 class League(BaseModel):
     name: str
     prices_from: datetime
+    started: datetime | None = None      # when people could play, for comparing days with earlier leagues
 
 
 class SourceList(BaseModel):

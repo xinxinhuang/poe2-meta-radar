@@ -17,7 +17,7 @@
 body { margin: 0; background: var(--plane); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 56px; }
 header { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
-nav { margin-left: auto; display: flex; gap: 16px; }
+nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px 16px; }
 nav [aria-current] { color: var(--ink); font-weight: 600; text-decoration: none; }
 h1 { font-size: 22px; font-weight: 600; margin: 0; }
 h2 { font-size: 17px; font-weight: 600; margin: 0; }

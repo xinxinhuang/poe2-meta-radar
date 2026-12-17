@@ -183,11 +183,16 @@ def _item(text: str) -> Item:
 
 
 def _main_skill(build: ElementTree.Element, used: ElementTree.Element | None) -> tuple[str, str]:
-    """Its name and id, or two empty texts."""
+    """Its name and id, or two empty texts. Built-in weapon attacks and defensive skills are never a main skill."""
     groups, chosen = list(used) if used is not None else [], int(build.get("mainSocketGroup") or 1)
     if not 0 < chosen <= len(groups):
         return "", ""
-    active = [(gem.get("nameSpec", ""), gem.get("skillId", "")) for gem in groups[chosen - 1].findall("Gem") if "SupportGem" not in gem.get("gemId", "")]
+    active = [
+        (gem.get("nameSpec", ""), gem.get("skillId", ""))
+        for gem in groups[chosen - 1].findall("Gem")
+        if "SupportGem" not in gem.get("gemId", "") and not BASIC.search(gem.get("gemId", ""))
+        and gem.get("nameSpec", "") not in BASIC_NAMES
+    ]
     place = groups[chosen - 1].get("mainActiveSkill") or "1"
     return active[int(place) - 1] if place.isdigit() and 0 < int(place) <= len(active) else active[0] if active else ("", "")
 
@@ -363,6 +368,33 @@ def remove(folder: Path, id: str) -> None:
     for file in folder.glob("*.json"):
         if file.stem == id:
             file.unlink()
+
+
+def stash(folder: Path, id: str) -> bool:
+    """Move a saved character to the account's private trash so a quick delete can be undone."""
+    for file in folder.glob("*.json"):
+        if file.stem == id:
+            trash = folder / ".trash"
+            trash.mkdir(exist_ok=True)
+            file.replace(trash / file.name)
+            return True
+    return False
+
+
+def restore(folder: Path, id: str) -> bool:
+    """Bring a stashed character back. Never overwrite a character already saved under the same id."""
+    trash = folder / ".trash"
+    if not trash.is_dir():
+        return False
+    for file in trash.glob("*.json"):
+        if file.stem == id:
+            target = folder / file.name
+            if target.exists():
+                return False
+            folder.mkdir(parents=True, exist_ok=True)
+            file.replace(target)
+            return True
+    return False
 
 
 # --- Who counts ---
@@ -691,6 +723,26 @@ def _next_steps(s: view.Subject, people: list[Side], peers: list[int], passives:
     return steps
 
 
+def _ascendancy_rows(s: view.Subject, characters: list[Character], paths: list[list[dict] | None]) -> list[dict]:
+    """The build's path, then every other large ascendancy point a compared character has taken.
+
+    The path in a build file is advice and may skip points real characters use (Infiltrator's stolen
+    targets and The Grand Heist, for example). Side by side must still account for those.
+    """
+    rows = [{"name": point["name"], "have": [path[index]["have"] if path is not None else None for path in paths]}
+            for index, point in enumerate(paths[0])]
+    shown = {point["passive"] for point in paths[0]} | {point["name"] for point in paths[0]}
+    taken = []
+    for node in ascendancy_points(s):
+        if node["id"] in shown or node["name"] in shown:
+            continue
+        have = [node["number"] in one.passives if path is not None else None for one, path in zip(characters, paths)]
+        if any(have):
+            taken.append({"name": node["name"], "have": have})
+    taken.sort(key=lambda row: (-sum(1 for value in row["have"] if value is True), row["name"]))
+    return rows + taken
+
+
 def _read_followed(file: Path) -> Character:
     stat = file.stat()
     key = (str(file), stat.st_mtime_ns, stat.st_size)
@@ -726,7 +778,7 @@ def _about(side: Side) -> dict:
 
 def choices(s: view.Subject, sides: list[Side]) -> list[dict]:
     return [{"id": side.id, "name": side.name, "level": side.character.level, "class": side.character.ascendancy or side.character.class_name,
-             "saved": bool(side.saved_at), "build": (plays := side.playing(s)).address, "skill": plays.skill_name} for side in sides]
+             "saved": bool(side.saved_at), "url": side.url, "build": (plays := side.playing(s)).address, "skill": plays.skill_name} for side in sides]
 
 
 def compare(s: view.Subject, people: list[Side]) -> dict:
@@ -757,7 +809,7 @@ def compare(s: view.Subject, people: list[Side]) -> dict:
            for index, (stat, name) in enumerate(RESISTANCES.items())],
         "resistances": places,
         "next": _next_steps(s, people, peers, passives, published, _sources([every[0], *(every[index] for index in peers)]), not basic or len(peers) >= ENOUGH),
-        "ascendancy": [{"name": point["name"], "have": [path[index]["have"] if path else None for path in paths]} for index, point in enumerate(paths[0])],
+        "ascendancy": _ascendancy_rows(s, characters, paths),
         "passives": passives,
         "skills": _skills(s, characters),
         "gear": gear.compare(s, characters, SLOTS),

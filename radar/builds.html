@@ -6,58 +6,330 @@
 <title>Builds, POE2 Meta Radar</title>
 <link rel="stylesheet" href="/style.css">
 <style>
-  main { max-width: 1240px; }
-  section { margin-top: 26px; }
-  .find input { height: 46px; width: 100%; max-width: 520px; padding: 0 14px; margin-top: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
+  main { max-width: 1120px; }
+  section { margin-top: 22px; }
 
-  /* Every class with its ascendancies */
-  .menu { margin: 14px 0 0; padding: 14px 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(176px, 1fr)); gap: 14px 18px; }
-  .menu .all { grid-column: 1 / -1; width: fit-content; }
-  .menu > div { display: grid; gap: 4px; align-content: start; }
-  .pick { display: flex; align-items: center; gap: 9px; width: 100%; padding: 4px 8px; border: 1px solid transparent; border-radius: 9px; background: none; text-align: left; font-size: 14px; line-height: 1.25; }
-  .pick:hover { background: var(--wash); }
-  .pick[aria-pressed="true"] { border-color: var(--accent); background: var(--wash); box-shadow: 0 0 0 1px var(--accent); }
-  .pick .art { width: 32px; height: 32px; border-width: 1px; }
-  .pick .muted { margin-left: auto; }
-  .pick.class { font-weight: 600; }
+  /* Profile switcher bar */
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 18px; }
+  .tab { display: inline-flex; align-items: center; gap: 9px; padding: 6px 14px 6px 7px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-size: 14px; line-height: 1.25; }
+  .tab:hover { border-color: var(--line); background: var(--wash); }
+  .tab[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--wash); font-weight: 600; }
+  .tab .art { width: 28px; height: 28px; border-width: 1px; }
+  .tab .where { color: var(--ink-2); font-weight: 400; font-size: 13px; }
+  .tab.add { padding: 7px 14px; border-style: dashed; color: var(--ink-2); }
+  .tab.add:hover { color: var(--ink); border-color: var(--accent); }
+
+  /* Active profile: a picture-first cover */
+  .btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--ink); text-decoration: none; font-size: 14px; font-weight: 600; }
+  .btn:hover { border-color: var(--line); background: var(--wash); }
+  .btn.primary { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+  .btn.primary:hover { opacity: .88; background: var(--ink); }
+  .btn.quiet { background: none; color: var(--ink-2); font-weight: 500; }
+  .btn.quiet:hover { color: var(--ink); }
+  .btn.danger { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, var(--border)); }
+  .btn.danger:hover { background: color-mix(in srgb, var(--warn) 10%, transparent); border-color: var(--warn); }
+  .btn svg, .ico svg { width: 16px; height: 16px; flex: none; }
+  .ico { display: inline-grid; place-items: center; }
+  .pill { display: inline-flex; align-items: center; padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 1.6; color: var(--ink-2); white-space: nowrap; }
+  .pill.accent { color: var(--accent); border-color: var(--accent); }
+  .pill.asc { color: var(--asc); border-color: var(--asc-line); background: var(--asc-soft); }
+
+  /* The cover is always dark, like the game's own screens, in light mode too. */
+  .cover { position: relative; overflow: hidden; isolation: isolate; min-height: 300px; padding: 0; border: 1px solid rgba(232,195,106,.28); border-radius: 16px;
+    background: radial-gradient(120% 140% at 0% 100%, #1b2219 0%, #0b0e0c 60%); color: #f4efe2; box-shadow: 0 18px 40px rgba(0,0,0,.28); }
+  .cover-art { position: absolute; inset: 0 0 0 auto; width: 68%; z-index: -1; pointer-events: none;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 42%); mask-image: linear-gradient(90deg, transparent 0%, #000 42%); }
+  .cover-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 20%; filter: saturate(1.05) brightness(.82); animation: cover-drift 24s ease-in-out infinite alternate; }
+  .cover-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(8,10,9,.9) 0%, rgba(8,10,9,0) 45%); }
+  @keyframes cover-drift { from { transform: scale(1.02); } to { transform: scale(1.09) translateX(-1.5%); } }
+  .cover-body { position: relative; display: flex; flex-direction: column; gap: 14px; max-width: 560px; padding: 28px 30px 26px; }
+  .cover-id { display: flex; gap: 18px; align-items: center; }
+  .emblem { position: relative; flex: none; width: 96px; height: 96px; }
+  .emblem .main-art { width: 92px; height: 92px; border: 2px solid #e8c36a; border-radius: 14px; box-shadow: 0 0 0 4px rgba(232,195,106,.14), 0 10px 26px rgba(0,0,0,.55); }
+  .emblem .asc-badge { position: absolute; right: -8px; bottom: -8px; width: 42px; height: 42px; border-width: 2px; box-shadow: 0 2px 10px rgba(0,0,0,.6); }
+  .eyebrow { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; font-size: 13px; font-weight: 700; color: #e8c36a; letter-spacing: .02em; }
+  .cover .pill { color: #cfc8b6; border-color: rgba(255,255,255,.18); background: rgba(0,0,0,.25); }
+  .cover .pill.accent { color: #9cc8ff; border-color: rgba(98,168,245,.6); }
+  .cover h2 { margin-top: 3px; font-size: 36px; font-weight: 800; line-height: 1.05; letter-spacing: -.02em; text-shadow: 0 3px 18px rgba(0,0,0,.7); }
+  .tagline { font-size: 15px; line-height: 1.5; color: #d9d2c1; max-width: 46ch; text-shadow: 0 2px 10px rgba(0,0,0,.8); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .cover .btn { background: rgba(14,17,15,.72); border-color: rgba(255,255,255,.16); color: #f4efe2; backdrop-filter: blur(6px); }
+  .cover .btn:hover { border-color: #e8c36a; background: rgba(14,17,15,.9); }
+  .cover .btn.primary { background: linear-gradient(180deg, #f0cf7c, #c99a3e); border-color: #f0cf7c; color: #1a1408; }
+  .cover .btn.primary:hover { opacity: 1; filter: brightness(1.08); }
+  .cover .btn.quiet { background: none; border-color: transparent; color: #a9a291; backdrop-filter: none; }
+  .cover .btn.quiet:hover { color: #f4efe2; }
+  .cover .btn.danger { color: #efac58; border-color: rgba(239,172,88,.5); }
+  .cover-corner { position: absolute; top: 14px; right: 14px; z-index: 2; display: flex; gap: 8px; align-items: center; }
+  .cover-corner .small { color: #d9d2c1; }
+  .glance { position: absolute; right: 22px; bottom: 20px; z-index: 2; display: flex; gap: 10px; }
+  .glance-chip { display: grid; justify-items: center; gap: 2px; min-width: 78px; padding: 9px 12px 8px; border: 1px solid rgba(255,255,255,.14); border-radius: 12px;
+    background: rgba(9,11,10,.68); backdrop-filter: blur(8px); color: #f4efe2; text-decoration: none; }
+  .glance-chip strong { font-size: 22px; line-height: 1.05; font-weight: 800; }
+  .glance-chip span { font-size: 11px; color: #a9a291; letter-spacing: .03em; text-transform: uppercase; font-weight: 700; }
+  .glance-chip.gold { border-color: rgba(232,195,106,.6); }
+  .glance-chip.gold strong { color: #f0cf7c; }
+  a.glance-chip:hover { border-color: #e8c36a; }
+  .cover .error-note { margin-top: 0; color: #efac58; font-size: 14px; }
+
+  .section-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; justify-content: space-between; }
+  .section-head h3 { display: flex; gap: 8px; align-items: center; font-size: 18px; }
+  .section-head h3 .ico { color: var(--asc); }
+  .section-head .hint { font-size: 12px; color: var(--ink-2); }
+
+  /* The loop: one picture per step, joined by what each hands to the next */
+  .loop-card { margin-top: 18px; padding: 22px 24px 20px; }
+  .loop-wrap { position: relative; margin-top: 22px; padding-bottom: 46px; }
+  .loop-track { display: flex; align-items: flex-start; margin: 0; padding: 0; list-style: none; }
+  .loop-node { flex: none; width: 112px; }
+  .loop-step { display: grid; justify-items: center; gap: 12px; width: 100%; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; text-align: center; }
+  .loop-step .ring { position: relative; display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%;
+    background: radial-gradient(circle at 50% 35%, #2a3229, #0d110e 72%); box-shadow: 0 0 0 2px var(--border), 0 8px 18px rgba(0,0,0,.22);
+    transition: transform .25s cubic-bezier(.2,.75,.25,1), box-shadow .25s; }
+  .loop-step .ring .art { width: 58px; height: 58px; border: 0; border-radius: 50%; background: transparent; }
+  .loop-step .num { position: absolute; left: -4px; top: -4px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+    background: var(--surface); box-shadow: 0 0 0 1.5px var(--border); font-size: 12px; font-weight: 800; color: var(--ink-2); }
+  .loop-step .name { font-size: 13px; font-weight: 700; line-height: 1.25; color: var(--ink-2); }
+  .loop-step:hover .ring { transform: translateY(-3px); box-shadow: 0 0 0 2px var(--line), 0 12px 22px rgba(0,0,0,.28); }
+  .loop-step:hover .name { color: var(--ink); }
+  .loop-step[aria-pressed="true"] .ring { transform: scale(1.08); box-shadow: 0 0 0 3px #e8c36a, 0 0 22px rgba(232,195,106,.45); }
+  .loop-step[aria-pressed="true"] .num { background: #e8c36a; color: #1a1408; box-shadow: none; }
+  .loop-step[aria-pressed="true"] .name { color: var(--ink); }
+  .loop-step:focus-visible { outline: none; }
+  .loop-step:focus-visible .ring { box-shadow: 0 0 0 3px var(--accent); }
+  .loop-link { flex: 1 1 0; min-width: 44px; display: grid; justify-items: center; gap: 4px; padding-top: 22px; }
+  .loop-link .wire { position: relative; width: 100%; height: 2px; margin-top: 15px; background: var(--line); border-radius: 2px; }
+  .loop-link .wire::after { content: ""; position: absolute; right: -1px; top: -4px; border: 5px solid transparent; border-left: 7px solid var(--line); border-right: 0; }
+  .loop-link .spark { position: absolute; top: -3px; left: 0; width: 8px; height: 8px; border-radius: 50%; background: #f0cf7c; box-shadow: 0 0 10px 3px rgba(240,207,124,.7);
+    opacity: 0; animation: spark 3.2s linear infinite; animation-delay: calc(var(--i) * .64s); }
+  @keyframes spark { 0% { left: 0; opacity: 0; } 4% { opacity: 1; } 18% { left: calc(100% - 8px); opacity: 1; } 22%, 100% { left: calc(100% - 8px); opacity: 0; } }
+  .loop-link .token { position: relative; margin-top: -32px; display: grid; justify-items: center; gap: 3px; }
+  .loop-link .token .art { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--border); }
+  .loop-link .token span { font-size: 11px; font-weight: 600; color: var(--ink-2); line-height: 1.2; text-align: center; max-width: 110px; }
+  .loop-return { position: absolute; left: 56px; right: 56px; bottom: 8px; height: 34px; border: 2px dashed var(--line); border-top: 0; border-radius: 0 0 22px 22px; pointer-events: none; }
+  .loop-return::before { content: ""; position: absolute; left: -7px; top: -8px; border: 6px solid transparent; border-bottom: 8px solid var(--line); border-top: 0; }
+  .loop-return .back { position: absolute; left: 50%; bottom: -14px; transform: translateX(-50%); display: inline-flex; gap: 7px; align-items: center; padding: 3px 12px 3px 4px;
+    border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+  .loop-return .back .art { width: 22px; height: 22px; border-radius: 50%; border: 0; }
+  .loop-detail { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; align-items: center; margin-top: 18px; padding: 16px 18px;
+    border: 1px solid var(--asc-line); border-radius: 14px; background: var(--asc-soft); }
+  .loop-detail .art { width: 60px; height: 60px; }
+  .loop-detail h4 { font-size: 16px; }
+  .loop-detail h4 small { margin-right: 6px; color: var(--asc); font-weight: 800; }
+  .loop-detail p { margin-top: 4px; font-size: 14px; line-height: 1.55; color: var(--ink); max-width: 72ch; }
+  .loop-detail b.num { padding: 0 3px; border-radius: 4px; background: var(--mark); color: var(--mark-ink); font-weight: 700; }
+  .loop-detail .gives { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; font-size: 12px; color: var(--ink-2); }
+  .loop-detail .gives .art { width: 22px; height: 22px; border-radius: 50%; }
+  .loop-detail .gives strong { color: var(--ink); }
+  .loop-nav { display: flex; gap: 6px; }
+  .loop-nav button { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); color: var(--ink); font-size: 16px; }
+  .loop-nav button:hover { border-color: var(--asc); }
+  .loop-more { display: flex; justify-content: flex-end; margin-top: 12px; }
+  .loop-more a { font-size: 13px; font-weight: 600; text-decoration: none; }
+  .loop-more a:hover { text-decoration: underline; }
+  .stand { display: flex; gap: 16px; align-items: center; margin-top: 14px; }
+  .stand .art { width: 64px; height: 64px; }
+  .stand p { font-size: 14px; color: var(--ink-2); }
+
+  /* Creators and your characters */
+  .below { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; margin-top: 2px; align-items: stretch; }
+  .below > .card { margin-bottom: 0; }
+  .rank { display: flex; gap: 16px; align-items: center; margin-top: 16px; }
+  .medal { position: relative; display: flex; align-items: center; justify-content: center; flex: none; width: 78px; height: 78px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fbe7a8, #d6a647 52%, #8a6420 100%); box-shadow: 0 0 0 4px var(--asc-soft), 0 8px 18px rgba(0,0,0,.25);
+    color: #241a06; font-size: 28px; font-weight: 900; letter-spacing: -.03em; }
+  .medal.plain { background: radial-gradient(circle at 35% 30%, #d9dde0, #8f979c 60%, #555c61); }
+  .medal small { font-size: 15px; font-weight: 800; margin-right: 1px; }
+  .rank-text strong { display: block; font-size: 16px; line-height: 1.3; }
+  .rank-text span { display: block; margin-top: 2px; font-size: 13px; color: var(--ink-2); }
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
+  .stat { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--plane); }
+  .stat .ico { width: 32px; height: 32px; border-radius: 9px; background: var(--asc-soft); color: var(--asc); }
+  .stat strong { display: block; font-size: 20px; line-height: 1.1; }
+  .stat span.label { display: block; font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--ink-2); }
+  .meter { margin-top: 14px; }
+  .meter-top { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-2); }
+  .meter-bar { height: 6px; margin-top: 5px; border-radius: 6px; background: var(--wash); overflow: hidden; }
+  .meter-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--asc), #f0cf7c); }
+  .creators { display: grid; gap: 2px; margin-top: 14px; padding: 0; list-style: none; }
+  .creators li a { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 8px; border-radius: 10px; color: var(--ink); text-decoration: none; }
+  .creators li a:hover { background: var(--wash); }
+  .avatar { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: #fff; font-size: 13px; font-weight: 800; text-transform: uppercase; }
+  .creators .who { min-width: 0; }
+  .creators .who strong { display: block; font-size: 14px; }
+  .creators .who span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--ink-2); }
+  .creators .when { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+  .creators-more summary { margin-top: 4px; padding: 4px 8px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .creators-more summary:hover { color: var(--ink); }
+  .roster { position: relative; overflow: hidden; isolation: isolate; }
+  .roster-art { position: absolute; right: -30px; bottom: -10px; width: 62%; height: 100%; z-index: -1; pointer-events: none; opacity: .22;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 60%); mask-image: linear-gradient(90deg, transparent, #000 60%); }
+  .roster-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
+  .chars { display: grid; gap: 8px; margin-top: 14px; }
+  .char-chip { display: flex; gap: 10px; align-items: center; padding: 8px 12px 8px 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--plane); color: var(--ink); text-decoration: none; font-size: 14px; }
+  .char-chip:hover { border-color: var(--asc); }
+  .char-chip .art { width: 36px; height: 36px; }
+  .char-chip strong { flex: 1; }
+  .lvl { padding: 2px 8px; border-radius: 999px; background: var(--asc-soft); color: var(--asc); font-size: 12px; font-weight: 800; }
+  .roster-empty { display: grid; justify-items: start; gap: 12px; margin-top: 14px; }
+  .roster-empty p { font-size: 14px; color: var(--ink-2); max-width: 30ch; }
+
+  @media (max-width: 860px) {
+    .below { grid-template-columns: 1fr; }
+    .cover-art { width: 100%; opacity: .55; -webkit-mask-image: none; mask-image: none; }
+    .glance { position: static; padding: 0 30px 24px; flex-wrap: wrap; }
+  }
+  @media (max-width: 720px) {
+    .loop-track { flex-direction: column; align-items: stretch; }
+    .loop-node { width: 100%; }
+    .loop-step { grid-template-columns: 64px minmax(0, 1fr); justify-items: start; align-items: center; text-align: left; }
+    .loop-step .ring { width: 60px; height: 60px; }
+    .loop-step .ring .art { width: 46px; height: 46px; }
+    .loop-link { grid-template-columns: 64px auto; justify-items: center; justify-content: start; padding: 0; min-height: 44px; }
+    .loop-link .wire { width: 2px; height: 34px; margin: 0; }
+    .loop-link .wire::after { right: -4px; top: auto; bottom: -2px; border: 5px solid transparent; border-top: 7px solid var(--line); border-bottom: 0; }
+    .loop-link .spark { display: none; }
+    .loop-link .token { margin: 0; grid-auto-flow: column; gap: 8px; align-items: center; justify-self: start; }
+    .loop-return { display: none; }
+    .loop-wrap { padding-bottom: 0; }
+    .loop-detail { grid-template-columns: auto minmax(0, 1fr); }
+    .loop-nav { grid-column: 1 / -1; justify-content: flex-end; }
+  }
   @media (max-width: 600px) {
-    .menu { grid-template-columns: 1fr 1fr; padding: 12px 8px; gap: 12px 4px; }
-    .pick { gap: 7px; padding: 4px 6px; }
-    .pick .art { width: 26px; height: 26px; }
+    .cover-body { padding: 22px 18px 18px; }
+    .cover h2 { font-size: 28px; }
+    .cover-corner { position: static; padding: 0 18px; }
+    .glance { padding: 0 18px 18px; }
+    .stats { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cover-art img, .loop-link .spark { animation: none !important; }
+    .loop-link .spark { display: none; }
   }
 
-  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; margin-top: 12px; }
-  .build { display: flex; gap: 14px; align-items: center; min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; }
-  .build:hover { border-color: var(--accent); }
-  .build > span:last-child { display: grid; gap: 2px; min-width: 0; }
-  .build strong { font-size: 16px; line-height: 1.25; }
-  .build .art { width: 60px; height: 60px; }
-  .build .art img { padding: 0; object-fit: cover; }
-  .pills { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 4px; }
-  .pill { display: inline-flex; padding: 1px 7px; border: 1px solid var(--border); border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 1.5; color: var(--ink-2); white-space: nowrap; }
-  .pill.accent { color: var(--accent); border-color: var(--accent); }
-  .top .build { padding: 18px; }
-  .top .build .art { width: 84px; height: 84px; }
-  .top .build strong { font-size: 18px; }
-  .rank { font-size: 26px; font-weight: 700; color: var(--ink-2); min-width: 20px; text-align: center; }
-  .rest .cards { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
-  .rest .build { padding: 8px 10px; gap: 10px; }
-  .rest .build .art { width: 40px; height: 40px; }
-  .rest .build strong { font-size: 14px; }
-  footer { margin-top: 30px; }
+  /* Guided chooser wizard */
+  .wizard-card { margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+  #stage.wizard-stage { position: relative; margin: 4px -22px 0; padding: 26px 22px 30px; }
+  body.build-decided #stage { opacity: 0; transform: translateY(-10px) scale(.985); transition: opacity .5s ease, transform .5s ease; pointer-events: none; }
+  #stage.build-arrive { animation: build-arrive .8s cubic-bezier(.2,.75,.25,1) both; }
+  @keyframes build-arrive { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+  .wizard-head { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
+  .trail { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; }
+  .step-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--plane); color: var(--ink-2); }
+  .step-pill.current { border-color: var(--accent); color: var(--accent); font-weight: 600; background: var(--wash); }
+  .step-pill.done { color: var(--ink); cursor: pointer; }
+  .step-pill.done:hover { border-color: var(--accent); }
+  .wizard-title { margin-top: 16px; }
+  .wizard-title h2 { font-size: 22px; line-height: 1.25; }
+  .wizard-title p { margin-top: 6px; color: var(--ink-2); max-width: 68ch; }
+
+  /* Step 1: Classes */
+  .class-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 20px; }
+  .class-card {
+    position: relative; overflow: hidden; isolation: isolate; border: 1px solid var(--border); border-radius: 14px;
+    background: #0c0f0d; box-shadow: 0 10px 24px rgba(0,0,0,.14);
+    transition: transform .34s cubic-bezier(.2,.75,.25,1), box-shadow .34s, border-color .34s;
+  }
+  .class-card:hover, .class-card:focus-within {
+    z-index: 4; transform: translateY(-5px) scale(1.025);
+    border-color: color-mix(in srgb, var(--accent) 75%, #e8c36a);
+    box-shadow: 0 22px 44px rgba(0,0,0,.32);
+  }
+  .class-main { position: relative; display: block; width: 100%; margin: 0; padding: 0; overflow: hidden; border: 0; border-radius: inherit; background: #0c0f0d; color: #f5f1e7; text-align: left; cursor: pointer; }
+  .class-main::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+    background: linear-gradient(180deg, rgba(5,8,6,.25) 0%, rgba(5,8,6,.06) 22%, rgba(5,8,6,.26) 47%, rgba(5,8,6,.82) 80%, rgba(5,8,6,.97) 100%); }
+  .class-portrait { display: block; aspect-ratio: 1.29; overflow: hidden; background: #101511; }
+  .class-portrait img { display: block; width: 100%; height: 100%; object-fit: cover; filter: saturate(.94); transform: scale(1.01); transition: transform .62s cubic-bezier(.2,.75,.25,1), filter .4s; }
+  .class-card:hover .class-portrait img, .class-card:focus-within .class-portrait img { transform: scale(1.1); filter: saturate(1.08) brightness(1.05); }
+  .class-caption { position: absolute; left: 16px; right: 14px; bottom: 13px; z-index: 2; pointer-events: none; text-shadow: 0 2px 10px rgba(0,0,0,.8); }
+  .class-caption strong { font-size: 21px; font-weight: 700; line-height: 1.15; letter-spacing: -.01em; }
+  .class-asc-panel {
+    position: absolute; inset: 0; z-index: 3; display: flex; gap: 3px; padding: 0; overflow: hidden;
+    background: #080b09;
+    opacity: 0; transform: translateY(104%); pointer-events: none;
+    transition: transform .42s cubic-bezier(.2,.75,.25,1), opacity .22s ease;
+  }
+  .class-card:hover .class-asc-panel, .class-card:focus-within .class-asc-panel { opacity: 1; transform: none; pointer-events: auto; }
+  .class-asc {
+    position: relative; display: flex; flex: 1 1 0; align-items: flex-end; justify-content: center; min-width: 0;
+    padding: 10px 6px 13px; overflow: hidden; border: 0; border-radius: 0;
+    background: #0c100d; color: #f6f2e8; font: inherit; font-size: 13px; font-weight: 700; line-height: 1.15; text-align: center;
+    cursor: pointer; transition: color .16s ease, box-shadow .16s ease;
+  }
+  .class-asc + .class-asc { box-shadow: inset 1px 0 0 rgba(255,255,255,.1), inset 2px 0 0 rgba(0,0,0,.55); }
+  .class-asc-bg { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; background: radial-gradient(circle at 50% 36%, #3e483e, #111611 76%); color: #e8c36a; font-size: 26px; font-weight: 700; }
+  .class-asc-bg img { display: block; width: 100%; height: 100%; object-fit: cover; filter: saturate(.95); transition: transform .52s cubic-bezier(.2,.75,.25,1), filter .3s ease; }
+  .class-asc::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+    background: linear-gradient(180deg, rgba(4,7,5,.02) 0%, rgba(4,7,5,.12) 44%, rgba(4,7,5,.78) 77%, rgba(4,7,5,.97) 100%); }
+  .class-asc:hover .class-asc-bg img, .class-asc:focus-visible .class-asc-bg img { transform: scale(1.09); filter: saturate(1.1) brightness(1.06); }
+  .class-asc:hover, .class-asc:focus-visible { color: #fff; box-shadow: inset 0 0 0 2px rgba(232,195,106,.92); }
+  .class-asc:hover::after, .class-asc:focus-visible::after { background: linear-gradient(180deg, rgba(4,7,5,0) 0%, rgba(4,7,5,.06) 45%, rgba(4,7,5,.68) 79%, rgba(4,7,5,.95) 100%); }
+  .class-asc-name { position: relative; z-index: 2; overflow-wrap: anywhere; text-shadow: 0 2px 8px rgba(0,0,0,.9); }
+
+  /* Step 2: Ascendancies */
+  .asc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 18px; }
+  .asc-card { display: flex; gap: 16px; align-items: flex-start; width: 100%; padding: 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--plane); text-align: left; }
+  .asc-card:hover { border-color: var(--accent); background: var(--surface); }
+  .asc-card .art { width: 68px; height: 68px; flex: none; border-width: 2px; }
+  .asc-card > span:last-child { display: grid; gap: 4px; min-width: 0; }
+  .asc-card strong { font-size: 17px; line-height: 1.25; }
+
+  /* Step 3: Skills on chosen ascendancy */
+  .skill-tools { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-top: 16px; }
+  .skill-tools input { flex: 1 1 280px; max-width: 440px; height: 42px; padding: 0 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--plane); color: var(--ink); font: inherit; }
+  .group-head { margin-top: 20px; }
+  .group-head h3 { font-size: 15px; }
+  .skill-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin-top: 10px; }
+  .skill-card { display: flex; gap: 14px; align-items: flex-start; width: 100%; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--plane); text-align: left; }
+  .skill-card:hover { border-color: var(--accent); background: var(--surface); }
+  .skill-card.saved { border-color: var(--asc-line); background: var(--asc-soft); }
+  .skill-card .art { width: 56px; height: 56px; flex: none; }
+  .skill-card > span:last-child { display: grid; gap: 3px; min-width: 0; flex: 1; }
+  .skill-card strong { font-size: 16px; line-height: 1.25; }
+  .skill-card .blurb { font-size: 13px; color: var(--ink-2); line-height: 1.45; margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .skill-card .choose-cue { margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--accent); }
+
+  /* Collapsed remaining builds */
+  .more-builds { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--grid); }
+  .more-builds summary { font-size: 14px; font-weight: 600; color: var(--ink-2); padding: 4px 0; }
+  .more-builds summary:hover { color: var(--ink); }
+  .more-builds .skill-grid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; margin-top: 12px; }
+  .more-builds .skill-card { padding: 10px 12px; gap: 10px; align-items: center; }
+  .more-builds .skill-card .art { width: 38px; height: 38px; }
+  .more-builds .skill-card strong { font-size: 14px; }
+
+  /* Quick start from saved characters */
+  .shortcut { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--grid); }
+  .shortcut-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .shortcut-btn { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--plane); font-size: 13px; }
+  .shortcut-btn:hover { border-color: var(--accent); background: var(--surface); }
+  .shortcut-btn .art { width: 26px; height: 26px; border-width: 1px; }
+
+  .error-note { margin-top: 12px; color: var(--warn); font-size: 14px; }
+  .empty-note { margin-top: 16px; }
+  footer { margin-top: 34px; }
+  @media (max-width: 600px) {
+    #stage.wizard-stage { margin: 0 -14px; padding: 18px 14px 22px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .class-card, .class-portrait img, .class-asc-panel, .class-asc, .class-asc-bg img { animation: none !important; transition: none !important; }
+    #stage.build-arrive { animation: none !important; }
+  }
 </style>
+<link rel="stylesheet" href="/shell.css">
+<script src="/shell.js" defer></script>
+<script src="/wizard-bg.js" defer></script>
 </head>
-<body>
+<body class="has-rail">
 <main>
   <header>
     <h1 id="title">Builds</h1><span class="muted" id="character"></span>
-    <nav aria-label="Pages"><a href="/" aria-current="page">Builds</a><a href="/items">Items</a><a href="/prices">Prices</a><a href="/me">Characters</a></nav>
   </header>
-  <p id="summary"></p>
-  <div id="yours"></div>
-  <div class="find"><input id="find" type="search" placeholder="Search all builds, such as Cyclone or Titan" aria-label="Search all builds" autocomplete="off"></div>
-  <div class="card menu" id="menu" role="group" aria-label="Choose a class or an ascendancy"></div>
-  <div id="lists" aria-live="polite"></div>
+  <p id="summary" class="muted"></p>
+  <div id="profiles-bar" class="bar" hidden></div>
+  <div id="stage" aria-live="polite">
+    <div id="menu"></div>
+  </div>
   <footer class="muted small" id="footer"></footer>
 </main>
 <script src="/app.js"></script>
@@ -65,90 +337,643 @@
 // Links saved before the price page moved
 if (location.hash.includes("kind=")) location.replace("/prices" + location.hash);
 
-const state = { data: null, scope: new URLSearchParams(location.search).get("in") ?? "" };
-const DEPTH = { full: "Full page", draft: "Draft by AI", basic: "Basic page", listed: "Only listed" };
-const count = (number, one, several = `${one}s`) => `${number} ${number === 1 ? one : several}`;
+const ACTIVE_KEY = "meta-radar.profile";
+const DEPTH = { full: "Full guide", draft: "Draft by AI", basic: "Basic breakdown", listed: "Creator list" };
+const count = (n, one, several = `${one}s`) => `${n} ${n === 1 ? one : several}`;
 const day = text => new Date(`${text}T12:00`).toLocaleDateString("en", { day: "numeric", month: "long" });
-
-function card(build, rank) {
-  const published = build.creators ? [count(build.creators, "creator"), build.new === build.creators ? (build.creators > 1 ? "all new this week" : "new this week") : build.new ? `${build.new} new this week` : null] : ["Not on the published list"];
-  return el("a", { className: "build", href: `/?${new URLSearchParams({ build: build.address })}` }, rank ? el("span", { className: "rank", textContent: rank, ariaLabel: `Place ${rank}` }) : null,
-    art(build.url, "skill", build.skill),
-    el("span", {}, el("strong", { textContent: build.skill }), el("span", { className: "muted small", textContent: build.ascendancy ? build.where : `${build.where}, ascendancy not named` }),
-      el("span", { className: "small", textContent: published.filter(Boolean).join(", ") }),
-      el("span", { className: "pills" }, build.depth === "listed" ? null : el("span", { className: `pill${["full", "draft"].includes(build.depth) ? " accent" : ""}`, textContent: DEPTH[build.depth] }),
-        build.characters ? el("span", { className: "pill", textContent: `${count(build.characters, "character")} here` }) : null,
-        build.known ? null : el("span", { className: "pill", textContent: "Not a skill name in the game data" }))));
-}
-
-const block = (name, title, note, cards) => el("section", { className: name }, el("h2", { textContent: title }), note ? el("p", { className: "muted small", textContent: note }) : null, el("div", { className: "cards" }, ...cards));
-
-function drawMenu() {
-  const { menu, builds } = state.data;
-  const pick = (id, className, ...children) => el("button", { type: "button", className: `pick ${className}`, ariaPressed: String(state.scope === id), data: { scope: id }, onclick: () => choose(id) }, ...children);
-  $("menu").replaceChildren(pick("", "all class", "All ascendancies", el("span", { className: "muted small", textContent: builds.length })),
-    ...menu.map(one => el("div", {}, pick(one.id, "class", one.name),
-      ...one.ascendancies.map(own => pick(own.id, "", art(own.url, "ascendancy", own.name), own.name, el("span", { className: "muted small", textContent: own.builds }))))));
-}
-
-function drawLists() {
-  const { data } = state, find = $("find").value.trim().toLowerCase(), of = new Map(data.builds.map(build => [build.address, build]));
-  $("yours").replaceChildren(...(data.yours.length ? [block("yours", "Played by the characters you saved", "", data.yours.map(address => card(of.get(address))))] : []));
-  if (find) {
-    const words = find.split(/\s+/), found = data.builds.filter(build => words.every(word => `${build.skill} ${build.where} ${build.class}`.toLowerCase().includes(word)));
-    return $("lists").replaceChildren(block("rest", found.length ? `${count(found.length, "build")} found` : "No build found",
-      found.length ? "From every class and ascendancy." : "Nobody on the list has published it, and no character here plays it. It can still exist: the list is a sample.", found.map(build => card(build))));
+const listText = items => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+function pointerPoint(event) {
+  if (event && Number.isFinite(event.clientX) && Number.isFinite(event.clientY) && (event.clientX || event.clientY)) {
+    return { x: event.clientX, y: event.clientY };
   }
-  const where = data.scope_name ? ` on ${data.scope_name}` : "", shown = new Set([...data.top.map(one => one.address), ...data.fresh]);
-  const rest = data.builds.filter(build => !shown.has(build.address) && ["", build.ascendancy, build.class].includes(data.scope));
-  const tied = data.top.length > 3 ? ` ${count(data.top.length, "build")} are shown, as the ones in place ${data.top.at(-1).rank} are level.` : "";
-  $("lists").replaceChildren(...[
-    data.top.length ? block("top", `Top ${Math.min(3, data.top.length)}${where}`, `The builds that most creators have published this league. A creator counts once, however many videos they made.${tied}`, data.top.map(one => card(of.get(one.address), one.rank)))
-      : el("section", {}, el("h2", { textContent: `No top builds${where} yet` }), el("p", { className: "muted small", textContent: "No build here has been published by two creators or more." })),
-    data.fresh.length ? block("fresh", data.rising ? "Rising" : "New this week", data.rising ? "More creators published these for the first time in the last 7 days than in the 7 days before. The biggest gain comes first; after that fewer creators in all, then the newest video."
-      : `Below the top, by how many creators published them for the first time in the last 7 days. If level, fewer creators in all come first, then the newest video. New does not mean growing: this becomes “Rising” once we hold ${data.rising_after} days of the list. We have ${data.days}.`, data.fresh.map(address => card(of.get(address)))) : null,
-    rest.length ? block("rest", data.top.length || data.fresh.length ? `The other ${rest.length}${where}` : `All ${rest.length}${where}`, "Most creators first, then by name.", rest.map(build => card(build))) : null].filter(Boolean));
+  const box = event?.currentTarget?.getBoundingClientRect?.();
+  return box && box.width ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : { x: innerWidth / 2, y: innerHeight / 2 };
+}
+
+const state = {
+  data: null,
+  activeId: localStorage.getItem(ACTIVE_KEY) || "",
+  adding: false,
+  step: 1,                // 1 = class, 2 = ascendancy, 3 = skill
+  chosenClass: "",
+  chosenAsc: "",
+  skillFilter: "",
+  confirmDelete: false,
+  busy: false,
+  error: "",
+};
+
+const savedProfiles = () => state.data?.profiles || [];
+
+function setActive(id) {
+  state.activeId = id;
+  if (id) localStorage.setItem(ACTIVE_KEY, id);
+  else localStorage.removeItem(ACTIVE_KEY);
+}
+
+function classInfo(id) {
+  return state.data.menu.find(one => one.id === id) || null;
+}
+
+function ascInfo(id) {
+  for (const group of state.data.menu) {
+    const found = group.ascendancies.find(one => one.id === id);
+    if (found) return { group, asc: found };
+  }
+  return null;
+}
+
+function buildsForAsc(ascId) {
+  return state.data.builds.filter(one => one.ascendancy === ascId);
+}
+
+function buildsForClass(classId) {
+  const group = classInfo(classId);
+  if (!group) return [];
+  const ids = new Set(group.ascendancies.map(one => one.id));
+  return state.data.builds.filter(one => ids.has(one.ascendancy));
+}
+
+function syncFromUrl() {
+  const scope = new URLSearchParams(location.search).get("in") || "";
+  if (!scope || !state.data) return;
+  const hit = ascInfo(scope);
+  if (hit) {
+    state.adding = true;
+    state.chosenClass = hit.group.id;
+    state.chosenAsc = hit.asc.id;
+    state.step = 3;
+    return;
+  }
+  if (classInfo(scope)) {
+    state.adding = true;
+    state.chosenClass = scope;
+    state.chosenAsc = "";
+    state.step = 2;
+  }
+}
+
+async function saveProfile(address, event) {
+  if (state.busy) return;
+  const origin = pointerPoint(event);
+  state.busy = true;
+  state.error = "";
+  render();
+  try {
+    const response = await fetch("/api/profiles", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ address }),
+    });
+    const saved = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      if (response.status === 404 && saved.detail === "Not Found") {
+        throw new Error("Restart the app (close and reopen start.bat) and reload so build profiles can be saved.");
+      }
+      throw new Error(saved.detail || "Could not save this profile.");
+    }
+    window.WizardBG?.burst(origin.x, origin.y, 2);
+    document.body.classList.add("build-decided");
+    await new Promise(resolve => setTimeout(resolve, 680));
+    setActive(saved.id);
+    state.adding = false;
+    state.step = 1;
+    state.chosenClass = "";
+    state.chosenAsc = "";
+    state.skillFilter = "";
+    state.confirmDelete = false;
+    if (location.search.includes("in=")) history.replaceState(null, "", "/builds");
+    await load();
+    document.body.classList.remove("build-decided");
+    const stage = $("stage");
+    stage.classList.remove("build-arrive");
+    void stage.offsetWidth;
+    stage.classList.add("build-arrive");
+    setTimeout(() => stage.classList.remove("build-arrive"), 900);
+    document.dispatchEvent(new CustomEvent("radar:profiles"));
+  } catch (error) {
+    state.error = error.message;
+  } finally {
+    document.body.classList.remove("build-decided");
+    state.busy = false;
+    render();
+  }
+}
+
+async function removeProfile(id) {
+  if (state.busy) return;
+  state.busy = true;
+  state.error = "";
+  render();
+  try {
+    const response = await fetch(`/api/profiles/${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      throw new Error(body.detail || "Could not remove this profile.");
+    }
+    state.confirmDelete = false;
+    const remaining = (state.data?.profiles || []).filter(one => one.id !== id);
+    setActive(remaining[0]?.id || "");
+    await load();
+    document.dispatchEvent(new CustomEvent("radar:profiles"));
+  } catch (error) {
+    state.error = error.message;
+  } finally {
+    state.busy = false;
+    render();
+  }
+}
+
+function renderProfileBar() {
+  const bar = $("profiles-bar");
+  // The left rail switches between saved profiles and opens the new-profile wizard.
+  if (bar) { bar.hidden = true; bar.replaceChildren(); }
+}
+
+// Small line icons for the cover, drawn here so the page needs no icon font.
+const ICONS = {
+  map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Zm0 0v14m6-12v14"/>',
+  bag: '<path d="M5 8h14l-1 12H6L5 8Zm4 0V6a3 3 0 0 1 6 0v2"/>',
+  compare: '<path d="M8 4v16M16 4v16M4 8h8M12 16h8"/>',
+  loop: '<path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"/>',
+  people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5a3 3 0 0 1 0 6M17.5 14c2 .6 3.5 2.8 3.5 6"/>',
+  play: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3V9Z"/>',
+  spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
+  pulse: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>',
+};
+const icon = name => {
+  const box = el("span", { className: "ico" });
+  box.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+  return box;
+};
+const hue = text => [...text].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) % 360, 7);
+
+// Numbers carry the facts in a step's sentence, so they are marked for a quick read.
+function numbered(text) {
+  const out = el("p");
+  let from = 0;
+  for (const found of text.matchAll(/\d[\d,.]*(?:%| seconds?| mana| times| charges?| strikes?)?/g)) {
+    out.append(text.slice(from, found.index), el("b", { className: "num", textContent: found[0] }));
+    from = found.index + found[0].length;
+  }
+  out.append(text.slice(from));
+  return out;
+}
+
+const loopAt = {};   // which step of each profile's loop is open, kept while the page is open
+
+function drawLoop(profile) {
+  const steps = profile.story_steps;
+  const at = Math.min(loopAt[profile.id] ?? 0, steps.length - 1);
+  const choose = index => { loopAt[profile.id] = (index + steps.length) % steps.length; render(); };
+  const token = (state, className = "") => el("span", { className: `token ${className}` },
+    art(state.picture, "state", state.name), el("span", { textContent: state.name }));
+  const track = el("ol", { className: "loop-track", ariaLabel: "The build loop, one step at a time" });
+  steps.forEach((step, index) => {
+    if (index) {
+      const given = steps[index - 1].makes || [];
+      track.append(el("li", { className: "loop-link", ariaHidden: "true", style: `--i:${index - 1}` },
+        el("span", { className: "wire" }, el("span", { className: "spark" })),
+        given[0] ? token(given[0]) : null));
+    }
+    track.append(el("li", { className: "loop-node" },
+      el("button", { type: "button", className: "loop-step", ariaPressed: String(index === at), title: step.name, onclick: () => choose(index) },
+        el("span", { className: "ring" }, art(step.picture, "skill", step.name), el("span", { className: "num", textContent: String(index + 1) })),
+        el("span", { className: "name", textContent: step.name }))));
+  });
+  const last = steps.at(-1).makes?.[0];
+  const step = steps[at];
+  const gives = step.makes?.length
+    ? el("div", { className: "gives" }, "Hands on", ...step.makes.map(one => el("span", { className: "gives" }, art(one.picture, "state", one.name), el("strong", { textContent: one.name }))),
+        at === steps.length - 1 ? " — back to step 1" : "")
+    : null;
+  return el("section", { className: "card loop-card" },
+    el("div", { className: "section-head" },
+      el("h3", {}, icon("loop"), profile.depth === "full" ? "How it plays" : "How it plays (draft)"),
+      el("span", { className: "hint", textContent: "Click a step to read it" })),
+    el("div", { className: "loop-wrap" }, track,
+      steps.length > 2 ? el("div", { className: "loop-return", ariaHidden: "true" },
+        el("span", { className: "back" }, last ? art(last.picture, "state", last.name) : icon("loop"), last ? `${last.name} starts it again` : "Repeat")) : null),
+    el("div", { className: "loop-detail", ariaLive: "polite" },
+      art(step.picture, "skill", step.name),
+      el("div", {}, el("h4", {}, el("small", { textContent: `${at + 1}/${steps.length}` }), step.name), numbered(step.story), gives),
+      el("div", { className: "loop-nav" },
+        el("button", { type: "button", ariaLabel: "Previous step", textContent: "‹", onclick: () => choose(at - 1) }),
+        el("button", { type: "button", ariaLabel: "Next step", textContent: "›", onclick: () => choose(at + 1) }))),
+    el("div", { className: "loop-more" }, el("a", { href: pageOf(profile), textContent: "Gear, ascendancy order and passive tree on the build map →" })),
+  );
+}
+
+function drawStanding(profile) {
+  const text = profile.depth === "basic"
+    ? `A basic breakdown from your ${count(profile.characters, "saved character")}: shared gems, uniques and passives.`
+    : `No written guide yet. The build page gathers creator videos and loads their Path of Building codes in one press.`;
+  return el("section", { className: "card loop-card" },
+    el("div", { className: "section-head" }, el("h3", {}, icon("loop"), "How it plays")),
+    el("div", { className: "stand" }, art(profile.url, "skill", profile.skill),
+      el("div", {}, el("p", { textContent: text }), el("div", { className: "actions", style: "margin-top:10px" },
+        el("a", { className: "btn", href: pageOf(profile) }, icon("map"), `Open ${profile.skill}`)))));
+}
+
+function drawPulse(profile) {
+  const { league, rising, days, rising_after } = state.data;
+  const head = el("div", { className: "section-head" }, el("h3", {}, icon("pulse"), "Creator pulse"), el("span", { className: "hint", textContent: league }));
+  if (!profile.creators) {
+    return el("section", { className: "card" }, head,
+      el("div", { className: "rank" }, el("div", { className: "medal plain", textContent: "–" }),
+        el("div", { className: "rank-text" }, el("strong", { textContent: "Not published yet" }),
+          el("span", { textContent: `No creator on today's list plays ${profile.skill} on ${profile.where}.` }))));
+  }
+  const rank = profile.ascendancy_rank;
+  const creatorRow = one => el("li", {}, el("a", { href: one.url, target: "_blank", rel: "noopener noreferrer", title: one.title },
+    el("span", { className: "avatar", style: `background: hsl(${hue(one.name)} 45% 38%)`, textContent: one.name.slice(0, 1) }),
+    el("span", { className: "who" }, el("strong", { textContent: one.name }), el("span", { textContent: one.title })),
+    el("span", { className: "when" }, one.has_code ? el("span", { className: "pill accent", textContent: "PoB" }) : null, day(one.published))));
+  const all = profile.recent_creators || [];
+  const stat = (name, value, label) => el("div", { className: "stat" }, icon(name),
+    el("div", {}, el("strong", { textContent: String(value) }), el("span", { className: "label", textContent: label })));
+  return el("section", { className: "card" }, head,
+    rank ? el("div", { className: "rank" },
+      el("div", { className: `medal${rank.rank > 3 ? " plain" : ""}` }, el("small", { textContent: "#" }), String(rank.rank)),
+      el("div", { className: "rank-text" },
+        el("strong", { textContent: `of ${rank.total} ${profile.where} builds` }),
+        el("span", { textContent: [rank.tied > 1 ? `Tied with ${count(rank.tied - 1, "other")}` : "",
+          profile.league_rank && profile.league_rank.rank <= 10 ? `#${profile.league_rank.rank} in the whole league` : ""].filter(Boolean).join(" · ") }))) : null,
+    el("div", { className: "stats" },
+      stat("people", profile.creators, profile.creators === 1 ? "Creator" : "Creators"),
+      stat("play", profile.videos, profile.videos === 1 ? "Video" : "Videos"),
+      stat("spark", profile.new, "New this week")),
+    !rising && days && days < rising_after ? el("div", { className: "meter", title: `A build is called rising after ${rising_after} days of daily lists` },
+      el("div", { className: "meter-top" }, el("span", { textContent: "Rising check" }), el("span", { textContent: `${days}/${rising_after} days` })),
+      el("div", { className: "meter-bar" }, el("span", { style: `width:${Math.max(4, 100 * days / rising_after)}%` }))) : null,
+    el("ul", { className: "creators" }, ...all.slice(0, 3).map(creatorRow)),
+    all.length > 3 ? el("details", { className: "creators-more" },
+      el("summary", { textContent: `${count(all.length - 3, "more creator")}` }),
+      el("ul", { className: "creators" }, ...all.slice(3).map(creatorRow))) : null,
+  );
+}
+
+function drawRoster(profile) {
+  const chars = profile.your_characters || [];
+  const face = profile.class ? `/portraits/${encodeURIComponent(profile.class)}` : null;
+  return el("section", { className: "card roster" },
+    face ? el("div", { className: "roster-art", ariaHidden: "true" }, el("img", { src: face, alt: "", loading: "lazy", onerror: e => e.target.parentNode.remove() })) : null,
+    el("div", { className: "section-head" }, el("h3", {}, icon("user"), "Your characters")),
+    chars.length
+      ? el("div", { className: "chars" }, ...chars.map(one => el("a", {
+          className: "char-chip", href: "/me",
+          onclick: () => {
+            try {
+              const prev = JSON.parse(localStorage.getItem(COMPARED) || "{}");
+              localStorage.setItem(COMPARED, JSON.stringify({ ...prev, you: one.id }));
+            } catch { /* ignore storage issues */ }
+          },
+        }, art(profile.ascendancy_url, "ascendancy", profile.where), el("strong", { textContent: one.name }), el("span", { className: "lvl", textContent: `Lv ${one.level}` }))))
+      : el("div", { className: "roster-empty" },
+          el("p", { textContent: `Load your ${profile.where} to see how it measures up.` }),
+          el("a", { className: "btn", href: "/me" }, icon("user"), "Add a character")),
+  );
+}
+
+function renderActiveProfile(profile) {
+  const chars = profile.your_characters || [];
+  const backdrop = profile.ascendancy_url || (profile.class ? `/portraits/${encodeURIComponent(profile.class)}` : null);
+  const corner = state.confirmDelete
+    ? el("div", { className: "cover-corner" },
+        el("span", { className: "small", textContent: chars.length ? `Remove with ${count(chars.length, "character")}?` : "Remove?" }),
+        el("button", { type: "button", className: "btn danger", disabled: state.busy, textContent: state.busy ? "Removing…" : "Yes, remove", onclick: () => removeProfile(profile.id) }),
+        el("button", { type: "button", className: "btn quiet", disabled: state.busy, textContent: "Cancel", onclick: () => { state.confirmDelete = false; render(); } }))
+    : el("div", { className: "cover-corner" },
+        el("button", { type: "button", className: "btn quiet", textContent: "Remove profile", onclick: () => { state.confirmDelete = true; render(); } }));
+  const rank = profile.ascendancy_rank;
+  const cover = el("section", { className: "cover" },
+    backdrop ? el("div", { className: "cover-art", ariaHidden: "true" }, el("img", { src: backdrop, alt: "" })) : null,
+    corner,
+    el("div", { className: "cover-body" },
+      el("div", { className: "cover-id" },
+        el("div", { className: "emblem" },
+          art(profile.url, "skill", profile.skill, "main-art"),
+          profile.ascendancy ? art(profile.ascendancy_url, "ascendancy", profile.where, "asc-badge") : null),
+        el("div", {},
+          el("div", { className: "eyebrow" },
+            el("span", { textContent: profile.class && profile.class !== profile.where ? `${profile.class} · ${profile.where}` : profile.where }),
+            el("span", { className: `pill${["full", "draft"].includes(profile.depth) ? " accent" : ""}`, textContent: DEPTH[profile.depth] || profile.depth })),
+          el("h2", { textContent: profile.label ? `${profile.label}` : profile.skill }),
+          profile.label ? el("div", { className: "eyebrow", textContent: profile.skill }) : null)),
+      profile.summary ? el("p", { className: "tagline", textContent: profile.summary }) : null,
+      el("div", { className: "actions" },
+        el("a", { className: "btn primary", href: pageOf(profile) }, icon("map"), ["full", "draft"].includes(profile.depth) ? "Build guide" : "Build page"),
+        el("a", { className: "btn", href: `/items?${new URLSearchParams({ build: profile.address })}` }, icon("bag"), "Loot"),
+        el("a", { className: "btn", href: "/me" }, icon("compare"), "Compare")),
+      state.error ? el("p", { className: "error-note", textContent: state.error }) : null),
+    el("div", { className: "glance" },
+      rank ? el("div", { className: "glance-chip gold", title: `Rank among ${rank.total} published ${profile.where} builds` },
+        el("strong", { textContent: `#${rank.rank}` }), el("span", { textContent: profile.where })) : null,
+      profile.creators ? el("div", { className: "glance-chip", title: `${count(profile.videos, "video")}` },
+        el("strong", { textContent: String(profile.creators) }), el("span", { textContent: profile.creators === 1 ? "Creator" : "Creators" })) : null,
+      el("a", { className: "glance-chip", href: "/me", title: "Your saved characters on this build" },
+        el("strong", { textContent: String(chars.length) }), el("span", { textContent: "Yours" }))),
+  );
+  return el("div", {},
+    cover,
+    profile.story_steps?.length ? drawLoop(profile) : drawStanding(profile),
+    el("div", { className: "below" }, drawPulse(profile), drawRoster(profile)),
+  );
+}
+
+function renderTrail() {
+  const cls = classInfo(state.chosenClass);
+  const asc = ascInfo(state.chosenAsc)?.asc;
+  const pill = (num, label, status, onClick) => el(
+    onClick ? "button" : "span",
+    onClick ? { type: "button", className: `step-pill ${status}`, onclick: onClick, textContent: `${num}. ${label}` }
+            : { className: `step-pill ${status}`, textContent: `${num}. ${label}` },
+  );
+  return el("div", { className: "trail", role: "navigation", ariaLabel: "Build selection steps" },
+    pill(1, cls ? cls.name : "Choose class", state.step === 1 ? "current" : "done", state.step > 1 ? () => { state.step = 1; state.chosenAsc = ""; state.skillFilter = ""; render(); } : null),
+    el("span", { className: "muted", textContent: "›" }),
+    pill(2, asc ? asc.name : "Choose ascendancy", state.step === 2 ? "current" : state.step > 2 ? "done" : "", state.step > 2 ? () => { state.step = 2; state.skillFilter = ""; render(); } : null),
+    el("span", { className: "muted", textContent: "›" }),
+    pill(3, "Choose skill", state.step === 3 ? "current" : "", null),
+  );
+}
+
+function renderStep1Class() {
+  const { menu, builds, yours } = state.data;
+  const savedSet = new Set((state.data.profiles || []).map(one => one.address));
+  const cards = menu.map(group => {
+    const chooseClass = () => {
+      state.chosenClass = group.id;
+      state.chosenAsc = "";
+      state.step = 2;
+      render();
+    };
+    const chooseAscendancy = (own, event) => {
+      const point = pointerPoint(event);
+      state.chosenClass = group.id;
+      state.chosenAsc = own.id;
+      state.skillFilter = "";
+      state.step = 3;
+      window.WizardBG?.burst(point.x, point.y, 0.55);
+      render();
+    };
+    const main = el("button", { type: "button", className: "class-main", title: `${group.name} — choose an ascendancy`, onclick: chooseClass },
+      el("span", { className: "class-portrait" }, el("img", { src: `/portraits/${encodeURIComponent(group.name)}`, alt: "", loading: "lazy", draggable: false })),
+      el("span", { className: "class-caption" }, el("strong", { textContent: group.name })),
+    );
+    const choices = group.ascendancies.map(own => el("button", {
+      type: "button", className: "class-asc", title: `${own.name} — ${count(buildsForAsc(own.id).length, "build")}`, ariaLabel: `Choose ${own.name} ascendancy`,
+      onclick: event => { event.stopPropagation(); chooseAscendancy(own, event); },
+    }, el("span", { className: "class-asc-bg" }, own.url ? el("img", { src: own.url, alt: "", loading: "lazy" }) : own.name.trim()[0]),
+      el("span", { className: "class-asc-name", textContent: own.name })));
+    const panel = el("div", { className: "class-asc-panel" }, ...choices);
+    return el("article", { className: "class-card" }, main, panel);
+  });
+
+  // Optional shortcut for builds the user's saved characters already play (excluding ones already profiled)
+  const byAddress = new Map(builds.map(one => [one.address, one]));
+  const quickBuilds = yours.map(addr => byAddress.get(addr)).filter(one => one && one.ascendancy && !savedSet.has(one.address));
+  const shortcut = quickBuilds.length ? el("div", { className: "shortcut" },
+    el("div", { className: "small muted", textContent: "Or jump straight in from a character you already saved:" }),
+    el("div", { className: "shortcut-list" }, ...quickBuilds.map(one => el("button", {
+      type: "button",
+      className: "shortcut-btn",
+      disabled: state.busy,
+      onclick: event => saveProfile(one.address, event),
+    }, art(one.url, "skill", one.skill), el("strong", { textContent: one.skill }), el("span", { className: "muted", textContent: one.where })))),
+  ) : null;
+
+  return el("div", {},
+    el("div", { className: "wizard-title" },
+      el("h2", { textContent: "Choose your class" }),
+      el("p", { textContent: "Hover a class to pick its ascendancy." }),
+    ),
+    el("div", { className: "class-grid" }, ...cards),
+    shortcut,
+  );
+}
+
+function renderStep2Ascendancy() {
+  const group = classInfo(state.chosenClass);
+  if (!group) { state.step = 1; return renderStep1Class(); }
+
+  const cards = group.ascendancies.map(own => {
+    const ascBuilds = buildsForAsc(own.id);
+    const knownBuilds = ascBuilds.filter(one => one.known);
+    const topSkills = knownBuilds.filter(one => one.creators > 0).slice(0, 3).map(one => one.skill);
+    const hasFull = ascBuilds.some(one => one.depth === "full" || one.depth === "draft");
+    const savedChars = ascBuilds.reduce((sum, one) => sum + one.characters, 0);
+    const story = topSkills.length
+      ? `${count(knownBuilds.length, "build")} this league — led by ${listText(topSkills)}.`
+      : knownBuilds.length
+        ? `${count(knownBuilds.length, "build")} tracked on ${own.name}.`
+        : "No published builds yet for this ascendancy.";
+
+    return el("button", {
+      type: "button",
+      className: "asc-card",
+      onclick: () => {
+        state.chosenAsc = own.id;
+        state.skillFilter = "";
+        state.step = 3;
+        render();
+      },
+    },
+      art(own.url, "ascendancy", own.name),
+      el("span", {},
+        el("strong", { textContent: own.name }),
+        el("span", { className: "small muted", textContent: story }),
+        el("span", { className: "pills" },
+          hasFull ? el("span", { className: "pill accent", textContent: "Guide available" }) : null,
+          savedChars ? el("span", { className: "pill", textContent: `${count(savedChars, "character")} here` }) : null,
+        ),
+      ),
+    );
+  });
+
+  return el("div", {},
+    el("div", { className: "wizard-title" },
+      el("h2", { textContent: `Choose your ${group.name} ascendancy` }),
+      el("p", { textContent: "Pick the ascendancy you want to build around, and we’ll narrow the list down to the skills that belong to it." }),
+    ),
+    el("div", { className: "asc-grid" }, ...cards),
+  );
+}
+
+function skillCard(build, savedSet, compact = false) {
+  const isSaved = savedSet.has(build.address);
+  const pubText = build.creators
+    ? [count(build.creators, "creator"), build.new === build.creators ? (build.creators > 1 ? "all new this week" : "new this week") : build.new ? `${build.new} new this week` : null].filter(Boolean).join(", ")
+    : "From your saved characters";
+  return el("button", {
+    type: "button",
+    className: `skill-card${isSaved ? " saved" : ""}`,
+    disabled: state.busy,
+    onclick: event => {
+      if (isSaved) {
+        const hit = savedProfiles().find(one => one.address === build.address);
+        if (hit) { setActive(hit.id); state.adding = false; render(); return; }
+      }
+      saveProfile(build.address, event);
+    },
+  },
+    art(build.url, "skill", build.skill),
+    el("span", {},
+      el("strong", { textContent: build.skill }),
+      el("span", { className: "small muted", textContent: pubText }),
+      !compact && build.blurb ? el("span", { className: "blurb", textContent: build.blurb }) : null,
+      el("span", { className: "pills" },
+        isSaved ? el("span", { className: "pill asc", textContent: "Already in your profiles" }) : null,
+        build.depth !== "listed" ? el("span", { className: `pill${["full", "draft"].includes(build.depth) ? " accent" : ""}`, textContent: DEPTH[build.depth] }) : null,
+        build.characters ? el("span", { className: "pill", textContent: `${count(build.characters, "character")} here` }) : null,
+        !build.known ? el("span", { className: "pill", textContent: "Unmatched skill name" }) : null,
+      ),
+      !compact ? el("span", { className: "choose-cue", textContent: isSaved ? "Open saved profile →" : "Choose this build →" }) : null,
+    ),
+  );
+}
+
+function renderStep3Skills() {
+  const hit = ascInfo(state.chosenAsc);
+  if (!hit) { state.step = 2; return renderStep2Ascendancy(); }
+  const { asc } = hit;
+  const all = buildsForAsc(asc.id);
+  const savedSet = new Set((state.data.profiles || []).map(one => one.address));
+  const query = state.skillFilter.trim().toLowerCase();
+
+  const filterInput = el("input", {
+    id: "skill-filter",
+    type: "search",
+    value: state.skillFilter,
+    placeholder: `Filter ${asc.name} skills, such as ${all[0]?.skill || "Eviscerate"}`,
+    ariaLabel: `Filter ${asc.name} skills`,
+    autocomplete: "off",
+    oninput: event => {
+      state.skillFilter = event.target.value;
+      const pos = event.target.selectionStart;
+      render();
+      const again = $("skill-filter");
+      if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+    },
+  });
+
+  const body = [];
+  if (!all.length) {
+    body.push(el("p", { className: "muted empty-note", textContent: `Nobody on the daily list has published a ${asc.name} build yet.` }));
+  } else if (query) {
+    const words = query.split(/\s+/);
+    const matches = all.filter(one => words.every(word => `${one.skill} ${one.blurb || ""}`.toLowerCase().includes(word)));
+    body.push(
+      el("div", { className: "group-head" }, el("h3", { textContent: matches.length ? `${count(matches.length, "matching skill")} on ${asc.name}` : `No ${asc.name} skill matches “${state.skillFilter.trim()}”` })),
+      matches.length ? el("div", { className: "skill-grid" }, ...matches.map(one => skillCard(one, savedSet))) : null,
+    );
+  } else {
+    // Featured: known skills with 2+ creators OR full/draft/basic depth (at least top 4 if everything has 1 creator)
+    let featured = all.filter(one => one.known && (one.creators >= 2 || one.depth !== "listed"));
+    if (!featured.length) featured = all.filter(one => one.known).slice(0, 4);
+    const featuredIds = new Set(featured.map(one => one.address));
+    const rest = all.filter(one => !featuredIds.has(one.address));
+
+    if (featured.length) {
+      body.push(
+        el("div", { className: "group-head" },
+          el("h3", { textContent: `Popular on ${asc.name}` }),
+          el("p", { className: "small muted", textContent: "Most-published builds and any build with a guide or saved characters here." }),
+        ),
+        el("div", { className: "skill-grid" }, ...featured.map(one => skillCard(one, savedSet))),
+      );
+    }
+    if (rest.length) {
+      body.push(el("details", { className: "more-builds" },
+        el("summary", { textContent: `Show ${count(rest.length, "more skill")} on ${asc.name} (fewer creators)` }),
+        el("div", { className: "skill-grid" }, ...rest.map(one => skillCard(one, savedSet, true))),
+      ));
+    }
+  }
+
+  return el("div", {},
+    el("div", { className: "wizard-title" },
+      el("h2", { textContent: `What do you want to play on ${asc.name}?` }),
+      el("p", { textContent: "Pick a skill to save it as your build profile. Everything else stays out of your way until you want to add another profile." }),
+    ),
+    all.length > 4 ? el("div", { className: "skill-tools" }, filterInput) : null,
+    ...body.filter(Boolean),
+  );
+}
+
+function renderWizard() {
+  const hasProfiles = savedProfiles().length > 0;
+  const needsRestart = !Array.isArray(state.data.profiles);
+  const stepView = state.step === 1 ? renderStep1Class() : state.step === 2 ? renderStep2Ascendancy() : renderStep3Skills();
+  return el("section", { className: "card wizard-card", id: "menu" },
+    el("div", { className: "wizard-head" },
+      renderTrail(),
+      hasProfiles ? el("button", { type: "button", className: "btn quiet", textContent: "Cancel", onclick: () => { state.adding = false; state.error = ""; render(); } }) : null,
+    ),
+    needsRestart ? el("p", { className: "error-note", textContent: "The running server is using the older backend. Restart start.bat and reload this page to enable saving profiles." }) : null,
+    state.error ? el("p", { className: "error-note", textContent: state.error }) : null,
+    stepView,
+  );
+}
+
+function render() {
+  if (!state.data) return;
+  const profiles = state.data.profiles || [];
+  if (profiles.length && !profiles.some(one => one.id === state.activeId)) {
+    setActive(profiles[0].id);
+  }
+  renderProfileBar();
+
+  const stage = $("stage");
+  const wizard = !profiles.length || state.adding;
+  stage.classList.toggle("wizard-stage", wizard);
+  document.body.classList.toggle("wizard-mode", wizard);
+  if (wizard) {
+    $("summary").textContent = state.data.days ? "Pick a class, ascendancy and skill." : "The published list has not been read yet.";
+    stage.replaceChildren(renderWizard());
+  } else {
+    const active = profiles.find(one => one.id === state.activeId) || profiles[0];
+    $("summary").textContent = "";
+    // Keep #menu present (hidden) so any page check looking for it stays intact, while showing only the active profile
+    stage.replaceChildren(renderActiveProfile(active), el("div", { id: "menu", hidden: true }));
+  }
 }
 
 async function load() {
   let you = "";
-  try { you = JSON.parse(localStorage.getItem(COMPARED))?.you ?? ""; } catch { /* then the first one saved */ }
-  const asked = state.scope, response = await fetch(`/api/builds?${new URLSearchParams({ in: asked, you })}`), data = await response.json();
-  if (!response.ok) throw new Error(data.detail);
-  if (asked !== state.scope) return;      // another one was chosen meanwhile
+  try { you = JSON.parse(localStorage.getItem(COMPARED))?.you ?? ""; } catch { /* ignore */ }
+  let response;
+  try {
+    response = await fetch(`/api/builds?${new URLSearchParams({ you })}`);
+  } catch {
+    throw new Error("The app is not responding. Is it still running?");
+  }
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || "Could not load builds.");
   state.data = data;
   $("character").textContent = data.league;
-  $("summary").textContent = data.days ? "Pick an ascendancy, or open a build to see what we know about it." : "The published list has not been read yet. It is read once a day, with the prices.";
-  drawMenu();
-  drawLists();
-  $("footer").replaceChildren(
-    el("p", {}, "This counts what creators publish, not what players play. The list is a sample from ", el("a", { href: "https://www.poebuilds.cc/poe2/skills", target: "_blank", rel: "noopener noreferrer", textContent: "poebuilds.cc ↗" }),
-      data.days ? `, read once a day${data.days > 1 ? ` since ${day(data.first_day)}` : ""}, last on ${day(data.last_day)}.` : "."),
-    data.unsorted ? el("p", { textContent: `${count(data.unsorted, "video")} without a skill ${data.unsorted === 1 ? "is" : "are"} left out. Videos that only name a class are listed under it, and count for no ascendancy and no top 3.` }) : "",
-    data.fetching ? el("p", { textContent: "Some pictures are still being fetched. Reload in a few minutes to see them." }) : "",
-    el("p", { textContent: "This product isn’t affiliated with or endorsed by Grinding Gear Games in any way. Game art belongs to Grinding Gear Games." }));
-}
-
-function choose(scope) {
-  state.scope = scope;
-  $("find").value = "";
-  history.pushState(null, "", scope ? `/?${new URLSearchParams({ in: scope })}` : "/");
-  refresh(true);
-}
-
-async function refresh(focus = false) {
-  try {
-    await load();
-    if (focus) $("menu").querySelector(`[data-scope="${state.scope}"]`)?.focus({ preventScroll: true });
-  } catch (error) {
-    $("title").textContent = "The builds could not be loaded";
-    $("summary").textContent = error instanceof TypeError ? "The app is not responding. Is it still running?" : error.message;
+  const query = new URLSearchParams(location.search);
+  const wanted = query.get("profile");
+  if (wanted && (data.profiles || []).some(one => one.id === wanted)) setActive(wanted);
+  if (query.has("new")) {
+    Object.assign(state, { adding: true, step: 1, chosenClass: "", chosenAsc: "", skillFilter: "", confirmDelete: false, error: "" });
   }
+  if (wanted || query.has("new")) history.replaceState(null, "", "/builds");
+  syncFromUrl();
+  render();
+  $("footer").replaceChildren(
+    el("p", {}, "Creator counts reflect what is published on ", el("a", { href: "https://www.poebuilds.cc/poe2/skills", target: "_blank", rel: "noopener noreferrer", textContent: "poebuilds.cc ↗" }),
+      data.days ? `, read once a day${data.days > 1 ? ` since ${day(data.first_day)}` : ""}, last on ${day(data.last_day)}.` : "."),
+    data.fetching ? el("p", { textContent: "Some pictures are still being fetched. Reload in a few minutes to see them." }) : "",
+    el("p", { textContent: "This product isn’t affiliated with or endorsed by Grinding Gear Games in any way. Game art belongs to Grinding Gear Games." }),
+  );
 }
 
-addEventListener("popstate", () => { state.scope = new URLSearchParams(location.search).get("in") ?? ""; refresh(); });
-$("find").addEventListener("input", () => state.data && drawLists());
-refresh();
+load().catch(error => {
+  $("title").textContent = "The builds could not be loaded";
+  $("summary").textContent = error.message;
+});
 </script>
 </body>
 </html>

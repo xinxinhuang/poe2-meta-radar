@@ -9,19 +9,21 @@
     color-scheme: light;
     --plane: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
     --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,.10); --series: #257de0; --wash: rgba(11,11,11,.05);
+    --up: #007a1f; --down: #c93636;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       color-scheme: dark;
       --plane: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
       --grid: #303030; --axis: #474747; --border: rgba(255,255,255,.10); --series: #338ced; --wash: rgba(255,255,255,.07);
+      --up: #35b44f; --down: #ee6a6a;
     }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--plane); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
   main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 56px; }
   header { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin-bottom: 18px; }
-  nav { margin-left: auto; display: flex; gap: 16px; }
+  nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px 16px; }
   nav a { color: var(--series); }
   nav [aria-current] { color: var(--ink); font-weight: 600; text-decoration: none; }
   h1 { font-size: 22px; font-weight: 600; margin: 0; }
@@ -55,13 +57,66 @@
   th, td { text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--grid); }
   th:first-child, td:first-child { text-align: left; }
   th { position: sticky; top: 0; background: var(--surface); color: var(--ink-2); font-weight: 600; }
+  #movers { margin-bottom: 28px; }
+  #movers .top { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; margin-bottom: 6px; }
+  #movers .top h2 { margin-right: auto; }
+  #movers .scroll { max-height: none; overflow-x: auto; }
+  #movers table { font-size: 14px; }
+  #movers th { position: static; padding: 0; }
+  #movers th span, #movers th button { display: inline-block; padding: 6px 10px; font: inherit; color: inherit; white-space: nowrap; }
+  #movers th button { border: 0; background: none; cursor: pointer; border-radius: 6px; }
+  #movers th button:hover { background: var(--wash); }
+  #movers th[aria-sort] { color: var(--ink); }
+  #movers td { white-space: nowrap; }
+  #movers tbody tr { cursor: pointer; }
+  #movers tbody tr:hover { background: var(--wash); }
+  #movers tbody tr.open { background: var(--wash); box-shadow: inset 3px 0 var(--series); }
+  #movers td:first-child { white-space: normal; min-width: 150px; }
+  #movers td svg { width: 120px; margin-left: auto; overflow: visible; }
+  .item { display: flex; gap: 10px; align-items: center; }
+  /* Game art is drawn for dark backgrounds, so its plate is dark in both themes, as on the other pages. */
+  .plate { flex: none; display: grid; place-items: center; width: 36px; height: 36px; overflow: hidden; border-radius: 6px; border: 1px solid #6e6a60;
+    background: radial-gradient(circle at 50% 45%, #6b6353, #2a2620 75%); color: #cfc8b8; font-size: 14px; font-weight: 600; }
+  .plate[data-kind="unique"] { border-color: #b8682a; }
+  .plate img { width: 100%; height: 100%; padding: 2px; object-fit: contain; }
+  #title { display: flex; gap: 14px; align-items: center; }
+  #title .plate { width: 64px; height: 64px; border-radius: 8px; font-size: 22px; }
+  #title .plate img { padding: 4px; }
+  .name { border: 0; padding: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+  .sub { color: var(--ink-2); font-size: 12px; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  .link { border: 0; padding: 0; background: none; color: var(--series); font: inherit; text-decoration: underline; cursor: pointer; }
+  #more { margin-top: 12px; }
+  @media (max-width: 700px) { #movers .wide { display: none; } #movers.card { padding: 14px; } #movers table { font-size: 12.5px; }
+    #movers .item { gap: 6px; } #movers .plate { width: 24px; height: 24px; font-size: 12px; } #movers .plate img { padding: 1px; }
+    #movers td, #movers th span, #movers th button { padding: 6px 3px; } #movers th button { white-space: normal; text-align: right; } #movers td:first-child { min-width: 90px; } }
   [hidden] { display: none !important; }
 </style>
+<link rel="stylesheet" href="/shell.css">
+<script src="/shell.js" defer></script>
+<script src="/wizard-bg.js" defer></script>
 </head>
-<body>
+<body class="has-rail">
 <main>
-  <header><h1>Price trends</h1><span class="muted" id="league"></span>
-    <nav aria-label="Pages"><a href="/">Builds</a><a href="/items">Items</a><a href="/prices" aria-current="page">Prices</a><a href="/me">Characters</a></nav></header>
+  <header><h1>Price trends</h1><span class="muted" id="league"></span></header>
+  <section class="card" id="movers" aria-labelledby="movers-title" hidden>
+    <div class="top">
+      <h2 id="movers-title"></h2>
+      <div class="group" id="kind" role="group" aria-label="Which prices">
+        <button data-kind="exchange" aria-pressed="true">Currency exchange</button>
+        <button data-kind="uniques" aria-pressed="false">Uniques</button>
+      </div>
+      <div class="group" id="worth" role="group" aria-label="Worth at least">
+        <button data-worth="0" aria-pressed="true">Any price</button>
+        <button data-worth="1" aria-pressed="false">1 Divine or more</button>
+      </div>
+    </div>
+    <div class="muted" id="orb"></div>
+    <div class="muted" id="fresh"></div>
+    <div class="scroll"><table id="ranking"></table></div>
+    <button class="link" id="more">Show more</button>
+    <p class="note" id="movers-note"></p>
+  </section>
   <div class="filters">
     <div class="group" id="range" role="group" aria-label="Time range">
       <button data-hours="0" aria-pressed="true">All league</button>
@@ -72,12 +127,12 @@
     <input id="item" list="names" placeholder="Search for an item" aria-label="Item" autocomplete="off" spellcheck="false">
     <datalist id="names"></datalist>
     <div class="group" id="unit" role="group" aria-label="Price in">
-      <button data-unit="exalted" aria-pressed="true">Exalted</button>
-      <button data-unit="divine" aria-pressed="false">Divine</button>
+      <button data-unit="exalted" aria-pressed="false">Exalted</button>
+      <button data-unit="divine" aria-pressed="true">Divine</button>
     </div>
   </div>
   <section class="card" id="card">
-    <h2 id="name">Loading prices</h2>
+    <div id="title"><h2 id="name">Loading prices</h2></div>
     <div class="now" id="now"></div>
     <div class="muted" id="change"></div>
     <div id="charts">
@@ -91,7 +146,7 @@
 </main>
 <script>
 const $ = id => document.getElementById(id);
-const state = { items: [], item: null, points: [], unit: "exalted", hours: 0, hover: null, request: 0 };
+const state = { items: [], item: null, points: [], unit: "divine", hours: 0, hover: null, request: 0, wanted: "divine", pictures: new Map() };
 const SVG = "http://www.w3.org/2000/svg";
 const LEFT = 62, RIGHT = 74;
 
@@ -168,6 +223,10 @@ function render() {
   $("charts").hidden = !points.length;
   if (!state.item) return;
   $("name").textContent = label(state.item);
+  if ($("title").firstElementChild.dataset.key !== keyOf(state.item)) {
+    $("title").querySelector(".plate")?.remove();
+    $("title").prepend(plate(state.item));
+  }
   if (!points.length) {
     $("now").textContent = "";
     $("change").textContent = `No ${unitName()} price in this range.`;
@@ -269,6 +328,133 @@ function render() {
       ? " The dotted part is a daily estimate worked out from poe.ninja's 7-day trend, from before this app started collecting." : "");
 }
 
+// --- Rising and falling ---
+
+const ranking = { data: null, kind: "exchange", worth: 0, by: "day", falling: false, shown: 10 };
+const el = (tag, set = {}, ...inside) => { const node = Object.assign(document.createElement(tag), set); node.append(...inside); return node; };
+const day = t => new Date(t * 1000).toLocaleDateString("en", { day: "numeric", month: "short" });
+
+function changed(v) {
+  if (v === null) return el("span", { className: "muted", title: "Too few traded or listed at that time to compare with" }, "–");
+  if (Math.abs(v) < 0.005) return el("span", {}, "0%");
+  const text = v >= 10 ? `${(v + 1).toLocaleString("en", { maximumFractionDigits: 0 })}×` : `${Math.round(Math.abs(v) * 100)}%`;
+  return el("span", {}, el("span", { className: v > 0 ? "up" : "down", ariaHidden: "true" }, v > 0 ? "▲ " : "▼ "), v >= 10 ? text : (v > 0 ? "+" : "−") + text);
+}
+
+function worthText(item) {
+  return item.divine >= 1 ? `${price(item.divine)} Divine` : `${price(item.exalted)} Exalted`;
+}
+
+// Items in the ranking come without a picture; the list of all items has it.
+const keyOf = item => `${item.kind} ${item.id}`;
+
+function plate(item) {
+  const picture = state.pictures.get(keyOf(item)), node = el("span", { className: "plate" });
+  Object.assign(node.dataset, { kind: item.kind, key: keyOf(item) });
+  node.append(picture ? el("img", { src: picture, alt: "", loading: "lazy" }) : el("span", { ariaHidden: "true" }, item.name[0]));
+  return node;
+}
+
+// Pictures we did not hold yet arrive one at a time, and take the place of the first letter.
+async function watchPictures() {
+  try {
+    const data = await (await fetch("/api/items")).json();
+    const before = state.pictures;
+    state.pictures = new Map(data.items.map(i => [keyOf(i), i.picture]));
+    for (const old of document.querySelectorAll(".plate")) {
+      const item = state.items.find(i => keyOf(i) === old.dataset.key);
+      if (item && !before.get(old.dataset.key) && state.pictures.get(old.dataset.key)) old.replaceWith(plate(item));
+    }
+    if (data.fetching) setTimeout(watchPictures, 8000);
+  } catch { /* The server is closed. Reloading the page starts again. */ }
+}
+
+function spark(values) {
+  const svg = document.createElementNS(SVG, "svg"), wide = 120, high = 28;
+  for (const [key, value] of Object.entries({ viewBox: `0 0 ${wide} ${high}`, height: high, "aria-hidden": "true" })) svg.setAttribute(key, value);
+  const known = values.map((v, i) => [i, v]).filter(([, v]) => v !== null);
+  if (!known.length) return svg;
+  const low = Math.min(...known.map(k => k[1])), top = Math.max(...known.map(k => k[1]));
+  const x = i => 4 + i / Math.max(1, values.length - 1) * (wide - 8), y = v => top === low ? high / 2 : high - 4 - (v - low) / (top - low) * (high - 8);
+  draw("path", { d: known.map(([i, v], n) => `${n ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(""), fill: "none", stroke: "var(--series)", "stroke-width": 1.5, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+  const [i, v] = known.at(-1);
+  draw("circle", { cx: x(i), cy: y(v), r: 2.5, fill: "var(--series)" }, svg);
+  return svg;
+}
+
+function rank() {
+  const { data, kind, worth, by, falling, shown } = ranking;
+  if (!data) return;
+  const exchange = kind === "exchange", sign = falling ? 1 : -1;
+  const list = data[kind].filter(i => i[by] !== null && i.divine >= worth && (falling ? i[by] < 0 : i[by] > 0)).sort((a, b) => sign * (a[by] - b[by]));
+  $("movers-title").textContent = `${falling ? "Falling" : "Rising"} fastest, ${by === "day" ? "over 24 hours" : "since league start"}`;
+  const sorter = (key, text) => {
+    const button = el("button", { type: "button", title: "Press again to switch between rising and falling" }, text + (by === key ? (falling ? " ↑" : " ↓") : ""));
+    button.dataset.by = key;
+    const head = el("th", { scope: "col" }, button);
+    if (by === key) head.setAttribute("aria-sort", falling ? "ascending" : "descending");
+    return head;
+  };
+  const plain = (text, className = "") => el("th", { scope: "col", className }, el("span", {}, text));
+  const rows = list.slice(0, shown).map(item => {
+    const late = data.start && item.since - data.start > 86400;
+    const under = [item.detail, late ? `first ${exchange ? "traded" : "seen"} ${day(item.since)}` : ""].filter(Boolean).join(" · ");
+    const row = el("tr", { className: state.item && state.item.id === item.id ? "open" : "" },
+      el("td", {}, el("div", { className: "item" }, plate(item), el("div", {}, el("button", { type: "button", className: "name" }, item.name), ...(under ? [el("div", { className: "sub" }, under)] : [])))),
+      el("td", {}, worthText(item)), el("td", {}, changed(item.day)), el("td", {}, changed(item.league)),
+      el("td", { className: "wide" }, spark(item.trend)), el("td", { className: "wide" }, compact(item.amount)));
+    row.onclick = () => open(item);
+    return row;
+  });
+  $("ranking").replaceChildren(
+    el("thead", {}, el("tr", {}, plain("Item"), plain("Price"), sorter("day", "24 hours"), sorter("league", "Since league start"),
+      plain("Trend since start", "wide"), plain(exchange ? "Traded in 24 hours" : "Listed", "wide"))),
+    el("tbody", {}, ...(rows.length ? rows : [el("tr", {}, el("td", { colSpan: 6, className: "muted" }, `Nothing is ${falling ? "falling" : "rising"} here.`))])));
+  $("more").hidden = list.length <= shown;
+  const newest = exchange ? data.end : data.checked;
+  const about = exchange
+    ? `A price is the middle of six hours of trades on GGG's exchange. It is compared with the same six hours a day before, and with the item's first day of trading. ${data.thin.exchange} items with too few trades are left out.`
+    : `Asking prices from poe.ninja, compared with about 24 hours before and with the first day known. Days before this app began collecting are worked out from poe.ninja's 7-day trend. ${data.thin.uniques} uniques with fewer than 20 listed are left out.`;
+  const old = newest && Math.floor((Date.now() / 1000 - newest) / 3600);
+  $("fresh").textContent = newest ? `Newest prices: ${when(newest)}${old ? `, ${old} ${old === 1 ? "hour" : "hours"} ago` : ""}. The 24 hours end there.` : "";
+  $("movers-note").textContent = `Changes are measured in Divine, because Exalted loses value all league. ${about}`;
+}
+
+function orbLine(orb) {
+  if (!orb) return;
+  const button = el("button", { type: "button", className: "link" }, "Divine Orb");
+  button.onclick = () => open(orb);
+  const parts = [button, ` is ${price(orb.exalted)} Exalted`];
+  if (orb.day !== null) parts.push(": ", changed(orb.day), " in 24 hours");
+  if (orb.league !== null) parts.push(orb.day !== null ? ", " : ": ", changed(orb.league), " since its first day");
+  $("orb").replaceChildren(...parts, ".");
+}
+
+function open(wanted) {
+  const item = state.items.find(i => i.kind === wanted.kind && i.id === wanted.id);
+  if (!item) return;
+  choose(item);
+  document.querySelector(".filters").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+
+$("ranking").addEventListener("click", event => {
+  const key = event.target.dataset.by;
+  if (!key) return;
+  ranking.falling = ranking.by === key && !ranking.falling;
+  Object.assign(ranking, { by: key, shown: 10 });
+  rank();
+  $("ranking").querySelector(`[data-by=${key}]`).focus();
+});
+$("more").onclick = () => { ranking.shown += 20; rank(); };
+$("kind").addEventListener("click", event => {
+  if (!event.target.dataset.kind) return;
+  Object.assign(ranking, { kind: event.target.dataset.kind, shown: 10 }); press("kind", event.target); rank();
+});
+$("worth").addEventListener("click", event => {
+  if (!event.target.dataset.worth) return;
+  Object.assign(ranking, { worth: +event.target.dataset.worth, shown: 10 }); press("worth", event.target); rank();
+});
+
 function press(group, button) {
   for (const other of $(group).children) other.setAttribute("aria-pressed", other === button);
 }
@@ -282,13 +468,13 @@ async function choose(item) {
     const points = await response.json();
     if (request !== state.request) return;
     Object.assign(state, { item, points, hover: null });
-    if (item.kind === "unique" && points.some(p => p.exalted === null)) {
-      state.unit = "divine";
-      press("unit", $("unit").querySelector("[data-unit=divine]"));
-    }
+    // A Divine Orb in Divine is always 1, so it opens in Exalted, and the next item goes back to what you chose.
+    state.unit = item.name === "Divine Orb" ? "exalted" : item.kind === "unique" && points.some(p => p.exalted === null) ? "divine" : state.wanted;
+    press("unit", $("unit").querySelector(`[data-unit=${state.unit}]`));
     $("item").value = label(item);
     history.replaceState(null, "", "#" + new URLSearchParams({ kind: item.kind, id: item.id }));
     render();
+    rank();
   } catch (error) {
     if (request === state.request) fail(error.message);
   } finally {
@@ -299,6 +485,7 @@ async function choose(item) {
 function fail(message) {
   Object.assign(state, { item: null, points: [] });
   $("name").textContent = "No chart to show";
+  $("title").querySelector(".plate")?.remove();
   $("now").textContent = "";
   $("change").textContent = message;
   $("note").textContent = "";
@@ -316,7 +503,7 @@ $("range").addEventListener("click", event => {
 });
 $("unit").addEventListener("click", event => {
   if (!event.target.dataset.unit) return;
-  state.unit = event.target.dataset.unit; press("unit", event.target); render();
+  state.unit = state.wanted = event.target.dataset.unit; press("unit", event.target); render();
 });
 new ResizeObserver(() => { if (state.item) render(); }).observe($("card"));
 
@@ -324,12 +511,27 @@ new ResizeObserver(() => { if (state.item) render(); }).observe($("card"));
   try {
     const data = await (await fetch("/api/items")).json();
     state.items = data.items;
+    state.pictures = new Map(data.items.map(i => [keyOf(i), i.picture]));
+    if (data.fetching) setTimeout(watchPictures, 8000);
     $("league").textContent = data.league;
     $("names").append(...data.items.map(i => Object.assign(document.createElement("option"), { value: label(i) })));
     const wanted = new URLSearchParams(location.hash.slice(1));
     const start = data.items.find(i => i.kind === wanted.get("kind") && i.id === wanted.get("id"))
       || data.items.find(i => i.name === "Divine Orb") || data.items[0];
-    if (start) choose(start); else fail("No prices collected yet.");
+    if (!start) return fail("No prices collected yet.");
+    const linked = location.hash.includes("id=");
+    const answer = await fetch("/api/movers").catch(() => null);
+    if (answer?.ok) {
+      ranking.data = await answer.json();
+      $("movers").hidden = !ranking.data.exchange.length && !ranking.data.uniques.length;
+      orbLine(ranking.data.divine_orb);
+      rank();
+    }
+    if (linked) open(start);
+    else {
+      const top = ranking.data?.exchange.filter(i => i.day > 0).sort((a, b) => b.day - a.day)[0];
+      choose(top && data.items.find(i => i.kind === "exchange" && i.id === top.id) || start);
+    }
   } catch { fail("The price service is not responding. Is it still running?"); }
 })();
 </script>
