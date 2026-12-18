@@ -8,6 +8,8 @@ import io
 import json
 import math
 import os
+import re
+import secrets
 import threading
 import time
 import zipfile
@@ -567,10 +569,41 @@ _SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "same-origin",
     "X-Frame-Options": "DENY",
-    "Content-Security-Policy": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
 }
 HSTS = "max-age=15552000"   # 180 days; https only, sent by every proxied https answer
+_CSP_TAG = re.compile(r"<(script|style)\b([^>]*)>", re.IGNORECASE)
+
+
+def _page_policy(nonce: str) -> str:
+    """Strict policy for HTML pages. Scripts load only with this response's nonce; Turnstile is the only remote origin."""
+    return (
+        "default-src 'none'; "
+        f"script-src 'nonce-{nonce}' 'strict-dynamic'; script-src-attr 'none'; "
+        f"style-src 'self' 'nonce-{nonce}'; style-src-attr 'none'; "
+        "img-src 'self'; connect-src 'self' https://challenges.cloudflare.com; "
+        "frame-src https://challenges.cloudflare.com; form-action 'self'; "
+        "base-uri 'none'; object-src 'none'; frame-ancestors 'none'"
+    )
+
+
+def _html_response(request: Request, body: str, status_code: int = 200, headers: dict[str, str] | None = None) -> HTMLResponse:
+    """One fresh nonce per HTML response, put on every script/style element and in the CSP header."""
+    nonce = getattr(request.state, "csp_nonce", "")
+    if not nonce:
+        nonce = secrets.token_urlsafe(18)
+        request.state.csp_nonce = nonce
+
+    def with_nonce(match: re.Match) -> str:
+        attrs = match.group(2)
+        if re.search(r"\bnonce\s*=", attrs, re.IGNORECASE):
+            return match.group(0)
+        return f'<{match.group(1)}{attrs} nonce="{nonce}">'
+
+    clean_headers = dict(headers or {})
+    clean_headers["Content-Security-Policy"] = _page_policy(nonce)
+    return HTMLResponse(_CSP_TAG.sub(with_nonce, body), status_code=status_code, headers=clean_headers)
 
 
 async def _turnstile_problem(request: Request, body: dict[str, list[str]], action: str) -> tuple[str, int] | None:
@@ -608,9 +641,9 @@ def _hit_traffic_limit(request: Request, rule: str, key: str) -> Response | None
         login = rule == "sign_in"
         message = "Too many attempts. Wait a few minutes and try again."
         target = "/" if login else "/me"
-        return HTMLResponse(_auth_html("login" if login else "register", target, message,
-                                       turnstile_key=_turnstile_site_key(request)), status_code=429,
-                            headers={"Cache-Control": "no-store", "Retry-After": str(retry)})
+        return _html_response(request, _auth_html("login" if login else "register", target, message,
+                                                  turnstile_key=_turnstile_site_key(request)), status_code=429,
+                              headers={"Cache-Control": "no-store", "Retry-After": str(retry)})
     return JSONResponse({"detail": "Too many requests. Slow down and try again shortly."}, status_code=429,
                         headers={"Retry-After": str(retry)})
 
@@ -699,8 +732,8 @@ def login_page(request: Request, next: str = "/", error: str = "") -> Response:
     message = "Incorrect password. Check the username too and try again." if error else ""
     local = not access_password() and _is_local_request(request)
     turnstile_key = _turnstile_site_key(request)
-    return HTMLResponse(_auth_html("login", next_url, message, local=local, turnstile_key=turnstile_key),
-                        headers={"Cache-Control": "no-store"})
+    return _html_response(request, _auth_html("login", next_url, message, local=local, turnstile_key=turnstile_key),
+                          headers={"Cache-Control": "no-store"})
 
 
 @app.post("/login", include_in_schema=False)
@@ -719,16 +752,16 @@ async def login_submit(request: Request) -> Response:
         if len(recent) >= _LOGIN_LIMIT:
             _failed_logins[client] = recent
             retry = max(1, math.ceil(_LOGIN_WINDOW - (now - recent[0])))
-            return HTMLResponse(_auth_html("login", next_url, "Too many attempts. Wait a few minutes and try again.",
-                                           username=username, local=local, turnstile_key=turnstile_key),
-                                status_code=429, headers={"Cache-Control": "no-store", "Retry-After": str(retry)})
+            return _html_response(request, _auth_html("login", next_url, "Too many attempts. Wait a few minutes and try again.",
+                                                      username=username, local=local, turnstile_key=turnstile_key),
+                                  status_code=429, headers={"Cache-Control": "no-store", "Retry-After": str(retry)})
     if problem := await _turnstile_problem(request, body, "login"):
         message, status = problem
         headers = {"Cache-Control": "no-store"}
         if status == 503:
             headers["Retry-After"] = "5"
-        return HTMLResponse(_auth_html("login", next_url, message, username=username, local=local,
-                                       turnstile_key=turnstile_key), status_code=status, headers=headers)
+        return _html_response(request, _auth_html("login", next_url, message, username=username, local=local,
+                                                  turnstile_key=turnstile_key), status_code=status, headers=headers)
     token = ""
     account = None
     wait = 0
@@ -752,12 +785,12 @@ async def login_submit(request: Request) -> Response:
     if wait:
         message = ("Too many attempts. Wait a few minutes and try again." if wait >= 60
                    else f"Too many attempts. Try again in {wait} seconds.")
-        return HTMLResponse(_auth_html("login", next_url, message, username=username, local=local,
-                                       turnstile_key=turnstile_key),
-                            status_code=429, headers={"Cache-Control": "no-store", "Retry-After": str(wait)})
-    return HTMLResponse(_auth_html("login", next_url, "Incorrect password. Check the username too and try again.",
-                                   username=username, local=local, turnstile_key=turnstile_key),
-                        status_code=401, headers={"Cache-Control": "no-store"})
+        return _html_response(request, _auth_html("login", next_url, message, username=username, local=local,
+                                                  turnstile_key=turnstile_key),
+                              status_code=429, headers={"Cache-Control": "no-store", "Retry-After": str(wait)})
+    return _html_response(request, _auth_html("login", next_url, "Incorrect password. Check the username too and try again.",
+                                              username=username, local=local, turnstile_key=turnstile_key),
+                          status_code=401, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/register", include_in_schema=False)
@@ -768,9 +801,9 @@ def register_page(request: Request, next: str = "/me", invite: str = "") -> Resp
     local = not access_password() and _is_local_request(request)
     shown = accounts.show_invite(accounts.invite_key(invite))
     turnstile_key = _turnstile_site_key(request)
-    return HTMLResponse(_auth_html("register", next_url, local=local, invite=shown, need_invite=_needs_invite(request),
-                                   turnstile_key=turnstile_key),
-                        headers={"Cache-Control": "no-store"})
+    return _html_response(request, _auth_html("register", next_url, local=local, invite=shown, need_invite=_needs_invite(request),
+                                              turnstile_key=turnstile_key),
+                          headers={"Cache-Control": "no-store"})
 
 
 @app.post("/register", include_in_schema=False)
@@ -789,9 +822,9 @@ async def register_submit(request: Request) -> Response:
         if status == 503:
             headers["Retry-After"] = "5"
         local = not access_password() and _is_local_request(request)
-        return HTMLResponse(_auth_html("register", next_url, message, username=username, local=local, invite=invite,
-                                       need_invite=need_invite, turnstile_key=turnstile_key),
-                            status_code=status, headers=headers)
+        return _html_response(request, _auth_html("register", next_url, message, username=username, local=local, invite=invite,
+                                                  need_invite=need_invite, turnstile_key=turnstile_key),
+                              status_code=status, headers=headers)
     try:
         with closing(database.connect(DB_FILE)) as db:
             created = accounts.register(db, username, password, confirm, invite=invite, need_invite=need_invite)
@@ -801,9 +834,9 @@ async def register_submit(request: Request) -> Response:
             token = accounts.create_session(db, created.id)
     except accounts.AccountError as error:
         local = not access_password() and _is_local_request(request)
-        return HTMLResponse(_auth_html("register", next_url, str(error), username=username, local=local, invite=invite,
-                                       need_invite=need_invite, turnstile_key=turnstile_key),
-                            status_code=400, headers={"Cache-Control": "no-store"})
+        return _html_response(request, _auth_html("register", next_url, str(error), username=username, local=local, invite=invite,
+                                                  need_invite=need_invite, turnstile_key=turnstile_key),
+                              status_code=400, headers={"Cache-Control": "no-store"})
     response = RedirectResponse(next_url, status_code=303)
     _set_session_cookie(response, token, request)
     return response
@@ -818,8 +851,8 @@ def account_page(request: Request) -> Response:
         if account.owner:
             invites = accounts.list_invites(db)
         tokens = accounts.list_api_tokens(db, account.id)
-    return HTMLResponse(_account_html(account, getattr(request.state, "signed_in", False), shared, invites, tokens),
-                        headers={"Cache-Control": "no-store"})
+    return _html_response(request, _account_html(account, getattr(request.state, "signed_in", False), shared, invites, tokens),
+                          headers={"Cache-Control": "no-store"})
 
 
 def _owner_form(request: Request) -> None:
@@ -967,47 +1000,53 @@ def for_gear_level(asked: view.Subject, level: int | None, ahead: int = 0) -> vi
     return replace(asked, player=levels.Player(level, capped_ahead))
 
 
-def send_page(name: str) -> FileResponse:
+def send_page(request: Request, name: str) -> HTMLResponse:
+    """Serve an HTML file with a fresh CSP nonce on every script and style element."""
+    text = Path(__file__).with_name(name).read_text(encoding="utf-8")
+    return _html_response(request, text, headers={"Cache-Control": "no-cache"})
+
+
+def send_asset(name: str) -> FileResponse:
     return FileResponse(Path(__file__).with_name(name), headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/")
-def home(address: Annotated[str, Query(alias="build")] = "") -> Response:
+def home(request: Request, address: Annotated[str, Query(alias="build")] = "") -> Response:
     """Price trends is the front page. A link to a particular build still opens its build map."""
     if address:
-        return send_page("map.html")
+        return send_page(request, "map.html")
     return RedirectResponse("/prices", status_code=303)
 
 
 @app.get("/builds")
-def builds_page() -> FileResponse:
+def builds_page(request: Request) -> Response:
     """All builds and the saved-profile wizard."""
-    return send_page("builds.html")
+    return send_page(request, "builds.html")
 
 
 @app.get("/items")
-def items_page() -> FileResponse:
-    return send_page("items.html")
+def items_page(request: Request) -> Response:
+    return send_page(request, "items.html")
 
 
 @app.get("/prices")
-def prices_page() -> FileResponse:
-    return send_page("trends.html")
+def prices_page(request: Request) -> Response:
+    return send_page(request, "trends.html")
 
 
 @app.get("/alerts")
-def alerts_page() -> FileResponse:
-    return send_page("alerts.html")
+def alerts_page(request: Request) -> Response:
+    return send_page(request, "alerts.html")
 
 
 @app.get("/me")
-def my_page() -> FileResponse:
-    return send_page("me.html")
+def my_page(request: Request) -> Response:
+    return send_page(request, "me.html")
 
 
 @app.get("/snapshots")
-def snapshots_page() -> FileResponse:
-    return send_page("snapshots.html")
+def snapshots_page(request: Request) -> Response:
+    return send_page(request, "snapshots.html")
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -1076,7 +1115,7 @@ def download_extension(request: Request) -> Response:
 
 @app.get("/{name}")
 def shared_file(name: Literal["style.css", "app.js", "tree.js", "shell.css", "shell.js", "wizard-bg.js"]) -> FileResponse:
-    return send_page(name)
+    return send_asset(name)
 
 
 @app.get("/art/{path:path}")

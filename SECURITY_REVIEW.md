@@ -14,7 +14,7 @@ Originally reviewed 17 December 2026; updated the same evening after the remedia
 
 **Invite-only registration is live.** A public registration POST without a code was refused with 400 and the public form contains the invite field. Unauthenticated `/api/items`, `/api/nav`, and `/api/builds` returned 401, and forged forwarding/host headers did not turn a visitor into the local owner.
 
-**Remaining risks are ordinary operational ones:** the per-address and per-account buckets are in-process (reset on restart), Turnstile stays off until a widget and both keys are configured, a full script CSP is not enabled, the local folder ACL is broad on a shared PC, and the app still runs under the desktop user on this PC. For an open or untrusted audience, move the web app to a small VPS or a dedicated VM under a service account with no personal files. That contains the consequence of a future app bug; it is not because the tunnel currently exposes the desktop.
+**Remaining risks are ordinary operational ones:** the per-address and per-account buckets are in-process (reset on restart), the local folder ACL is broad on a shared PC, and the app still runs under the desktop user on this PC. Turnstile is active and the pages now enforce a strict per-response nonce CSP. For an open or untrusted audience, move the web app to a small VPS or a dedicated VM under a service account with no personal files. That contains the consequence of a future app bug; it is not because the tunnel currently exposes the desktop.
 
 ## Findings and status
 
@@ -23,7 +23,7 @@ Originally reviewed 17 December 2026; updated the same evening after the remedia
 | **High** | Plain HTTP was a working sign-in endpoint, with no HSTS; cookies on an HTTP request lacked `Secure` | **Fixed in the app 17 Dec:** tunnel HTTP GET/HEAD gets 301 to HTTPS, HTTP form POSTs get 403 before the body is read, HTTPS responses send HSTS (`max-age=15552000`). Cloudflare **Always Use HTTPS** is still recommended at the edge |
 | **Medium** | Unauthenticated POST bodies were uncapped, there were no general request rate limits, and password guessing could be spread across addresses | **Fixed in the app 17 Dec:** bodies over 2 MB get 413 (even without `Content-Length`); sign-in/registration/invite forms over 16 KiB get 413. Pre-auth sliding-window limits: 20 sign-in POSTs per 5 min per address (plus the existing 10-failure lockout), 10 registration POSTs per 15 min per address, 30 anonymous API requests per min per address, 120 signed-in API requests per min per account. Durable per-username backoff (SQLite, migration 20): after 3 free failures, 15s -> 30s -> 60s ... capped at 15 min; a correct login clears it and 24h without a failure forgets it. Both form login and Basic auth call the same `accounts.login` gate before password scrypt. Turnstile widget + server-side Siteverify is built for remote login/register when `POE2_RADAR_TURNSTILE_SITE_KEY` and `POE2_RADAR_TURNSTILE_SECRET` are set; verified tokens are hashed and consumed once by the app. Loopback form/IP buckets are exempt; durable username backoff still applies |
 | **Medium** (lower with invite-only trusted users) | A signed-in account could submit arbitrarily large snapshots and saved data could grow without bound | **Fixed in the app 17 Dec:** request bodies cap at 2 MB; snapshots allow at most 500 rows × 24 cells, trim overlong cell text/images/links to fixed limits, and keep at most 24 headers/filters. Pasted character codes are capped at 300 KB. Registered accounts are limited to 100 characters, 50 snapshots and a 20 MB storage budget checked before each write (`ensure_room`); quick-deleted characters in `.trash` are cleared first when full. The owner's local files are unlimited. A single bounded write can cross the 20 MB check before the next write is refused |
-| **Low–medium** | No CSP/frame-ancestors, `X-Content-Type-Options`, Referrer-Policy, or Permissions-Policy | **Fixed for the listed headers:** nosniff, Referrer-Policy same-origin, X-Frame-Options DENY, CSP `frame-ancestors/object-src/base-uri`, Permissions-Policy camera/microphone/location off. A full script/ style CSP was not enabled because the app uses inline styles/scripts; it remains defense-in-depth work |
+| **Low–medium** | No CSP/frame-ancestors, `X-Content-Type-Options`, Referrer-Policy, or Permissions-Policy | **Fixed 17 Dec:** nosniff, Referrer-Policy same-origin, X-Frame-Options DENY, Permissions-Policy camera/microphone/location off, and a full per-response nonce CSP for scripts and styles: `default-src 'none'; script-src 'nonce-…' 'strict-dynamic'; script-src-attr 'none'; style-src 'self' 'nonce-…'; style-src-attr 'none'; img-src 'self'; connect-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'`. Every script/style tag gets a fresh 144-bit nonce; inline event/style attributes are forbidden. `tests/test_csp.py` and Chrome checks found zero violations across every page and Turnstile |
 | **Low** | Extension bearer tokens never expired and had no per-token revoke UI | **Fixed 17 Dec:** tokens expire after 90 days without use (each use slides the date forward; migration 19). The Account page lists download/last-use/expiry dates with Stop and Stop all. Only hashes are stored |
 | **Low, local only** | Inherited NTFS permissions let other local users read/write the checkout and `data/` | Open. Not reachable through the tunnel; restrict ACLs or use a dedicated service account/VM |
 | **Low** | Dev venv has an outdated `pip`; `cloudflared` is one release behind; dependencies use lower-bound ranges | Open. Not a public exploit path found; update tools and pin a tested dependency set |
@@ -36,9 +36,30 @@ After the fix, live checks on 17 December gave:
 - `GET http://www.buildrival.com/login` → **301** `https://www.buildrival.com/login`
 - `POST http://buildrival.com/login` → **403** (no login, no cookie; body not processed)
 - `GET https://buildrival.com/login` → **200** with `Strict-Transport-Security: max-age=15552000`
-- HTTPS login and registration pages carry `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and CSP `frame-ancestors 'none'; object-src 'none'; base-uri 'self'`.
+- HTTPS login and registration pages carry `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and the per-response nonce CSP described below.
 
 The app-side redirect still cannot protect credentials already sent before the redirect. Enabling Cloudflare's zone setting **Always Use HTTPS** is a worthwhile one-click defense at the edge. HSTS is now sent by the app on every proxied HTTPS response. Local `http://localhost:8810` intentionally stays plain HTTP for the owner on this PC.
+
+### 1a. Content Security Policy — full nonce policy
+
+Every HTML response builds one fresh 144-bit nonce via `secrets.token_urlsafe(18)` in [`_html_response`](radar/web.py). The server puts that nonce on **every** `<script>` and `<style>` tag (including external `/app.js`, `/shell.js`, `/tree.js`, `/wizard-bg.js`, `/shell.css`, `/style.css`, and the Cloudflare Turnstile script) and sets the nonce only in that response's CSP header. Generated auth/account pages and the seven static HTML files go through the same helper. Two requests never share a nonce. Responses are `no-store` for auth/account and `no-cache` for app pages and assets.
+
+The enforced policy is:
+
+```text
+default-src 'none';
+script-src 'nonce-<random>' 'strict-dynamic'; script-src-attr 'none';
+style-src 'self' 'nonce-<random>'; style-src-attr 'none';
+img-src 'self';
+connect-src 'self' https://challenges.cloudflare.com;
+frame-src https://challenges.cloudflare.com;
+form-action 'self';
+base-uri 'none'; object-src 'none'; frame-ancestors 'none'
+```
+
+Turnstile's script tag receives the same nonce; Cloudflare propagates that nonce to its dynamically loaded resources under `strict-dynamic`, and the two Cloudflare endpoints are allowed for its frame and connection. No `'unsafe-inline'`, `'unsafe-eval'`, `*`, or broad `https:` source appears. Inline markup `on*` handlers and `style=` attributes are forbidden. The SVG passive-tree helper used `setAttribute("style", …)`, which the browser correctly blocked under `style-src-attr 'none'`; it now assigns the allowed CSSOM `node.style.cssText` from the trusted script. No markup event-handler or style attributes exist in the templates.
+
+Verification: the test client checks every page (login, register, account, prices, items, builds, me, alerts, snapshots and the build map), a fresh nonce per response, every script/style tag carrying it, no event/style attributes, private Turnstile secret absent, and non-HTML assets not rewritten. In real headless Chrome all ten pages, including dynamic map/SVG styling, reported **zero** `securitypolicyviolation` events; the public `buildrival.com` and `www.buildrival.com` login pages loaded the Turnstile widget with the enforced policy and zero CSP violations. Headless Chrome's Turnstile evaluation still ends in error 600010 because Cloudflare classifies automation as a bot; that is unrelated to CSP and requires a manual browser to solve.
 
 ### 2. Request limits and rate limiting
 
@@ -91,7 +112,7 @@ Implementation in [radar/accounts.py](radar/accounts.py), migration 19 in [radar
 - **Per-account separation.** Tests check characters, profiles, snapshots and extension tokens across owner/Alice/Bob accounts; an account cannot fetch another's object by id. The new per-account storage quota walks only the user's folder.
 - **No obvious RCE/SSRF/traversal primitive found.** No subprocess/system/eval/exec calls, unsafe pickle/YAML loads, or extraction of uploaded archives in the web path. SQL uses parameters apart from constant migration text. Outbound HTTP goes through the fixed source allowlist; user-controlled image/character links are validated to expected hosts; profile labels render as text. HTML/account values are escaped or set via DOM textContent/properties. This is code review, not a proof against unknown bugs.
 - **Credentials.** Passwords are salted scrypt; session and API tokens are stored only as hashes; cookies are HttpOnly, SameSite=Lax, and Secure over HTTPS. Session expiry/revocation and token expiry/revocation are covered by tests. No secret files are tracked in Git; tunnel credentials live outside the repo.
-- **Tests.** Full suite after all changes: **440 passed** (`pytest -q` on 17 December 2026), including new Turnstile/backoff tests in `tests/test_login_security.py`.
+- **Tests.** Full suite after all changes: **445 passed** (`pytest -q` on 17 December 2026), including Turnstile/backoff tests in `tests/test_login_security.py` and nonce-policy tests in `tests/test_csp.py`.
 
 ## What compromise would mean beyond the database
 
@@ -99,7 +120,7 @@ The app runs in the Windows logon session under `hxxis`, at medium integrity wit
 
 ## Suggested next steps
 
-1. Turn on **Always Use HTTPS** (and optionally HSTS) in Cloudflare's Edge Certificates now that the app handles HTTPS correctly.
-2. Turnstile is active; rotate its secret in Cloudflare and update the Windows user environment variable if it is ever exposed. Optionally add the one free Cloudflare rate-limit rule on `/login` as a burst floor (not a replacement), and evaluate Bot Fight Mode/leaked-password rules later.
-3. Before strangers use the site, move it to a VPS/VM and restrict folder ACLs; then consider a full script/style CSP and pinned production dependencies.
+1. Cloudflare **Always Use HTTPS** is active at the edge (verified: HTTP 301 responses no longer carry app-added headers) and HSTS is sent by the app. Turnstile is active; rotate its secret in Cloudflare and update the Windows user environment variable if it is ever exposed.
+2. Optionally add the one free Cloudflare rate-limit rule on `/login` as a burst floor (not a replacement), and evaluate Bot Fight Mode/leaked-password rules later.
+3. Before strangers use the site, move it to a VPS/VM, restrict folder ACLs, and pin/update production dependencies. A stricter Trusted Types policy would require replacing the remaining trusted `innerHTML` SVG snippets with DOM construction; the current nonce CSP already blocks untrusted inline scripts and event/style attributes.
 4. Optional polish: exact pre-write reservation for the 20 MB account budget, and a "sign out everywhere" action that also revokes extension tokens.

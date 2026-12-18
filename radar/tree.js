@@ -2,7 +2,11 @@
 const SVG = "http://www.w3.org/2000/svg";
 function svgNode(tag, attributes = {}, ...children) {
   const node = document.createElementNS(SVG, tag);
-  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  for (const [key, value] of Object.entries(attributes)) {
+    // CSP blocks setAttribute("style"), while the CSSOM property is the allowed way for a trusted script to size a node.
+    if (key === "style") node.style.cssText = value;
+    else node.setAttribute(key, value);
+  }
   node.append(...children);
   return node;
 }
