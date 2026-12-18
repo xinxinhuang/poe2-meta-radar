@@ -23,6 +23,12 @@ PASSWORD_MIN = 8
 PASSWORD_MAX = 200
 SESSION_SECONDS = 30 * 24 * 60 * 60
 OWNER = "owner"
+LOGIN_FREE_ATTEMPTS = 3
+LOGIN_BACKOFF_BASE = 15
+LOGIN_BACKOFF_MAX = 15 * 60
+LOGIN_BACKOFF_FORGET = 24 * 60 * 60
+LOGIN_ATTEMPT_LIMIT = 20_000
+TURNSTILE_REPLAY_SECONDS = 10 * 60
 
 
 class AccountError(ValueError):
@@ -159,14 +165,121 @@ def register(db: sqlite3.Connection, username: str, password: str, confirm: str 
     return Account(user_id, name)
 
 
-def authenticate(db: sqlite3.Connection, username: str, password: str) -> Account | None:
+def login_key(username: str | None) -> str:
+    """The durable counter key. Blank and `owner` name the same owner login; long names are hashed."""
     key = (username or "").strip().casefold()
-    if not key or len(key) > 64 or not password:
-        return None
-    row = db.execute("SELECT id, username, password_hash FROM users WHERE username_key = ?", (key,)).fetchone()
-    if row is None or not _verify_password(row["password_hash"], password):
-        return None
-    return _account(row)
+    if key in ("", OWNER):
+        return OWNER
+    if len(key) > 64:
+        return "sha256:" + hashlib.sha256(key.encode("utf-8")).hexdigest()
+    return key
+
+
+def login_wait(db: sqlite3.Connection, username: str | None, at: float | None = None) -> int:
+    """Seconds this username must wait before another password check, or zero."""
+    stamp = _now(at)
+    row = db.execute(
+        "SELECT last_failed_at, blocked_until FROM login_attempts WHERE username_key = ?",
+        (login_key(username),),
+    ).fetchone()
+    if row is None:
+        return 0
+    if stamp - row["last_failed_at"] >= LOGIN_BACKOFF_FORGET:
+        with db:
+            db.execute("DELETE FROM login_attempts WHERE username_key = ?", (login_key(username),))
+        return 0
+    return max(0, int(row["blocked_until"]) - stamp)
+
+
+def _login_delay(failures: int) -> int:
+    """15s after the fourth consecutive failure, doubling to a 15-minute cap."""
+    if failures <= LOGIN_FREE_ATTEMPTS:
+        return 0
+    steps = min(failures - LOGIN_FREE_ATTEMPTS - 1, 20)
+    return min(LOGIN_BACKOFF_MAX, LOGIN_BACKOFF_BASE * 2 ** steps)
+
+
+def record_login_failure(db: sqlite3.Connection, username: str | None, at: float | None = None) -> int:
+    """Increment the durable failure count and return the resulting wait in seconds."""
+    stamp = _now(at)
+    key = login_key(username)
+    with db:
+        db.execute("DELETE FROM login_attempts WHERE last_failed_at < ?", (stamp - LOGIN_BACKOFF_FORGET,))
+        db.execute(
+            """INSERT INTO login_attempts (username_key, failures, last_failed_at, blocked_until)
+               VALUES (?, 1, ?, 0)
+               ON CONFLICT(username_key) DO UPDATE SET
+                 failures = CASE WHEN excluded.last_failed_at - login_attempts.last_failed_at >= ?
+                                 THEN 1 ELSE login_attempts.failures + 1 END,
+                 last_failed_at = excluded.last_failed_at""",
+            (key, stamp, LOGIN_BACKOFF_FORGET),
+        )
+        failures = db.execute("SELECT failures FROM login_attempts WHERE username_key = ?", (key,)).fetchone()["failures"]
+        total = db.execute("SELECT count(*) FROM login_attempts").fetchone()[0]
+        if total > LOGIN_ATTEMPT_LIMIT:
+            db.execute(
+                "DELETE FROM login_attempts WHERE username_key IN "
+                "(SELECT username_key FROM login_attempts ORDER BY last_failed_at, username_key LIMIT ?)",
+                (total - LOGIN_ATTEMPT_LIMIT,),
+            )
+        delay = _login_delay(failures)
+        if delay:
+            db.execute("UPDATE login_attempts SET blocked_until = ? WHERE username_key = ?", (stamp + delay, key))
+        return delay
+
+
+def clear_login_failures(db: sqlite3.Connection, username: str | None) -> None:
+    """A correct password clears this username's streak. Other usernames are untouched."""
+    with db:
+        db.execute("DELETE FROM login_attempts WHERE username_key = ?", (login_key(username),))
+
+
+def login(db: sqlite3.Connection, username: str | None, supplied: str, owner_password: str = "",
+          at: float | None = None) -> tuple[Account | None, int]:
+    """Check one password behind the durable per-username backoff.
+
+    Returns (account, retry_after). A blocked username returns (None, seconds) without hashing any password.
+    Blank/`owner` uses the owner environment password; every other name uses a users-table password.
+    """
+    stamp = _now(at)
+    key = login_key(username)
+    wait = login_wait(db, username, stamp)
+    if wait:
+        return None, wait
+    raw = (username or "").strip()
+    account = None
+    if key == OWNER:
+        if owner_password and supplied and hmac.compare_digest(supplied.encode("utf-8"), owner_password.encode("utf-8")):
+            account = OWNER_ACCOUNT
+    elif raw and len(raw) <= 64 and supplied:
+        row = db.execute("SELECT id, username, password_hash FROM users WHERE username_key = ?", (key,)).fetchone()
+        if row is not None and _verify_password(row["password_hash"], supplied):
+            account = _account(row)
+    if account is None:
+        return None, record_login_failure(db, username, stamp)
+    clear_login_failures(db, username)
+    return account, 0
+
+
+def authenticate(db: sqlite3.Connection, username: str, password: str, at: float | None = None) -> Account | None:
+    """Compatibility wrapper for normal accounts; it now also applies the durable username backoff."""
+    account, _ = login(db, username, password, at=at)
+    return account
+
+
+def consume_turnstile_token(db: sqlite3.Connection, token: str, at: float | None = None) -> bool:
+    """Record a Cloudflare-verified token once; only its SHA-256 hash is kept."""
+    if not token:
+        return False
+    stamp = _now(at)
+    digest = _token_hash(token)
+    with db:
+        db.execute("DELETE FROM turnstile_tokens WHERE expires_at <= ?", (stamp,))
+        inserted = db.execute(
+            "INSERT OR IGNORE INTO turnstile_tokens (token_hash, expires_at) VALUES (?, ?)",
+            (digest, stamp + TURNSTILE_REPLAY_SECONDS),
+        )
+    return inserted.rowcount == 1
 
 
 def _token_hash(token: str) -> str:

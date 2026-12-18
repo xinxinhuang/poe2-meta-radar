@@ -320,6 +320,23 @@ ALTER TABLE api_tokens ADD COLUMN last_used_at TEXT;
 ALTER TABLE api_tokens ADD COLUMN expires_at INTEGER;
 UPDATE api_tokens SET expires_at = CAST(strftime('%s', 'now') AS INTEGER) + 90 * 86400;
 """,
+    """
+-- Failed sign-in counters keyed by normalized username, so backoff survives restarts and follows one
+-- account across client addresses. Times are unix seconds. No passwords are stored here.
+CREATE TABLE login_attempts (
+    username_key TEXT PRIMARY KEY,
+    failures INTEGER NOT NULL,
+    last_failed_at INTEGER NOT NULL,
+    blocked_until INTEGER NOT NULL
+);
+CREATE INDEX login_attempts_last_failed ON login_attempts(last_failed_at);
+-- Successfully verified Turnstile tokens already used by this copy of the app; only hashes are stored.
+CREATE TABLE turnstile_tokens (
+    token_hash TEXT PRIMARY KEY,
+    expires_at INTEGER NOT NULL
+);
+CREATE INDEX turnstile_tokens_expiry ON turnstile_tokens(expires_at);
+""",
 ]
 
 

@@ -51,6 +51,8 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(web, "league_name", lambda: LEAGUE.name)
     monkeypatch.setattr(web.builds, "load", lambda file: build(PARRY, physical))
     monkeypatch.setattr(web, "loot_filter", lambda db: (neversink.parse("Hide\n Rarity Normal Magic\nShow\n"), "your filter Mine"))
+    monkeypatch.delenv(web.TURNSTILE_SITE_SETTING, raising=False)
+    monkeypatch.delenv(web.TURNSTILE_SECRET_SETTING, raising=False)
     web._traffic_limits.clear()
     web._failed_logins.clear()
     return TestClient(web.app)

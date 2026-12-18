@@ -24,7 +24,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
-from . import accounts, alerts, art, basic, builds, catalog, character, drafts, gear, levels, movers, neversink, overview, patches, prices, profiles, snapshots, versions, view, worth
+from . import accounts, alerts, art, basic, builds, catalog, character, drafts, gear, levels, movers, neversink, overview, patches, prices, profiles, snapshots, turnstile, versions, view, worth
 from . import db as database
 from .collector import Collector, FetchFailed, SourceStopped
 from .paths import ANNOUNCED_FILE, ART_DIR, BUILDS_DIR, CHARACTERS_DIR, DATA_DIR, DB_FILE, DRAFTS_DIR, EXTENSION_DIR, PROFILES_FILE, SNAPSHOTS_DIR, SOURCES_FILE, USERS_DIR
@@ -111,6 +111,27 @@ def _same_origin(request: Request) -> bool:
 
 
 PUBLIC_URL = os.environ.get("BUILDRIVAL_URL", "https://buildrival.com").rstrip("/")
+TURNSTILE_SITE_SETTING = "POE2_RADAR_TURNSTILE_SITE_KEY"
+TURNSTILE_SECRET_SETTING = "POE2_RADAR_TURNSTILE_SECRET"
+
+
+def _request_hostname(request: Request) -> str:
+    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
+    return (urlsplit("//" + host).hostname or "").lower()
+
+
+def _turnstile_keys() -> tuple[str, str]:
+    """Both keys must be set; while either is absent remote forms work as before without Turnstile."""
+    site = os.environ.get(TURNSTILE_SITE_SETTING, "").strip()
+    secret = os.environ.get(TURNSTILE_SECRET_SETTING, "").strip()
+    return (site, secret) if site and secret else ("", "")
+
+
+def _turnstile_site_key(request: Request) -> str:
+    """Turnstile runs on tunnel visits only; localhost keeps its direct-owner workflow and tests offline."""
+    if _is_local_request(request):
+        return ""
+    return _turnstile_keys()[0]
 
 
 @dataclass(frozen=True)
@@ -198,11 +219,31 @@ def _account_from_request(request: Request, password: str) -> accounts.Account |
                 username, supplied = decoded.split(":", 1)
             except (ValueError, UnicodeDecodeError):
                 return None
-            # The host's password is also accepted under any Basic username, which keeps old extension configs working.
-            if password and _same_secret(supplied, password):
-                return accounts.OWNER_ACCOUNT
-            return accounts.authenticate(db, username, supplied)
+            found, wait = _basic_login(db, username, supplied, password)
+            if wait:
+                request.state.login_wait = max(getattr(request.state, "login_wait", 0), wait)
+            return found
     return None
+
+
+def _basic_login(db, username: str, supplied: str, owner_password: str) -> tuple[accounts.Account | None, int]:
+    """Basic auth shares the durable backoff. The owner password keeps legacy any-username support."""
+    if accounts.login_key(username) == accounts.OWNER:
+        return accounts.login(db, username, supplied, owner_password)
+    owner_wait = accounts.login_wait(db, accounts.OWNER)
+    if owner_password and supplied and _same_secret(supplied, owner_password):
+        if owner_wait:
+            return None, owner_wait
+        accounts.clear_login_failures(db, accounts.OWNER)
+        return accounts.OWNER_ACCOUNT, 0
+    found, wait = accounts.login(db, username, supplied)
+    if found is None:
+        if owner_wait:
+            wait = max(wait, owner_wait)
+        elif owner_password:
+            # A wrong Basic guess may be aimed at the owner password under any username. Count it there too.
+            wait = max(wait, accounts.record_login_failure(db, accounts.OWNER))
+    return found, wait
 
 
 def _set_session_cookie(response: Response, token: str, request: Request) -> None:
@@ -269,7 +310,7 @@ body.auth-login { color-scheme: light; --plane: #f0f2ef; --surface: rgba(252,252
 
 
 def _auth_html(mode: str, next_url: str = "/", error: str = "", username: str = "", local: bool = False, notice: str = "",
-               invite: str = "", need_invite: bool = False) -> str:
+               invite: str = "", need_invite: bool = False, turnstile_key: str = "") -> str:
     """The sign-in and registration pages. Their styling is inline so they still look right before a session exists."""
     login = mode == "login"
     title = "Sign in" if login else "Create your account"
@@ -280,6 +321,10 @@ def _auth_html(mode: str, next_url: str = "/", error: str = "", username: str = 
     error_html = f'<p class="err" role="alert">{html.escape(error)}</p>' if error else ""
     notice_html = f'<p class="notice">{html.escape(notice)}</p>' if notice else ""
     register_next = html.escape(next_url if next_url not in ("", "/") else "/me", quote=True)
+    turnstile_html = (f'\n  <div class="cf-turnstile" data-sitekey="{html.escape(turnstile_key, quote=True)}" '
+                      f'data-action="{mode}" data-theme="auto"></div>') if turnstile_key else ""
+    turnstile_script = ('\n<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>'
+                        if turnstile_key else "")
     if login:
         local_html = '<p class="notice">This copy is not shared yet. You can register an account here, or use the app as its local owner.</p>' if local else ""
         fields = f"""
@@ -291,7 +336,7 @@ def _auth_html(mode: str, next_url: str = "/", error: str = "", username: str = 
     <label for="password">Password</label>
     <input id="password" name="password" type="password" maxlength="200" autocomplete="current-password" required>
   </div>
-  <p class="hint">App owner: leave the username blank and enter the owner password.</p>
+  <p class="hint">App owner: leave the username blank and enter the owner password.</p>{turnstile_html}
   <button type="submit">Sign in</button>
   <p class="alt">New here? <a href="/register?next={register_next}">Create an account</a></p>"""
     else:
@@ -320,7 +365,7 @@ def _auth_html(mode: str, next_url: str = "/", error: str = "", username: str = 
   <div class="field">
     <label for="confirm">Confirm password</label>
     <input id="confirm" name="confirm" type="password" minlength="8" maxlength="200" autocomplete="new-password" required>
-  </div>
+  </div>{turnstile_html}
   <button type="submit">Create account</button>
   <p class="alt">Already have an account? <a href="/login?next={safe_next}">Sign in</a></p>"""
     action = "/login" if login else "/register"
@@ -351,7 +396,7 @@ def _auth_html(mode: str, next_url: str = "/", error: str = "", username: str = 
     </form>
   </section>
   {back}
-</main>
+</main>{turnstile_script}
 </body>
 </html>"""
 
@@ -528,6 +573,23 @@ _SECURITY_HEADERS = {
 HSTS = "max-age=15552000"   # 180 days; https only, sent by every proxied https answer
 
 
+async def _turnstile_problem(request: Request, body: dict[str, list[str]], action: str) -> tuple[str, int] | None:
+    """Return a readable error when remote human verification fails; consume a valid token exactly once."""
+    if not _turnstile_site_key(request):
+        return None
+    secret = _turnstile_keys()[1]
+    token = ((body.get("cf-turnstile-response") or [""])[0]).strip()
+    result = await turnstile.verify(token, _client_key(request), secret, action, _request_hostname(request))
+    if result.unavailable:
+        return "Human verification is temporarily unavailable. Please try again in a moment.", 503
+    if not result.ok:
+        return "Complete the human verification and try again.", 400
+    with closing(database.connect(DB_FILE)) as db:
+        if not accounts.consume_turnstile_token(db, token, at=time.time()):
+            return "That verification was already used. Refresh the page and try again.", 400
+    return None
+
+
 def _prune_failed_logins(now: float) -> None:
     """Drop expired failure records so a stream of different addresses cannot grow the map forever."""
     if len(_failed_logins) > _FAILED_LOGINS_MAX:
@@ -538,43 +600,63 @@ def _prune_failed_logins(now: float) -> None:
             _failed_logins.pop(next(iter(_failed_logins)))
 
 
-def _traffic_limit(request: Request, local: bool) -> Response | None:
-    """Refuse bursts before a form is read or an API handler starts. Loopback is left alone."""
-    if local:
-        return None
-    path = request.url.path
-    mode = ""
-    if request.method == "POST" and path in ("/login", "/register"):
-        mode = "sign_in" if path == "/login" else "register"
-        rule, key = mode, _client_key(request)
-    elif path.startswith("/api/"):
-        account = getattr(request.state, "account", None)
-        rule = "api_account" if account else "api_anonymous"
-        key = account.id if account else _client_key(request)
-    else:
-        return None
+def _hit_traffic_limit(request: Request, rule: str, key: str) -> Response | None:
     allowed, retry = _traffic_limits.hit(rule, key)
     if allowed:
         return None
-    if mode:
+    if rule in ("sign_in", "register"):
+        login = rule == "sign_in"
         message = "Too many attempts. Wait a few minutes and try again."
-        target = "/" if mode == "sign_in" else "/me"
-        return HTMLResponse(_auth_html("login" if mode == "sign_in" else "register", target, message), status_code=429,
+        target = "/" if login else "/me"
+        return HTMLResponse(_auth_html("login" if login else "register", target, message,
+                                       turnstile_key=_turnstile_site_key(request)), status_code=429,
                             headers={"Cache-Control": "no-store", "Retry-After": str(retry)})
     return JSONResponse({"detail": "Too many requests. Slow down and try again shortly."}, status_code=429,
                         headers={"Retry-After": str(retry)})
+
+
+def _anonymous_api_precharged(request: Request, local: bool) -> bool:
+    """Whether this API request must spend its address bucket before credentials are even examined."""
+    if local or not request.url.path.startswith("/api/"):
+        return False
+    auth = request.headers.get("authorization", "").lower()
+    # Basic always costs a password check if reached. A cookie plus Basic must not let a dummy cookie skip the IP layer.
+    return auth.startswith("basic ") or (not request.cookies.get(_COOKIE) and not auth.startswith("bearer "))
+
+
+def _pre_auth_limit(request: Request, local: bool) -> Response | None:
+    """The request-rate layer runs before any form read, password hash, or API handler."""
+    if local:
+        return None
+    path = request.url.path
+    if request.method == "POST" and path in ("/login", "/register"):
+        return _hit_traffic_limit(request, "sign_in" if path == "/login" else "register", _client_key(request))
+    if _anonymous_api_precharged(request, local):
+        return _hit_traffic_limit(request, "api_anonymous", _client_key(request))
+    return None
 
 
 @app.middleware("http")
 async def require_password(request: Request, call_next):
     password = access_password()
     path = request.url.path
-    signed = _account_from_request(request, password)
     local = _is_local_request(request)
+    if limited := _pre_auth_limit(request, local):
+        return limited
+    anonymous_precharged = _anonymous_api_precharged(request, local)
+    signed = _account_from_request(request, password)
     request.state.account = signed or (accounts.OWNER_ACCOUNT if not password and local else None)
     request.state.signed_in = signed is not None
-    if limited := _traffic_limit(request, local):
-        return limited
+    if wait := getattr(request.state, "login_wait", 0):
+        return JSONResponse({"detail": "Too many attempts. Try again later."}, status_code=429,
+                            headers={"Retry-After": str(int(wait))})
+    if not local and path.startswith("/api/"):
+        if request.state.account is not None:
+            if limited := _hit_traffic_limit(request, "api_account", request.state.account.id):
+                return limited
+        elif not anonymous_precharged:
+            if limited := _hit_traffic_limit(request, "api_anonymous", _client_key(request)):
+                return limited
     if request.state.account is not None or path in ("/login", "/register", "/logout", "/favicon.ico", "/login-bg.jpg", "/shell.css", "/wizard-bg.js"):
         return await call_next(request)
     if path.startswith("/api/") or path.startswith("/art/") or request.method not in ("GET", "HEAD"):
@@ -616,7 +698,9 @@ def login_page(request: Request, next: str = "/", error: str = "") -> Response:
         return RedirectResponse(next_url, status_code=303)
     message = "Incorrect password. Check the username too and try again." if error else ""
     local = not access_password() and _is_local_request(request)
-    return HTMLResponse(_auth_html("login", next_url, message, local=local), headers={"Cache-Control": "no-store"})
+    turnstile_key = _turnstile_site_key(request)
+    return HTMLResponse(_auth_html("login", next_url, message, local=local, turnstile_key=turnstile_key),
+                        headers={"Cache-Control": "no-store"})
 
 
 @app.post("/login", include_in_schema=False)
@@ -627,6 +711,7 @@ async def login_submit(request: Request) -> Response:
     username = (body.get("username") or [""])[0].strip()
     supplied = (body.get("password") or [""])[0]
     next_url = _safe_next((body.get("next") or ["/"])[0])
+    turnstile_key = _turnstile_site_key(request)
     client = _client_key(request)
     now = time.monotonic()
     with _login_lock:
@@ -634,16 +719,21 @@ async def login_submit(request: Request) -> Response:
         if len(recent) >= _LOGIN_LIMIT:
             _failed_logins[client] = recent
             retry = max(1, math.ceil(_LOGIN_WINDOW - (now - recent[0])))
-            return HTMLResponse(_auth_html("login", next_url, "Too many attempts. Wait a few minutes and try again.", username=username, local=local),
+            return HTMLResponse(_auth_html("login", next_url, "Too many attempts. Wait a few minutes and try again.",
+                                           username=username, local=local, turnstile_key=turnstile_key),
                                 status_code=429, headers={"Cache-Control": "no-store", "Retry-After": str(retry)})
+    if problem := await _turnstile_problem(request, body, "login"):
+        message, status = problem
+        headers = {"Cache-Control": "no-store"}
+        if status == 503:
+            headers["Retry-After"] = "5"
+        return HTMLResponse(_auth_html("login", next_url, message, username=username, local=local,
+                                       turnstile_key=turnstile_key), status_code=status, headers=headers)
     token = ""
     account = None
+    wait = 0
     with closing(database.connect(DB_FILE)) as db:
-        if not username or username.casefold() == accounts.OWNER:
-            if password and _same_secret(supplied, password):
-                account = accounts.OWNER_ACCOUNT
-        else:
-            account = accounts.authenticate(db, username, supplied)
+        account, wait = accounts.login(db, username, supplied, password)
         if account:
             old = request.cookies.get(_COOKIE, "")
             if old:
@@ -659,7 +749,14 @@ async def login_submit(request: Request) -> Response:
         recent.append(now)
         _failed_logins[client] = recent
         _prune_failed_logins(now)
-    return HTMLResponse(_auth_html("login", next_url, "Incorrect password. Check the username too and try again.", username=username, local=local),
+    if wait:
+        message = ("Too many attempts. Wait a few minutes and try again." if wait >= 60
+                   else f"Too many attempts. Try again in {wait} seconds.")
+        return HTMLResponse(_auth_html("login", next_url, message, username=username, local=local,
+                                       turnstile_key=turnstile_key),
+                            status_code=429, headers={"Cache-Control": "no-store", "Retry-After": str(wait)})
+    return HTMLResponse(_auth_html("login", next_url, "Incorrect password. Check the username too and try again.",
+                                   username=username, local=local, turnstile_key=turnstile_key),
                         status_code=401, headers={"Cache-Control": "no-store"})
 
 
@@ -670,7 +767,9 @@ def register_page(request: Request, next: str = "/me", invite: str = "") -> Resp
         return RedirectResponse(next_url, status_code=303)
     local = not access_password() and _is_local_request(request)
     shown = accounts.show_invite(accounts.invite_key(invite))
-    return HTMLResponse(_auth_html("register", next_url, local=local, invite=shown, need_invite=_needs_invite(request)),
+    turnstile_key = _turnstile_site_key(request)
+    return HTMLResponse(_auth_html("register", next_url, local=local, invite=shown, need_invite=_needs_invite(request),
+                                   turnstile_key=turnstile_key),
                         headers={"Cache-Control": "no-store"})
 
 
@@ -683,6 +782,16 @@ async def register_submit(request: Request) -> Response:
     invite = (body.get("invite") or [""])[0][:64]
     next_url = _safe_next((body.get("next") or ["/me"])[0])
     need_invite = _needs_invite(request)
+    turnstile_key = _turnstile_site_key(request)
+    if problem := await _turnstile_problem(request, body, "register"):
+        message, status = problem
+        headers = {"Cache-Control": "no-store"}
+        if status == 503:
+            headers["Retry-After"] = "5"
+        local = not access_password() and _is_local_request(request)
+        return HTMLResponse(_auth_html("register", next_url, message, username=username, local=local, invite=invite,
+                                       need_invite=need_invite, turnstile_key=turnstile_key),
+                            status_code=status, headers=headers)
     try:
         with closing(database.connect(DB_FILE)) as db:
             created = accounts.register(db, username, password, confirm, invite=invite, need_invite=need_invite)
@@ -692,7 +801,8 @@ async def register_submit(request: Request) -> Response:
             token = accounts.create_session(db, created.id)
     except accounts.AccountError as error:
         local = not access_password() and _is_local_request(request)
-        return HTMLResponse(_auth_html("register", next_url, str(error), username=username, local=local, invite=invite, need_invite=need_invite),
+        return HTMLResponse(_auth_html("register", next_url, str(error), username=username, local=local, invite=invite,
+                                       need_invite=need_invite, turnstile_key=turnstile_key),
                             status_code=400, headers={"Cache-Control": "no-store"})
     response = RedirectResponse(next_url, status_code=303)
     _set_session_cookie(response, token, request)

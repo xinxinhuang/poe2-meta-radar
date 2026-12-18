@@ -36,7 +36,9 @@ def test_sign_in_posts_are_rate_limited_per_client(client, monkeypatch):  # noqa
     assert client.post("/login", data=bad, headers=elsewhere, follow_redirects=False).status_code == 401
     local = TestClient(web.app)
     local.cookies.clear()
-    assert local.post("/login", data=bad, follow_redirects=False).status_code == 401
+    # The address bucket does not apply on loopback; durable username backoff still does.
+    fresh = {"username": "local-only-name", "password": "wrong-password"}
+    assert local.post("/login", data=fresh, follow_redirects=False).status_code == 401
 
 
 def test_registration_posts_are_rate_limited_per_client(client, monkeypatch):  # noqa: F811
