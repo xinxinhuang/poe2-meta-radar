@@ -55,6 +55,13 @@ def _safe_next(target: str) -> str:
     return "/"
 
 
+def _plain_http_visit(request: Request) -> bool:
+    """Cloudflare says which scheme the visitor used: X-Forwarded-Proto and CF-Visitor carry it."""
+    proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+    visitor = request.headers.get("cf-visitor", "").replace(" ", "").lower()
+    return proto == "http" or '"scheme":"http"' in visitor
+
+
 def _is_https(request: Request) -> bool:
     proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
     return proto == "https" or request.url.scheme == "https"
@@ -165,7 +172,7 @@ _AUTH_STYLE = """
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--plane); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 main { position: relative; z-index: 1; width: 100%; max-width: 420px; }
-.brand { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; color: var(--ink-2); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.brand { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; color: var(--ink-2); font-size: 13px; font-weight: 750; letter-spacing: .01em; }
 .brand i { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: var(--accent); color: #fff; font-style: normal; font-weight: 800; letter-spacing: 0; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 26px; box-shadow: 0 12px 34px rgba(0,0,0,.06); }
 h1 { margin: 0 0 8px; font-size: 23px; line-height: 1.2; letter-spacing: -.01em; }
@@ -273,7 +280,7 @@ def _auth_html(mode: str, next_url: str = "/", error: str = "", username: str = 
   <button type="submit">Create account</button>
   <p class="alt">Already have an account? <a href="/login?next={safe_next}">Sign in</a></p>"""
     action = "/login" if login else "/register"
-    back = '<a class="back" href="/">← Back to Meta Radar</a>' if local else ""
+    back = '<a class="back" href="/">← Back to BuildRival</a>' if local else ""
     body_class = ' class="auth-login"' if login else ""
     backdrop = '<div class="auth-backdrop" aria-hidden="true"></div>\n' if login else ""
     preload = '<link rel="preload" as="image" href="/login-bg.jpg">\n' if login else ""
@@ -282,14 +289,14 @@ def _auth_html(mode: str, next_url: str = "/", error: str = "", username: str = 
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>POE2 Meta Radar — {title}</title>
+<title>BuildRival — {title}</title>
 <style>{_AUTH_STYLE}</style>
 <link rel="stylesheet" href="/shell.css">
 <script src="/wizard-bg.js" defer></script>
 {preload}</head>
 <body{body_class}>
 {backdrop}<main>
-  <div class="brand"><i>R</i>POE2 Meta Radar</div>
+  <div class="brand"><i>B</i>BuildRival</div>
   <section class="card">
     <h1>{title}</h1>
     <p class="lead">{lead}</p>
@@ -318,7 +325,7 @@ def _account_html(account: accounts.Account, signed_in: bool, shared: bool, invi
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>POE2 Meta Radar — Account</title>
+<title>BuildRival — Account</title>
 <style>{_AUTH_STYLE}
 .user {{ margin: 0 0 4px; font-size: 19px; font-weight: 650; }}
 .sub {{ margin: 0 0 18px; color: var(--ink-2); font-size: 13px; }}
@@ -349,7 +356,7 @@ body.has-rail main {{ max-width: 468px; margin: 40px auto 56px; padding: 0 24px;
 </head>
 <body class="has-rail">
 <main>
-  <div class="brand"><i>R</i>POE2 Meta Radar</div>
+  <div class="brand"><i>B</i>BuildRival</div>
   <section class="card">
     <p class="sub">Signed in as</p>
     <p class="user">{html.escape(name)}</p>
@@ -416,6 +423,32 @@ def _invites_html(invites: list[dict]) -> str:
   </script>"""
 
 
+_FORM_LIMIT = 16 * 1024   # sign-in, registration and invite forms are a few hundred bytes
+
+
+async def _small_form(request: Request, limit: int = _FORM_LIMIT) -> dict[str, list[str]]:
+    """Read a small form post, refusing anything larger before it is held in memory."""
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > limit:
+        raise HTTPException(413, "Form too large")
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > limit:
+            raise HTTPException(413, "Form too large")
+    return parse_qs(body.decode("utf-8", errors="ignore"))
+
+
+_SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
+HSTS = "max-age=15552000"   # 180 days; https only, sent by every proxied https answer
+
+
 @app.middleware("http")
 async def require_password(request: Request, call_next):
     password = access_password()
@@ -433,6 +466,31 @@ async def require_password(request: Request, call_next):
     return RedirectResponse(dest, status_code=303)
 
 
+@app.middleware("http")
+async def https_only(request: Request, call_next):
+    """Visitors through the tunnel only ever talk to the app over https.
+
+    Defined after require_password, so it runs first: a plain-http page is redirected before any
+    form is read, and a plain-http form post is refused rather than processed. Visits on this PC
+    itself (http://localhost:8810) are left alone."""
+    proxied = not _is_local_request(request)
+    secure = _is_https(request)
+    if proxied and _plain_http_visit(request):
+        host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
+        if request.method in ("GET", "HEAD") and host:
+            target = f"https://{host}{request.url.path}" + (f"?{request.url.query}" if request.url.query else "")
+            response: Response = RedirectResponse(target, status_code=301)
+        else:
+            response = JSONResponse({"detail": "Use https"}, status_code=403)
+    else:
+        response = await call_next(request)
+    for name, value in _SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    if proxied and secure:
+        response.headers.setdefault("Strict-Transport-Security", HSTS)
+    return response
+
+
 @app.get("/login", include_in_schema=False)
 def login_page(request: Request, next: str = "/", error: str = "") -> Response:
     next_url = _safe_next(next)
@@ -447,7 +505,7 @@ def login_page(request: Request, next: str = "/", error: str = "") -> Response:
 async def login_submit(request: Request) -> Response:
     password = access_password()
     local = not password and _is_local_request(request)
-    body = parse_qs((await request.body()).decode("utf-8", errors="ignore"))
+    body = await _small_form(request)
     username = (body.get("username") or [""])[0].strip()
     supplied = (body.get("password") or [""])[0]
     next_url = _safe_next((body.get("next") or ["/"])[0])
@@ -498,7 +556,7 @@ def register_page(request: Request, next: str = "/me", invite: str = "") -> Resp
 
 @app.post("/register", include_in_schema=False)
 async def register_submit(request: Request) -> Response:
-    body = parse_qs((await request.body()).decode("utf-8", errors="ignore"))
+    body = await _small_form(request)
     username = (body.get("username") or [""])[0]
     password = (body.get("password") or [""])[0]
     confirm = (body.get("confirm") or [""])[0]
@@ -543,7 +601,7 @@ def _owner_form(request: Request) -> None:
 @app.post("/account/invites", include_in_schema=False)
 async def make_invite(request: Request) -> Response:
     _owner_form(request)
-    body = parse_qs((await request.body()).decode("utf-8", errors="ignore"))
+    body = await _small_form(request)
     try:
         uses = int((body.get("uses") or ["1"])[0])
         with closing(database.connect(DB_FILE)) as db:
@@ -556,7 +614,7 @@ async def make_invite(request: Request) -> Response:
 @app.post("/account/invites/delete", include_in_schema=False)
 async def stop_invite(request: Request) -> Response:
     _owner_form(request)
-    body = parse_qs((await request.body()).decode("utf-8", errors="ignore"))
+    body = await _small_form(request)
     with closing(database.connect(DB_FILE)) as db:
         accounts.delete_invite(db, (body.get("code") or [""])[0])
     return RedirectResponse("/account#invites", status_code=303)

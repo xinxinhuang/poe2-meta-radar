@@ -141,3 +141,15 @@ def test_login_art_is_a_public_dotted_grey_background(client, monkeypatch):  # n
         response = client.get(asset, follow_redirects=False)
         assert response.status_code == 200 and content_type in response.headers["content-type"]
     assert "auth-login" in client.get("/wizard-bg.js").text
+
+
+def test_sign_in_register_and_account_screens_use_the_buildrival_name(client, monkeypatch):  # noqa: F811
+    monkeypatch.delenv("POE2_RADAR_PASSWORD", raising=False)
+    client.cookies.clear()
+    for path in ("/login", "/register", "/account"):
+        page = client.get(path)
+        assert page.status_code == 200
+        assert '<div class="brand"><i>B</i>BuildRival</div>' in page.text
+        assert "<title>BuildRival —" in page.text
+        assert "Meta Radar" not in page.text
+    assert "← Back to BuildRival" in client.get("/login").text

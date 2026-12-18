@@ -239,3 +239,25 @@ def test_visitors_through_the_tunnel_need_an_invite_and_only_the_owner_makes_the
     assert client.post("/account/invites/delete", data={"code": invite["code"]}, follow_redirects=False).status_code == 303
     with connect(web.DB_FILE) as db:
         assert accounts.list_invites(db) == []
+
+
+def test_plain_http_through_the_tunnel_is_sent_to_https_and_never_reads_a_form(client):  # noqa: F811
+    client.cookies.clear()
+    plain = {"cf-connecting-ip": "203.0.113.9", "host": "buildrival.com", "x-forwarded-proto": "http", "cf-visitor": '{"scheme":"http"}'}
+    page = client.get("/login?next=/me", headers=plain, follow_redirects=False)
+    assert page.status_code == 301 and page.headers["location"] == "https://buildrival.com/login?next=/me"
+    posted = client.post("/login", data={"username": "a", "password": "b"}, headers=plain, follow_redirects=False)
+    assert posted.status_code == 403 and "set-cookie" not in posted.headers
+    secure = {"cf-connecting-ip": "203.0.113.9", "host": "buildrival.com", "x-forwarded-proto": "https"}
+    answer = client.get("/login", headers=secure)
+    assert answer.status_code == 200 and answer.headers["strict-transport-security"].startswith("max-age=")
+    assert answer.headers["x-frame-options"] == "DENY" and answer.headers["x-content-type-options"] == "nosniff"
+    # On this PC itself plain http stays as it is, without HSTS.
+    local = client.get("/login")
+    assert local.status_code == 200 and "strict-transport-security" not in local.headers
+
+
+def test_oversized_sign_in_and_registration_forms_are_refused(client):  # noqa: F811
+    big = "x" * (web._FORM_LIMIT + 1)
+    assert client.post("/login", data={"username": big, "password": "b"}, follow_redirects=False).status_code == 413
+    assert client.post("/register", data={"username": big}, follow_redirects=False).status_code == 413
