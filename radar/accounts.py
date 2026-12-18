@@ -209,11 +209,16 @@ def account_from_session(db: sqlite3.Connection, token: str, now: float | None =
     return _account(user) if user else None
 
 
-def issue_api_token(db: sqlite3.Connection, user_id: str, now: str | None = None) -> str:
+TOKEN_SECONDS = 90 * 24 * 60 * 60     # an extension unused this long stops working
+TOKEN_TOUCH_SECONDS = 24 * 60 * 60    # how often a busy token's dates are written back
+
+
+def issue_api_token(db: sqlite3.Connection, user_id: str, now: str | None = None, at: float | None = None) -> str:
     """Return a bearer token for a downloaded extension, keeping only its hash. At most ten remain per account."""
     token = secrets.token_urlsafe(32)
     with db:
-        db.execute("INSERT INTO api_tokens (user_id, token_hash, created_at) VALUES (?, ?, ?)", (user_id, _token_hash(token), _now_text(now)))
+        db.execute("INSERT INTO api_tokens (user_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)",
+                   (user_id, _token_hash(token), _now_text(now), _now(at) + TOKEN_SECONDS))
         db.execute(
             "DELETE FROM api_tokens WHERE user_id = ? AND id NOT IN "
             "(SELECT id FROM api_tokens WHERE user_id = ? ORDER BY id DESC LIMIT 10)",
@@ -222,13 +227,38 @@ def issue_api_token(db: sqlite3.Connection, user_id: str, now: str | None = None
     return token
 
 
-def account_from_api_token(db: sqlite3.Connection, token: str) -> Account | None:
+def account_from_api_token(db: sqlite3.Connection, token: str, at: float | None = None) -> Account | None:
+    """The account a token belongs to, if it has not expired. Using it moves its expiry 90 days on."""
     if not token:
         return None
-    row = db.execute("SELECT user_id FROM api_tokens WHERE token_hash = ?", (_token_hash(token),)).fetchone()
+    stamp = _now(at)
+    row = db.execute("SELECT id, user_id, expires_at, last_used_at FROM api_tokens WHERE token_hash = ?", (_token_hash(token),)).fetchone()
     if row is None:
         return None
+    if row["expires_at"] is not None and row["expires_at"] <= stamp:
+        with db:
+            db.execute("DELETE FROM api_tokens WHERE id = ?", (row["id"],))
+        return None
+    if row["expires_at"] is None or row["expires_at"] - stamp < TOKEN_SECONDS - TOKEN_TOUCH_SECONDS:
+        with db:
+            db.execute("UPDATE api_tokens SET last_used_at = ?, expires_at = ? WHERE id = ?",
+                       (datetime.fromtimestamp(stamp, timezone.utc).isoformat(timespec="seconds"), stamp + TOKEN_SECONDS, row["id"]))
     if row["user_id"] == OWNER:
         return OWNER_ACCOUNT
     user = db.execute("SELECT id, username FROM users WHERE id = ?", (row["user_id"],)).fetchone()
     return _account(user) if user else None
+
+
+def list_api_tokens(db: sqlite3.Connection, user_id: str) -> list[dict]:
+    """One row per downloaded extension still able to save, newest first. Never the token itself."""
+    return [dict(row) for row in db.execute(
+        "SELECT id, created_at, last_used_at, expires_at FROM api_tokens WHERE user_id = ? AND (expires_at IS NULL OR expires_at > ?) "
+        "ORDER BY id DESC", (user_id, _now()))]
+
+
+def revoke_api_tokens(db: sqlite3.Connection, user_id: str, token_id: int | None = None) -> int:
+    """Stop one of this account's extensions, or all of them when token_id is None."""
+    with db:
+        if token_id is None:
+            return db.execute("DELETE FROM api_tokens WHERE user_id = ?", (user_id,)).rowcount
+        return db.execute("DELETE FROM api_tokens WHERE user_id = ? AND id = ?", (user_id, token_id)).rowcount

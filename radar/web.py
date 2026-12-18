@@ -133,6 +133,40 @@ def user_space(request: Request) -> UserSpace:
     return space_for(account_of(request))
 
 
+# What one registered account may keep under data/users/<id>. The owner's own files have no limit.
+ACCOUNT_BYTES = 20 * 1024 * 1024
+ACCOUNT_CHARACTERS = 100
+ACCOUNT_SNAPSHOTS = 50
+
+
+def _bytes_in(folder: Path) -> int:
+    return sum(file.stat().st_size for file in folder.rglob("*") if file.is_file()) if folder.is_dir() else 0
+
+
+def ensure_room(space: UserSpace, kind: Literal["characters", "snapshots", "other"]) -> None:
+    """Refuse a new save that would take a registered account past its limits.
+
+    Quick-deleted characters wait in the account's trash for Undo; when the account is full they go first,
+    oldest first, before anything is refused."""
+    if space.account.owner:
+        return
+    if kind == "characters" and len(list(space.characters_dir.glob("*.json"))) >= ACCOUNT_CHARACTERS:
+        raise HTTPException(413, f"This account already keeps {ACCOUNT_CHARACTERS} characters. Delete some first.")
+    if kind == "snapshots" and len(list(space.snapshots_dir.glob("*.json"))) >= ACCOUNT_SNAPSHOTS:
+        raise HTTPException(413, f"This account already keeps {ACCOUNT_SNAPSHOTS} snapshots. Delete some first.")
+    base = USERS_DIR / space.account.id
+    used = _bytes_in(base)
+    if used < ACCOUNT_BYTES:
+        return
+    trash = space.characters_dir / ".trash"
+    for file in sorted(trash.glob("*.json"), key=lambda one: one.stat().st_mtime) if trash.is_dir() else []:
+        used -= file.stat().st_size
+        file.unlink(missing_ok=True)
+        if used < ACCOUNT_BYTES:
+            return
+    raise HTTPException(413, f"This account's saved data is full ({ACCOUNT_BYTES // (1024 * 1024)} MB). Delete some snapshots or characters first.")
+
+
 def _account_from_request(request: Request, password: str) -> accounts.Account | None:
     """Resolve a bearer extension token, a session cookie, or Basic auth to an account."""
     auth = request.headers.get("authorization", "")
@@ -312,7 +346,8 @@ def _auth_html(mode: str, next_url: str = "/", error: str = "", username: str = 
 </html>"""
 
 
-def _account_html(account: accounts.Account, signed_in: bool, shared: bool, invites: list[dict] | None = None) -> str:
+def _account_html(account: accounts.Account, signed_in: bool, shared: bool, invites: list[dict] | None = None,
+                  tokens: list[dict] | None = None) -> str:
     name = "Owner (host)" if account.owner else account.username
     intro = ("The original data files belong to the host account: its characters, build profiles, snapshots and drafts stay here."
              if account.owner else "Your characters, build profiles, snapshots and extension token belong only to this account.")
@@ -320,6 +355,7 @@ def _account_html(account: accounts.Account, signed_in: bool, shared: bool, invi
                    else f"Friends use {urlsplit(PUBLIC_URL).netloc} and need an invite code from the card below to create their own accounts.")
     signout = ('<form method="post" action="/logout"><button class="secondary" type="submit">Sign out</button></form>' if signed_in else "")
     invites_html = _invites_html(invites) if account.owner and invites is not None else ""
+    tokens_html = _tokens_html(tokens or [])
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -335,8 +371,9 @@ def _account_html(account: accounts.Account, signed_in: bool, shared: bool, invi
 .split {{ display: flex; gap: 8px; }}
 .split > * {{ flex: 1; }}
 body.has-rail {{ display: block; }}
-#invites {{ margin-top: 16px; }}
-#invites h2 {{ margin: 0 0 6px; font-size: 17px; }}
+#invites, #extensions {{ margin-top: 16px; }}
+#invites h2, #extensions h2 {{ margin: 0 0 6px; font-size: 17px; }}
+#extensions li.invite button {{ margin-top: 8px; }}
 .invite-make {{ margin-top: 14px; align-items: stretch; }}
 .invite-make select {{ padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }}
 .invite-make button {{ margin-top: 0; }}
@@ -369,10 +406,42 @@ body.has-rail main {{ max-width: 468px; margin: 40px auto 56px; padding: 0 24px;
     <p class="hint">The extension zip is pre-configured for this account, so it can save characters and builds tables to your own collection. Reload it in chrome://extensions after replacing an older copy.</p>
     {signout}
   </section>
+  {tokens_html}
   {invites_html}
 </main>
 </body>
 </html>"""
+
+
+def _day(text: str | None) -> str:
+    return text[:10] if text else ""
+
+
+def _tokens_html(tokens: list[dict]) -> str:
+    """Each downloaded extension that can still save to this account, with a way to stop it."""
+    if not tokens:
+        return """
+  <section class="card" id="extensions">
+    <h2>Chrome extensions</h2>
+    <p class="hint">No downloaded extension can save to this account. Download one above to start.</p>
+  </section>"""
+    rows = []
+    for token in tokens:
+        used = f"last used {_day(token['last_used_at'])}" if token["last_used_at"] else "not used yet"
+        ends = datetime.fromtimestamp(token["expires_at"]).strftime("%Y-%m-%d") if token["expires_at"] else ""
+        rows.append(f"""
+      <li class="invite">
+        <div class="invite-head"><span>Downloaded {html.escape(_day(token['created_at']))}</span><span class="hint">{html.escape(used)}</span></div>
+        <p class="hint">Stops working {html.escape(ends)} unless it is used before then.</p>
+        <form method="post" action="/account/tokens/revoke"><input type="hidden" name="id" value="{int(token['id'])}"><button class="secondary" type="submit">Stop this extension</button></form>
+      </li>""")
+    return f"""
+  <section class="card" id="extensions">
+    <h2>Chrome extensions</h2>
+    <p class="lead">Each extension zip you download carries its own key. A key stops working after 90 days without use, or when you stop it here. Stop one you no longer use, or that someone else may have.</p>
+    <ul class="invites">{"".join(rows)}</ul>
+    <form method="post" action="/account/tokens/revoke"><input type="hidden" name="id" value="all"><button class="secondary" type="submit">Stop all extensions</button></form>
+  </section>"""
 
 
 def _invites_html(invites: list[dict]) -> str:
@@ -584,10 +653,11 @@ def account_page(request: Request) -> Response:
     shared = bool(access_password()) or not _is_local_request(request)
     account = account_of(request)
     invites = None
-    if account.owner:
-        with closing(database.connect(DB_FILE)) as db:
+    with closing(database.connect(DB_FILE)) as db:
+        if account.owner:
             invites = accounts.list_invites(db)
-    return HTMLResponse(_account_html(account, getattr(request.state, "signed_in", False), shared, invites),
+        tokens = accounts.list_api_tokens(db, account.id)
+    return HTMLResponse(_account_html(account, getattr(request.state, "signed_in", False), shared, invites, tokens),
                         headers={"Cache-Control": "no-store"})
 
 
@@ -596,6 +666,20 @@ def _owner_form(request: Request) -> None:
         raise HTTPException(403, "Only the owner can manage invites")
     if not _same_origin(request):
         raise HTTPException(403, "This form must be sent from this site")
+
+
+@app.post("/account/tokens/revoke", include_in_schema=False)
+async def revoke_tokens(request: Request) -> Response:
+    """Stop one downloaded extension of the signed-in account, or all of them."""
+    if not _same_origin(request):
+        raise HTTPException(403, "This form must be sent from this site")
+    body = await _small_form(request)
+    chosen = (body.get("id") or [""])[0]
+    if chosen != "all" and not chosen.isdigit():
+        raise HTTPException(400, "Choose an extension to stop")
+    with closing(database.connect(DB_FILE)) as db:
+        accounts.revoke_api_tokens(db, account_of(request).id, None if chosen == "all" else int(chosen))
+    return RedirectResponse("/account#extensions", status_code=303)
 
 
 @app.post("/account/invites", include_in_schema=False)
@@ -942,6 +1026,7 @@ def create_profile(chosen: ChosenProfile, request: Request) -> dict:
         one = known.asked(chosen.address, "")
         if not one or not one.skill:
             raise HTTPException(404, "No build here has that address")
+        ensure_room(space, "other")
         kept = profiles.save(space.profiles_file, one, datetime.now().astimezone(), chosen.label)
         return kept
 
@@ -974,7 +1059,9 @@ DraftAddress = Annotated[str, PathParameter(pattern=r"^[\w-]{1,120}$")]
 @app.post("/api/drafts/{address}/marks")
 def mark_claim(address: DraftAddress, marked: Marked, request: Request) -> dict:
     """What a person says of one claim. The answer is how all drafts stand."""
-    folder = user_space(request).drafts_dir
+    space = user_space(request)
+    ensure_room(space, "other")
+    folder = space.drafts_dir
     if not drafts.mark(folder, address, marked.claim, marked.mark):
         raise HTTPException(404, "No draft here asks about that claim")
     return drafts.score(folder)
@@ -1013,14 +1100,16 @@ def load_version(video: Annotated[str, PathParameter(pattern=r"^[\w-]{1,20}$")],
             raise HTTPException(503, "poebuilds.cc turned us away, so the app leaves it alone until tomorrow.") from error
         except FetchFailed as error:
             raise HTTPException(502, "poebuilds.cc did not answer as expected. Try again later.") from error
-        side = versions.keep(nothing, user_space(request).characters_dir, code, video, creator["name"], listed.playing, now)
+        space = user_space(request)
+        ensure_room(space, "characters")
+        side = versions.keep(nothing, space.characters_dir, code, video, creator["name"], listed.playing, now)
         plays = side.playing(nothing)
         return {"id": side.id, "name": side.name, "level": side.character.level, "same": plays.same_as(listed.playing),
                 "plays": f"{plays.skill_name or 'No skill'} on {plays.where}", "address": plays.address}
 
 
 class Pasted(BaseModel):
-    code: str
+    code: str = Field(max_length=300_000)      # a Path of Building code; real ones are well under 100 KB
     name: str = Field("", max_length=60)
     url: str = Field("", max_length=400)      # its page on poe.ninja, to open it again later
 
@@ -1028,8 +1117,10 @@ class Pasted(BaseModel):
 # This takes JSON only, so a page on another site cannot send it without the browser asking first.
 @app.post("/api/characters")
 def keep_character(pasted: Pasted, request: Request) -> dict:
+    space = user_space(request)
+    ensure_room(space, "characters")
     try:
-        kept = character.save(user_space(request).characters_dir, pasted.code, datetime.now().astimezone(), pasted.name, pasted.url)
+        kept = character.save(space.characters_dir, pasted.code, datetime.now().astimezone(), pasted.name, pasted.url)
     except character.CodeRefused as error:
         raise HTTPException(422, str(error)) from error
     return {"id": kept.id, "name": kept.name, "level": kept.character.level}
@@ -1067,8 +1158,10 @@ def restore_character(id: str, request: Request) -> dict:
 @app.post("/api/snapshots")
 def keep_snapshot(capture: snapshots.Capture, request: Request) -> dict:
     """Save the rows the Chrome extension read from a builds table the person had open."""
+    space = user_space(request)
+    ensure_room(space, "snapshots")
     try:
-        kept = snapshots.save(user_space(request).snapshots_dir, capture)
+        kept = snapshots.save(space.snapshots_dir, capture)
     except snapshots.SnapshotRefused as error:
         raise HTTPException(422, str(error)) from error
     return {"id": kept["id"], "captured": len(kept["rows"]), "captured_at": kept["captured_at"]}
@@ -1295,3 +1388,60 @@ def history(kind: Literal["exchange", "unique"], id: str) -> list[dict]:
     if not points:
         raise HTTPException(404, "No prices for this item")
     return [asdict(point) for point in points]
+
+
+BODY_LIMIT = 2 * 1024 * 1024      # the largest real request, a builds-table snapshot, is about 200 KB
+
+
+class _TooLarge(Exception):
+    pass
+
+
+class BodyLimit:
+    """Refuse any request body over BODY_LIMIT before the app holds it all in memory.
+
+    Added last, so it wraps every other middleware: it counts the bytes as they arrive, whatever the
+    Content-Length header claims."""
+
+    def __init__(self, inner, limit: int = BODY_LIMIT):
+        self.inner = inner
+        self.limit = limit
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.inner(scope, receive, send)
+        declared = dict(scope.get("headers") or []).get(b"content-length", b"")
+        if declared.isdigit() and int(declared) > self.limit:
+            return await JSONResponse({"detail": "Request too large"}, status_code=413)(scope, receive, send)
+        received = 0
+        started = False
+        too_large = False
+
+        async def counted():
+            nonlocal received, too_large
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > self.limit:
+                    too_large = True
+                    raise _TooLarge
+            return message
+
+        async def watched(message):
+            nonlocal started
+            if too_large:
+                return      # whatever the app makes of the cut-off body, the answer is 413
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.inner(scope, counted, watched)
+        except BaseException:
+            if not too_large:
+                raise
+        if too_large and not started:
+            await JSONResponse({"detail": "Request too large"}, status_code=413)(scope, receive, send)
+
+
+app.add_middleware(BodyLimit)

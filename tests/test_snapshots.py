@@ -191,3 +191,13 @@ def test_snapshot_api_roundtrip_and_page(tmp_path, monkeypatch):
     assert "cells" in short.json()["detail"]
     wrong_host = client.post("/api/snapshots", json=captured(url="https://example.test/poe2/builds/x"))
     assert wrong_host.status_code == 422
+
+
+def test_over_long_cells_are_trimmed_but_too_many_rows_are_refused():
+    long = captured(rows=[{"cells": [cell("y" * 5000, [image("A" * 500)] * 30, links=[{"text": "t", "href": "h" * 3000}] * 30)]}],
+                    headers=["Name"])
+    kept = snapshots.Capture.model_validate(long).rows[0].cells[0]
+    assert len(kept.text) == 400 and len(kept.images) == 12 and len(kept.images[0].alt) == 160
+    assert len(kept.links) == 12 and len(kept.links[0].href) == 800
+    with pytest.raises(ValueError):
+        capture(rows=[{"cells": [cell("x")]}] * 501, headers=["Name"])

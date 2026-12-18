@@ -313,6 +313,13 @@ CREATE TABLE invites (
 -- The invite each account registered with; empty for accounts made on this PC or before invites.
 ALTER TABLE users ADD COLUMN invite TEXT;
 """,
+    """
+-- Extension tokens expire after 90 days without use; each use pushes the date on. Tokens made before
+-- this get 90 days from the upgrade. last_used_at is shown on the Account page beside a revoke button.
+ALTER TABLE api_tokens ADD COLUMN last_used_at TEXT;
+ALTER TABLE api_tokens ADD COLUMN expires_at INTEGER;
+UPDATE api_tokens SET expires_at = CAST(strftime('%s', 'now') AS INTEGER) + 90 * 86400;
+""",
 ]
 
 

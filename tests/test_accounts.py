@@ -261,3 +261,79 @@ def test_oversized_sign_in_and_registration_forms_are_refused(client):  # noqa: 
     big = "x" * (web._FORM_LIMIT + 1)
     assert client.post("/login", data={"username": big, "password": "b"}, follow_redirects=False).status_code == 413
     assert client.post("/register", data={"username": big}, follow_redirects=False).status_code == 413
+
+
+def test_extension_tokens_expire_unused_slide_when_used_and_can_be_stopped(tmp_path):
+    db = connect(tmp_path / "accounts.db")
+    alice = accounts.register(db, "alice", "longenough", "longenough")
+    start = 2_000_000_000
+    old = accounts.issue_api_token(db, alice.id, at=start)
+    busy = accounts.issue_api_token(db, alice.id, at=start)
+    day = 24 * 60 * 60
+    # Used on day 80, the busy one gets 90 more days; the unused one ends on day 90.
+    assert accounts.account_from_api_token(db, busy, at=start + 80 * day) == alice
+    assert accounts.account_from_api_token(db, old, at=start + 91 * day) is None
+    assert accounts.account_from_api_token(db, busy, at=start + 160 * day) == alice
+    assert db.execute("SELECT count(*) FROM api_tokens").fetchone()[0] == 1   # the expired one is gone
+    [listed] = [row for row in db.execute("SELECT id, last_used_at FROM api_tokens")]
+    assert listed["last_used_at"]
+    third = accounts.issue_api_token(db, alice.id)
+    assert {row["id"] for row in accounts.list_api_tokens(db, alice.id)} >= {listed["id"]}
+    assert accounts.revoke_api_tokens(db, alice.id, listed["id"]) == 1
+    assert accounts.account_from_api_token(db, busy) is None and accounts.account_from_api_token(db, third) == alice
+    # Someone else's id does nothing; "all" stops every one of this account's.
+    bob = accounts.register(db, "bob", "longenough", "longenough")
+    bobs = accounts.issue_api_token(db, bob.id)
+    assert accounts.revoke_api_tokens(db, alice.id, accounts.list_api_tokens(db, bob.id)[0]["id"]) == 0
+    assert accounts.revoke_api_tokens(db, alice.id) == 1
+    assert accounts.account_from_api_token(db, third) is None and accounts.account_from_api_token(db, bobs) == bob
+
+
+def test_the_account_page_lists_extensions_and_stops_them(client):  # noqa: F811
+    client.cookies.clear()
+    assert "No downloaded extension" in client.get("/account").text
+    assert client.get("/extension.zip").status_code == 200
+    page = client.get("/account").text
+    assert "Stop this extension" in page and "not used yet" in page
+    with connect(web.DB_FILE) as db:
+        [token] = accounts.list_api_tokens(db, accounts.OWNER)
+    assert client.post("/account/tokens/revoke", data={"id": str(token["id"])}, headers={"origin": "https://evil.example"},
+                       follow_redirects=False).status_code == 403
+    assert client.post("/account/tokens/revoke", data={"id": str(token["id"])}, follow_redirects=False).status_code == 303
+    assert "No downloaded extension" in client.get("/account").text
+
+
+def test_registered_accounts_have_limits_and_trash_goes_first(client, monkeypatch, tmp_path):  # noqa: F811
+    client.cookies.clear()
+    assert client.post("/register", data={"username": "alice", "password": "longenough", "confirm": "longenough"},
+                       follow_redirects=False).status_code == 303
+    monkeypatch.setattr(web, "ACCOUNT_SNAPSHOTS", 1)
+    assert client.post("/api/snapshots", json=captured()).status_code == 200
+    refused = client.post("/api/snapshots", json=captured())
+    assert refused.status_code == 413 and "1 snapshots" in refused.json()["detail"]
+
+    monkeypatch.setattr(web, "ACCOUNT_SNAPSHOTS", 50)
+    [account] = [row["id"] for row in connect(web.DB_FILE).execute("SELECT id FROM users WHERE username = 'alice'")]
+    trash = web.USERS_DIR / account / "characters" / ".trash"
+    trash.mkdir(parents=True)
+    (trash / "old.json").write_bytes(b"x" * 5000)
+    used = web._bytes_in(web.USERS_DIR / account)
+    monkeypatch.setattr(web, "ACCOUNT_BYTES", used)      # full: the trash is emptied before refusing
+    assert client.post("/api/snapshots", json=captured()).status_code == 200 and not (trash / "old.json").exists()
+    monkeypatch.setattr(web, "ACCOUNT_BYTES", 10)        # full with nothing in the trash
+    full = client.post("/api/snapshots", json=captured())
+    assert full.status_code == 413 and "full" in full.json()["detail"]
+    # The owner's own files have no limit.
+    client.post("/logout", follow_redirects=False)
+    assert client.post("/api/snapshots", json=captured()).status_code == 200
+
+
+def test_requests_over_the_body_limit_are_refused_however_they_are_sent(client):  # noqa: F811
+    big = b"x" * (web.BODY_LIMIT + 1)
+    assert client.post("/api/characters", content=big, headers={"content-type": "application/json"}).status_code == 413
+
+    def chunks():
+        for _ in range(web.BODY_LIMIT // 65536 + 2):
+            yield b"x" * 65536
+    assert client.post("/api/characters", content=chunks(), headers={"content-type": "application/json"}).status_code == 413
+    assert client.post("/login", content=chunks(), headers={"content-type": "application/x-www-form-urlencoded"}).status_code == 413

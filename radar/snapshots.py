@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 VERSION = 1
 ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
@@ -29,33 +29,54 @@ class SnapshotRefused(ValueError):
     """The browser sent a table this app cannot understand; the message is for the person."""
 
 
+# Limits (17 December 2026): a real poe.ninja table rendered 100 rows of 7 cells, at most 3 pictures and
+# 1 link a cell, 23 characters of text and 217-character picture addresses, about 190 KB saved. These caps
+# sit well above that and keep one snapshot from a signed-in account to roughly 1-2 MB.
+
+
+def _trimmed(value, model, info):
+    """Cut an over-long text or list down to its limit instead of refusing the whole table over one cell.
+    A row, column or table count past its limit is still refused."""
+    limit = next((getattr(rule, "max_length", None) for rule in model.model_fields[info.field_name].metadata
+                  if getattr(rule, "max_length", None) is not None), None)
+    if limit is not None and isinstance(value, (str, list)) and len(value) > limit:
+        return value[:limit]
+    return value
+
+
 class CaptureImage(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    alt: str = Field("", max_length=300)
-    title: str = Field("", max_length=300)
-    src: str = Field("", max_length=2000)
+    alt: str = Field("", max_length=160)
+    title: str = Field("", max_length=160)
+    src: str = Field("", max_length=800)
+
+    _cut = field_validator("alt", "title", "src", mode="before")(lambda value, info: _trimmed(value, CaptureImage, info))
 
 
 class CaptureLink(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    text: str = Field("", max_length=300)
-    href: str = Field("", max_length=2000)
+    text: str = Field("", max_length=160)
+    href: str = Field("", max_length=800)
+
+    _cut = field_validator("text", "href", mode="before")(lambda value, info: _trimmed(value, CaptureLink, info))
 
 
 class CaptureCell(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    text: str = Field("", max_length=2000)
-    images: list[CaptureImage] = Field(default_factory=list, max_length=40)
-    links: list[CaptureLink] = Field(default_factory=list, max_length=40)
+    text: str = Field("", max_length=400)
+    images: list[CaptureImage] = Field(default_factory=list, max_length=12)
+    links: list[CaptureLink] = Field(default_factory=list, max_length=12)
+
+    _cut = field_validator("text", "images", "links", mode="before")(lambda value, info: _trimmed(value, CaptureCell, info))
 
 
 class CaptureRow(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    cells: list[CaptureCell] = Field(min_length=1, max_length=40)
+    cells: list[CaptureCell] = Field(min_length=1, max_length=24)
 
 
 class Capture(BaseModel):
@@ -67,10 +88,10 @@ class Capture(BaseModel):
     title: str = Field("", max_length=500)
     league: str = Field("", max_length=120)
     time_machine: str = Field("", max_length=80)
-    filters: list[str] = Field(default_factory=list, max_length=40)
+    filters: list[str] = Field(default_factory=list, max_length=24)
     declared_total: int | None = Field(None, ge=0, le=10_000_000_000)
-    headers: list[str] = Field(min_length=1, max_length=40)
-    rows: list[CaptureRow] = Field(min_length=1, max_length=2000)
+    headers: list[str] = Field(min_length=1, max_length=24)
+    rows: list[CaptureRow] = Field(min_length=1, max_length=500)
 
     @model_validator(mode="after")
     def is_a_builds_list(self):

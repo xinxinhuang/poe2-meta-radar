@@ -18,9 +18,9 @@ If the site will be open to more than a few people you trust, move the web app t
 |---|---|---|
 | **High** | Plain HTTP sign-in is accepted; no HTTPS redirect or HSTS; cookies on an HTTP request do not receive `Secure` | **Fixed in the app 17 Dec:** tunnel visits marked http get a 301 to https (forms get 403, never read) and https answers send HSTS (180 days). Turning on Cloudflare **Always Use HTTPS** too is still recommended |
 | **Medium** | Unauthenticated login/registration POST bodies are read without a size cap; no general request rate limit | Partly fixed 17 Dec: login, registration and invite forms over 16 KiB get 413. Rate limits still open |
-| **Medium** (lower with invite-only trusted users) | An authenticated account can submit very large snapshots; saved data can grow memory and disk use sharply | Open |
+| **Medium** (lower with invite-only trusted users) | An authenticated account can submit very large snapshots; saved data can grow memory and disk use sharply | **Fixed 17 Dec:** every request body over 2 MB gets 413, even with no declared size (`BodyLimit`). Snapshots allow at most 500 rows × 24 cells; over-long text, pictures and links in a cell are trimmed. Pasted codes are capped at 300 KB. Each registered account may keep 100 characters, 50 snapshots and 20 MB (`ensure_room`; trashed characters are deleted first) |
 | **Low–medium** | No CSP/frame-ancestors, `X-Content-Type-Options`, Referrer-Policy, or Permissions-Policy on the public pages | **Fixed 17 Dec** (`https_only` in web.py): nosniff, Referrer-Policy same-origin, X-Frame-Options DENY, CSP frame-ancestors/object-src/base-uri, Permissions-Policy. A full script CSP is still open |
-| **Low** | Extension bearer tokens do not expire and have no self-service per-token revoke UI | Open |
+| **Low** | Extension bearer tokens do not expire and have no self-service per-token revoke UI | **Fixed 17 Dec:** a token stops working after 90 days without use, and each use moves that date on (migration 19). The Account page lists each downloaded extension with its download and last-use dates, with Stop and Stop all |
 | **Low, local only** | Inherited NTFS permissions let other local users read/write this checkout and `data/` | Open |
 | **Low** | Dev venv has an outdated `pip`; `cloudflared` is one release behind | Open |
 
