@@ -14,7 +14,7 @@ def test_manifest_keeps_only_manual_active_tab_and_configured_server_access():
     manifest = json.loads((ROOT / "chrome-extension" / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["manifest_version"] == 3 and manifest["version"] == "2.5"
     assert set(manifest["permissions"]) == {"activeTab", "scripting", "storage"}
-    assert manifest["host_permissions"] == ["http://localhost:8810/*", "https://*.trycloudflare.com/*"]
+    assert manifest["host_permissions"] == ["http://localhost:8810/*", "https://*.trycloudflare.com/*", "https://buildrival.com/*", "https://www.buildrival.com/*"]
     assert "content_scripts" not in manifest
     assert manifest["options_ui"] == {"page": "options.html", "open_in_tab": False}
     assert manifest["action"] == {"default_title": "Save this character or builds table in Meta Radar", "default_icon": "icon.png"}

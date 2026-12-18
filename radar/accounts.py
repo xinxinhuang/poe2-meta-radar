@@ -90,16 +90,69 @@ def _verify_password(encoded: str, password: str) -> bool:
         return False
 
 
-def register(db: sqlite3.Connection, username: str, password: str, confirm: str | None, now: str | None = None) -> Account:
-    """Create a normal account. Usernames differ only by case, and the owner name is reserved."""
+INVITE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"   # no 0/O, 1/I/L, so a code read aloud survives
+INVITE_LENGTH = 8
+INVITE_MAX_USES = 50
+
+
+def invite_key(raw: str | None) -> str:
+    """The stored form of a code: dashes, spaces and case do not matter when someone types it."""
+    return re.sub(r"[^A-Za-z0-9]", "", raw or "").upper()[:32]
+
+
+def show_invite(code: str) -> str:
+    return f"{code[:4]}-{code[4:]}" if len(code) == INVITE_LENGTH else code
+
+
+def create_invite(db: sqlite3.Connection, uses: int = 1, now: str | None = None) -> str:
+    if not isinstance(uses, int) or not 1 <= uses <= INVITE_MAX_USES:
+        raise AccountError(f"An invite can be used 1 to {INVITE_MAX_USES} times.")
+    while True:
+        code = "".join(secrets.choice(INVITE_ALPHABET) for _ in range(INVITE_LENGTH))
+        try:
+            with db:
+                db.execute("INSERT INTO invites (code, created_at, uses_left) VALUES (?, ?, ?)", (code, _now_text(now), uses))
+            return code
+        except sqlite3.IntegrityError:
+            continue
+
+
+def list_invites(db: sqlite3.Connection) -> list[dict]:
+    """Newest first, each with the usernames that joined with it."""
+    used: dict[str, list[str]] = {}
+    for row in db.execute("SELECT invite, username FROM users WHERE invite IS NOT NULL ORDER BY created_at"):
+        used.setdefault(row["invite"], []).append(row["username"])
+    return [{"code": row["code"], "created_at": row["created_at"], "uses_left": row["uses_left"], "used_by": used.get(row["code"], [])}
+            for row in db.execute("SELECT code, created_at, uses_left FROM invites ORDER BY created_at DESC, rowid DESC")]
+
+
+def delete_invite(db: sqlite3.Connection, code: str) -> None:
+    """Stop a code working. Accounts already made with it are kept."""
+    with db:
+        db.execute("DELETE FROM invites WHERE code = ?", (invite_key(code),))
+
+
+def register(db: sqlite3.Connection, username: str, password: str, confirm: str | None, now: str | None = None,
+             invite: str | None = None, need_invite: bool = False) -> Account:
+    """Create a normal account. Usernames differ only by case, and the owner name is reserved.
+
+    With need_invite, a valid invite code is used up in the same transaction as the new account,
+    so a taken username or any other failure leaves the code's uses untouched."""
     name = valid_username(username)
     check_password(password, confirm)
+    code = invite_key(invite) if need_invite else ""
+    if need_invite and not code:
+        raise AccountError("You need an invite code to create an account here. Ask the person who sent you the link.")
     user_id = "u_" + secrets.token_hex(8)
     try:
         with db:
+            if need_invite:
+                taken = db.execute("UPDATE invites SET uses_left = uses_left - 1 WHERE code = ? AND uses_left > 0", (code,))
+                if taken.rowcount != 1:
+                    raise AccountError("That invite code is not valid or has been used up.")
             db.execute(
-                "INSERT INTO users (id, username, username_key, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
-                (user_id, name, name.casefold(), _hash_password(password), _now_text(now)),
+                "INSERT INTO users (id, username, username_key, password_hash, created_at, invite) VALUES (?, ?, ?, ?, ?, ?)",
+                (user_id, name, name.casefold(), _hash_password(password), _now_text(now), code or None),
             )
     except sqlite3.IntegrityError:
         raise AccountError("That username is already taken. Sign in or choose another.") from None

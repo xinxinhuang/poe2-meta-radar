@@ -160,11 +160,82 @@ def test_a_proxied_visitor_never_falls_back_to_the_owner_without_a_password(clie
     page = client.get("/me", headers=remote, follow_redirects=False)
     assert page.status_code == 303 and page.headers["location"] == "/login?next=/me"
     assert client.get("/login", headers=remote).status_code == 200
-    # Registering or signing in still works on a hosted copy even if the host forgot to set an owner password.
+    # Registering or signing in still works on a hosted copy even if the host forgot to set an owner password,
+    # but only with an invite code made by the owner.
+    with connect(web.DB_FILE) as db:
+        code = accounts.create_invite(db, 1)
     registered = client.post(
         "/register",
-        data={"username": "webuser", "password": "longenough", "confirm": "longenough", "next": "/me"},
+        data={"username": "webuser", "password": "longenough", "confirm": "longenough", "next": "/me", "invite": code},
         headers=remote, follow_redirects=False,
     )
     assert registered.status_code == 303
     assert "people" not in client.get("/api/compare", headers=remote).json()
+
+
+def test_invite_codes_are_used_up_only_by_a_successful_registration(tmp_path):
+    db = connect(tmp_path / "accounts.db")
+    code = accounts.create_invite(db, 2, now="2026-12-17T00:00:00+00:00")
+    assert len(code) == 8 and set(code) <= set(accounts.INVITE_ALPHABET)
+    with pytest.raises(accounts.AccountError, match="need an invite"):
+        accounts.register(db, "alice", "longenough", "longenough", need_invite=True)
+    with pytest.raises(accounts.AccountError, match="not valid"):
+        accounts.register(db, "alice", "longenough", "longenough", invite="ZZZZ-ZZZZ", need_invite=True)
+    # Typed with a dash and in lower case still counts.
+    alice = accounts.register(db, "alice", "longenough", "longenough", invite=accounts.show_invite(code).lower(), need_invite=True)
+    # A taken username fails without spending a use.
+    with pytest.raises(accounts.AccountError, match="already taken"):
+        accounts.register(db, "ALICE", "longenough", "longenough", invite=code, need_invite=True)
+    [listed] = accounts.list_invites(db)
+    assert listed["uses_left"] == 1 and listed["used_by"] == ["alice"]
+    accounts.register(db, "bob", "longenough", "longenough", invite=code, need_invite=True)
+    with pytest.raises(accounts.AccountError, match="used up"):
+        accounts.register(db, "carol", "longenough", "longenough", invite=code, need_invite=True)
+    assert accounts.list_invites(db)[0]["used_by"] == ["alice", "bob"]
+    # Without need_invite (this PC) no code is asked for or recorded.
+    dave = accounts.register(db, "dave", "longenough", "longenough", invite=code)
+    assert db.execute("SELECT invite FROM users WHERE id = ?", (dave.id,)).fetchone()[0] is None
+    assert db.execute("SELECT invite FROM users WHERE id = ?", (alice.id,)).fetchone()[0] == code
+    accounts.delete_invite(db, accounts.show_invite(code))
+    assert accounts.list_invites(db) == []
+    with pytest.raises(accounts.AccountError):
+        accounts.create_invite(db, 0)
+
+
+def test_visitors_through_the_tunnel_need_an_invite_and_only_the_owner_makes_them(client):  # noqa: F811
+    client.cookies.clear()
+    remote = {"cf-connecting-ip": "203.0.113.9", "host": "buildrival.com"}
+    form = client.get("/register?invite=abcd-efgh", headers=remote)
+    assert 'name="invite"' in form.text and 'value="ABCD-EFGH"' in form.text
+    # On this PC itself the field is not shown.
+    assert 'name="invite"' not in client.get("/register").text
+    refused = client.post("/register", data={"username": "stranger", "password": "longenough", "confirm": "longenough"},
+                          headers=remote, follow_redirects=False)
+    assert refused.status_code == 400 and "invite code" in refused.text
+
+    # The local owner makes an invite from the Account page; a post from another site is refused.
+    assert client.post("/account/invites", data={"uses": "1"}, headers={"origin": "https://evil.example"},
+                       follow_redirects=False).status_code == 403
+    made = client.post("/account/invites", data={"uses": "1"}, headers={"origin": "http://testserver"}, follow_redirects=False)
+    assert made.status_code == 303
+    with connect(web.DB_FILE) as db:
+        [invite] = accounts.list_invites(db)
+    page = client.get("/account").text
+    assert "Invite friends" in page and accounts.show_invite(invite["code"]) in page
+    assert f"https://buildrival.com/register?invite={accounts.show_invite(invite['code'])}" in page
+
+    friend = TestClient(web.app)
+    joined = friend.post("/register", data={"username": "friend", "password": "longenough", "confirm": "longenough",
+                                            "invite": invite["code"], "next": "/me"}, headers=remote, follow_redirects=False)
+    assert joined.status_code == 303
+    # A signed-in friend neither sees nor makes invites.
+    assert "Invite friends" not in friend.get("/account", headers=remote).text
+    assert friend.post("/account/invites", data={"uses": "5"}, headers=remote, follow_redirects=False).status_code == 403
+    assert "friend" in client.get("/account").text   # listed under "Joined with it"
+    again = TestClient(web.app).post("/register", data={"username": "second", "password": "longenough", "confirm": "longenough",
+                                                        "invite": invite["code"]}, headers=remote, follow_redirects=False)
+    assert again.status_code == 400 and "used up" in again.text
+
+    assert client.post("/account/invites/delete", data={"code": invite["code"]}, follow_redirects=False).status_code == 303
+    with connect(web.DB_FILE) as db:
+        assert accounts.list_invites(db) == []

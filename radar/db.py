@@ -286,6 +286,33 @@ CREATE TABLE unique_icons (
     name TEXT PRIMARY KEY, path TEXT NOT NULL
 );
 """,
+    """
+-- The trade site's numbers for unique and corruption modifiers. They live apart from trade_codes
+-- so those extra wordings cannot change which number an ordinary item's modifier uses.
+CREATE TABLE special_trade_codes (
+    version TEXT NOT NULL REFERENCES game_versions ON DELETE CASCADE,
+    mod_id TEXT NOT NULL, line TEXT NOT NULL, code INTEGER NOT NULL,
+    PRIMARY KEY (version, mod_id, line)
+);
+CREATE INDEX special_trade_codes_by_line ON special_trade_codes (version, line);
+-- Which sets of numbers have been filled for a game version; an older database rebuilds them once.
+CREATE TABLE trade_code_sources (
+    version TEXT NOT NULL REFERENCES game_versions ON DELETE CASCADE,
+    source TEXT NOT NULL,
+    PRIMARY KEY (version, source)
+);
+""",
+    """
+-- Invite codes. Registering from outside this PC needs one; the owner makes them on the Account page.
+-- uses_left counts down to 0; a used-up code stays listed so the owner sees who joined with it.
+CREATE TABLE invites (
+    code TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL,
+    uses_left INTEGER NOT NULL
+);
+-- The invite each account registered with; empty for accounts made on this PC or before invites.
+ALTER TABLE users ADD COLUMN invite TEXT;
+""",
 ]
 
 

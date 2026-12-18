@@ -79,6 +79,24 @@ def _is_local_request(request: Request) -> bool:
     return client in ("127.0.0.1", "::1", "localhost", "testclient")
 
 
+def _needs_invite(request: Request) -> bool:
+    """Registering through a tunnel or proxy needs an invite code; on this PC itself it does not."""
+    return not _is_local_request(request)
+
+
+def _same_origin(request: Request) -> bool:
+    """A form post from one of this site's own pages. Browsers send Origin with every POST, so a page on
+    another site cannot make the local owner (who needs no cookie on this PC) create or delete invites."""
+    origin = request.headers.get("origin")
+    if origin is None:
+        return True
+    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip().lower()
+    return bool(host) and urlsplit(origin).netloc.lower() == host
+
+
+PUBLIC_URL = os.environ.get("BUILDRIVAL_URL", "https://buildrival.com").rstrip("/")
+
+
 @dataclass(frozen=True)
 class UserSpace:
     """The folders one signed-in account may read and write."""
@@ -199,7 +217,8 @@ body.auth-login { color-scheme: light; --plane: #f0f2ef; --surface: rgba(252,252
 """
 
 
-def _auth_html(mode: str, next_url: str = "/", error: str = "", username: str = "", local: bool = False, notice: str = "") -> str:
+def _auth_html(mode: str, next_url: str = "/", error: str = "", username: str = "", local: bool = False, notice: str = "",
+               invite: str = "", need_invite: bool = False) -> str:
     """The sign-in and registration pages. Their styling is inline so they still look right before a session exists."""
     login = mode == "login"
     title = "Sign in" if login else "Create your account"
@@ -226,10 +245,20 @@ def _auth_html(mode: str, next_url: str = "/", error: str = "", username: str = 
   <p class="alt">New here? <a href="/register?next={register_next}">Create an account</a></p>"""
     else:
         local_html = ""
-        fields = f"""
+        invite_html = ""
+        if need_invite:
+            focus = "" if invite else " autofocus"
+            invite_html = f"""
+  <div class="field">
+    <label for="invite">Invite code</label>
+    <input id="invite" name="invite" type="text" value="{html.escape(invite, quote=True)}" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" required{focus}>
+    <p class="hint">Accounts here are by invite for now. Ask the person who sent you the link for a code.</p>
+  </div>"""
+        name_focus = " autofocus" if not need_invite or invite else ""
+        fields = f"""{invite_html}
   <div class="field">
     <label for="username">Username</label>
-    <input id="username" name="username" type="text" value="{safe_name}" minlength="3" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9_.\\-]{{2,31}}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+    <input id="username" name="username" type="text" value="{safe_name}" minlength="3" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9_.\\-]{{2,31}}" autocomplete="username" autocapitalize="none" spellcheck="false" required{name_focus}>
     <p class="hint">3–32 characters: letters, numbers, dots, dashes or underscores.</p>
   </div>
   <div class="field">
@@ -276,13 +305,14 @@ def _auth_html(mode: str, next_url: str = "/", error: str = "", username: str = 
 </html>"""
 
 
-def _account_html(account: accounts.Account, signed_in: bool, shared: bool) -> str:
+def _account_html(account: accounts.Account, signed_in: bool, shared: bool, invites: list[dict] | None = None) -> str:
     name = "Owner (host)" if account.owner else account.username
     intro = ("The original data files belong to the host account: its characters, build profiles, snapshots and drafts stay here."
              if account.owner else "Your characters, build profiles, snapshots and extension token belong only to this account.")
     shared_line = ("Build guides, item prices and published builds are shared by everyone." if shared
-                   else "Sharing is off on this local copy. Run share.bat to invite people to register their own accounts.")
+                   else f"Friends use {urlsplit(PUBLIC_URL).netloc} and need an invite code from the card below to create their own accounts.")
     signout = ('<form method="post" action="/logout"><button class="secondary" type="submit">Sign out</button></form>' if signed_in else "")
+    invites_html = _invites_html(invites) if account.owner and invites is not None else ""
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -298,6 +328,18 @@ def _account_html(account: accounts.Account, signed_in: bool, shared: bool) -> s
 .split {{ display: flex; gap: 8px; }}
 .split > * {{ flex: 1; }}
 body.has-rail {{ display: block; }}
+#invites {{ margin-top: 16px; }}
+#invites h2 {{ margin: 0 0 6px; font-size: 17px; }}
+.invite-make {{ margin-top: 14px; align-items: stretch; }}
+.invite-make select {{ padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }}
+.invite-make button {{ margin-top: 0; }}
+ul.invites {{ list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 10px; }}
+li.invite {{ padding: 12px; border: 1px solid var(--border); border-radius: 10px; }}
+li.invite.spent {{ opacity: .6; }}
+.invite-head {{ display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }}
+.invite-head code {{ font-size: 17px; font-weight: 650; letter-spacing: .06em; }}
+li.invite .split {{ margin-top: 10px; }}
+li.invite button {{ margin-top: 0; padding: 8px 10px; font-size: 13px; }}
 body.has-rail main {{ max-width: 468px; margin: 40px auto 56px; padding: 0 24px; }}
 @media (max-width: 760px) {{ body.has-rail main {{ margin: 28px auto 42px; padding: 0 18px; }} }}
 </style>
@@ -320,9 +362,58 @@ body.has-rail main {{ max-width: 468px; margin: 40px auto 56px; padding: 0 24px;
     <p class="hint">The extension zip is pre-configured for this account, so it can save characters and builds tables to your own collection. Reload it in chrome://extensions after replacing an older copy.</p>
     {signout}
   </section>
+  {invites_html}
 </main>
 </body>
 </html>"""
+
+
+def _invites_html(invites: list[dict]) -> str:
+    """The owner's card for making, copying and stopping invite codes."""
+    rows = []
+    for item in invites:
+        code = item["code"]
+        shown = html.escape(accounts.show_invite(code))
+        link = html.escape(f"{PUBLIC_URL}/register?invite={accounts.show_invite(code)}", quote=True)
+        left = item["uses_left"]
+        state = "used up" if left <= 0 else ("1 use left" if left == 1 else f"{left} uses left")
+        who = ", ".join(html.escape(name) for name in item["used_by"])
+        joined = f'<p class="hint">Joined with it: {who}</p>' if who else ""
+        copy = (f'<button type="button" class="secondary copy" data-link="{link}">Copy link</button>' if left > 0 else "")
+        rows.append(f"""
+      <li class="invite{' spent' if left <= 0 else ''}">
+        <div class="invite-head"><code>{shown}</code><span class="hint">{state}</span></div>
+        {joined}
+        <div class="split">
+          {copy}
+          <form method="post" action="/account/invites/delete"><input type="hidden" name="code" value="{html.escape(code, quote=True)}"><button class="secondary" type="submit">{'Remove' if left <= 0 else 'Stop this code'}</button></form>
+        </div>
+      </li>""")
+    listing = f'<ul class="invites">{"".join(rows)}</ul>' if rows else '<p class="hint">No invite codes yet.</p>'
+    return f"""
+  <section class="card" id="invites">
+    <h2>Invite friends</h2>
+    <p class="lead">Creating an account on {html.escape(urlsplit(PUBLIC_URL).netloc)} needs an invite code. Send a friend the link; the code is already filled in.</p>
+    <form method="post" action="/account/invites" class="split invite-make">
+      <select name="uses" aria-label="How many people can use it">
+        <option value="1">For 1 person</option>
+        <option value="5">For 5 people</option>
+        <option value="20">For 20 people</option>
+      </select>
+      <button type="submit">Make an invite</button>
+    </form>
+    {listing}
+  </section>
+  <script>
+  document.querySelectorAll("button.copy").forEach(function (button) {{
+    button.addEventListener("click", function () {{
+      navigator.clipboard.writeText(button.dataset.link).then(function () {{
+        button.textContent = "Copied";
+        setTimeout(function () {{ button.textContent = "Copy link"; }}, 1500);
+      }});
+    }});
+  }});
+  </script>"""
 
 
 @app.middleware("http")
@@ -395,12 +486,14 @@ async def login_submit(request: Request) -> Response:
 
 
 @app.get("/register", include_in_schema=False)
-def register_page(request: Request, next: str = "/me") -> Response:
+def register_page(request: Request, next: str = "/me", invite: str = "") -> Response:
     next_url = _safe_next(next)
     if getattr(request.state, "signed_in", False):
         return RedirectResponse(next_url, status_code=303)
     local = not access_password() and _is_local_request(request)
-    return HTMLResponse(_auth_html("register", next_url, local=local), headers={"Cache-Control": "no-store"})
+    shown = accounts.show_invite(accounts.invite_key(invite))
+    return HTMLResponse(_auth_html("register", next_url, local=local, invite=shown, need_invite=_needs_invite(request)),
+                        headers={"Cache-Control": "no-store"})
 
 
 @app.post("/register", include_in_schema=False)
@@ -409,17 +502,20 @@ async def register_submit(request: Request) -> Response:
     username = (body.get("username") or [""])[0]
     password = (body.get("password") or [""])[0]
     confirm = (body.get("confirm") or [""])[0]
+    invite = (body.get("invite") or [""])[0][:64]
     next_url = _safe_next((body.get("next") or ["/me"])[0])
+    need_invite = _needs_invite(request)
     try:
         with closing(database.connect(DB_FILE)) as db:
-            created = accounts.register(db, username, password, confirm)
+            created = accounts.register(db, username, password, confirm, invite=invite, need_invite=need_invite)
             old = request.cookies.get(_COOKIE, "")
             if old:
                 accounts.revoke_session(db, old)
             token = accounts.create_session(db, created.id)
     except accounts.AccountError as error:
         local = not access_password() and _is_local_request(request)
-        return HTMLResponse(_auth_html("register", next_url, str(error), username=username, local=local), status_code=400, headers={"Cache-Control": "no-store"})
+        return HTMLResponse(_auth_html("register", next_url, str(error), username=username, local=local, invite=invite, need_invite=need_invite),
+                            status_code=400, headers={"Cache-Control": "no-store"})
     response = RedirectResponse(next_url, status_code=303)
     _set_session_cookie(response, token, request)
     return response
@@ -428,8 +524,42 @@ async def register_submit(request: Request) -> Response:
 @app.get("/account", include_in_schema=False)
 def account_page(request: Request) -> Response:
     shared = bool(access_password()) or not _is_local_request(request)
-    return HTMLResponse(_account_html(account_of(request), getattr(request.state, "signed_in", False), shared),
+    account = account_of(request)
+    invites = None
+    if account.owner:
+        with closing(database.connect(DB_FILE)) as db:
+            invites = accounts.list_invites(db)
+    return HTMLResponse(_account_html(account, getattr(request.state, "signed_in", False), shared, invites),
                         headers={"Cache-Control": "no-store"})
+
+
+def _owner_form(request: Request) -> None:
+    if not account_of(request).owner:
+        raise HTTPException(403, "Only the owner can manage invites")
+    if not _same_origin(request):
+        raise HTTPException(403, "This form must be sent from this site")
+
+
+@app.post("/account/invites", include_in_schema=False)
+async def make_invite(request: Request) -> Response:
+    _owner_form(request)
+    body = parse_qs((await request.body()).decode("utf-8", errors="ignore"))
+    try:
+        uses = int((body.get("uses") or ["1"])[0])
+        with closing(database.connect(DB_FILE)) as db:
+            accounts.create_invite(db, uses)
+    except (ValueError, accounts.AccountError):
+        raise HTTPException(400, "Choose how many people can use the invite") from None
+    return RedirectResponse("/account#invites", status_code=303)
+
+
+@app.post("/account/invites/delete", include_in_schema=False)
+async def stop_invite(request: Request) -> Response:
+    _owner_form(request)
+    body = parse_qs((await request.body()).decode("utf-8", errors="ignore"))
+    with closing(database.connect(DB_FILE)) as db:
+        accounts.delete_invite(db, (body.get("code") or [""])[0])
+    return RedirectResponse("/account#invites", status_code=303)
 
 
 @app.post("/logout", include_in_schema=False)
@@ -999,7 +1129,11 @@ class Planned(BaseModel):
     share: Literal[50, 80, 100]
     level: int | None = Field(None, ge=1, le=120)
     base: str = Field(max_length=100)
+    unique: str = Field("", max_length=100)
     only_base: bool = False
+    corrupted: bool | None = None
+    quality: int | None = Field(None, ge=0, le=100)
+    open_sockets: int | None = Field(None, ge=0, le=12)
     dps: float | None = Field(None, ge=0, le=50000)
     pdps: float | None = Field(None, ge=0, le=50000)
     ar: float | None = Field(None, ge=0, le=50000)
@@ -1016,7 +1150,8 @@ def plan(wanted: Planned) -> dict:
         try:
             return gear.plan(for_gear_level(asked, wanted.level, 0), wanted.share, wanted.base, wanted.only_base,
                              [([(one.lines, one.base) for one in (mod, *mod.alternatives)], mod.must) for mod in wanted.mods],
-                             dps=wanted.dps, pdps=wanted.pdps, ar=wanted.ar, ev=wanted.ev, es=wanted.es, block=wanted.block)
+                             dps=wanted.dps, pdps=wanted.pdps, ar=wanted.ar, ev=wanted.ev, es=wanted.es, block=wanted.block,
+                             unique=wanted.unique, corrupted=wanted.corrupted, quality=wanted.quality, open_sockets=wanted.open_sockets)
         except KeyError:
             raise HTTPException(404, "No gear base has that name") from None
 
