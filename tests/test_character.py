@@ -590,7 +590,7 @@ def test_socketed_runes_soul_cores_and_weapon_jewels_are_read_and_shown(client):
         # What the cards print: levels from the item itself, and a unique's modifiers by where they come from
         rare, _, unique = (row["items"][0] for row in compared)
         assert (rare["item_level"], rare["needs_level"], rare["flags"], rare["parts"]) == (57, 56, [], None)
-        assert unique["flags"] == ["Corrupted"] and unique["parts"] == {"added": ["+10% to Fire Resistance"], "base": [], "own": ["294% increased Evasion Rating"]}
+        assert unique["flags"] == ["Corrupted"] and unique["parts"] == {"added": ["+10% to Fire Resistance"], "base": [], "own": ["294% increased Evasion Rating"], "corrupted": []}
 
 
 def test_a_unique_marks_only_what_the_trade_site_can_search_for():
@@ -603,9 +603,53 @@ def test_a_unique_marks_only_what_the_trade_site_can_search_for():
     one = character.Character(level=98, class_name="Shadow", ascendancy="Infiltrator", main=[], sets={}, gear={"Weapon 1": item})
     with web.closing(web.database.connect(web.DB_FILE)) as db:
         shown = gear.compare(web.subject(db, with_filter=False), [one], ("Weapon 1",))[0]["items"][0]
-    assert shown["plannable"] == ["Adds 34 to 40 Fire Damage", "Adds 194 to 479 Fire Damage", "17% increased Attack Speed"]
-    assert "Bow Attacks fire an additional Arrow" not in shown["plannable"]
-    assert "Avatar of Fire" not in shown["plannable"]
+    assert shown["plannable"] == ["Adds 34 to 40 Fire Damage", "Bow Attacks fire an additional Arrow", "Adds 194 to 479 Fire Damage", "17% increased Attack Speed", "Avatar of Fire"]
+    assert "Grants Skill: Level 20 Blazing Vortex" not in shown["plannable"]
+
+
+def test_constricting_command_highlights_its_key_and_valuable_corrupted_mods(client):  # noqa: F811
+    item = character._item(
+        "Rarity: UNIQUE\nConstricting Command\nTest Sword\nImplicits: 3\n"
+        "{enchant}15% increased Area of Effect\n{enchant}+27 to Spirit\n"
+        "{enchant}{rune}Bonded: 50% reduced Slowing Potency of Debuffs on You\n"
+        "+116 to maximum Life\n+11 to all Attributes\n9.7 Life Regeneration per second\n"
+        "Require 4 fewer enemies to be Surrounded\nCorrupted"
+    )
+    assert (item.enchanted, item.added, item.own[-1]) == (
+        ["15% increased Area of Effect", "+27 to Spirit"],
+        ["15% increased Area of Effect", "+27 to Spirit", "Bonded: 50% reduced Slowing Potency of Debuffs on You"], "Corrupted",
+    )
+    with web.closing(web.database.connect(web.DB_FILE)) as db:
+        version = db.execute("SELECT version FROM game_versions LIMIT 1").fetchone()[0]
+        with db:
+            db.executemany("INSERT OR REPLACE INTO special_trade_codes VALUES (?, ?, ?, ?)", [
+                (version, "UniqueLessEnemies", "require # fewer enemies to be surrounded", 2267564181),
+                (version, "CorruptionArea", "#% increased area of effect", 280731498),
+                (version, "CorruptionSpirit", "# to spirit", 3981240776),
+            ])
+        asked = web.subject(db, with_filter=False)
+        shown = gear._shown(asked, item, lambda pool: trade.codes(db, asked.version, pool))
+    assert shown["parts"]["corrupted"] == ["15% increased Area of Effect", "+27 to Spirit"]
+    assert shown["parts"]["added"] == ["Bonded: 50% reduced Slowing Potency of Debuffs on You"]
+    assert "15% increased Area of Effect" not in shown["parts"]["added"]
+    assert shown["highlights"]["Require 4 fewer enemies to be Surrounded"]["value"] == "key"
+    assert {line: note["value"] for line, note in shown["highlights"].items() if note["value"] == "good"} == {
+        "15% increased Area of Effect": "good", "+27 to Spirit": "good"}
+    assert "Bonded: 50% reduced Slowing Potency of Debuffs on You" not in shown["highlights"]
+    assert {"Require 4 fewer enemies to be Surrounded", "15% increased Area of Effect", "+27 to Spirit"} <= set(shown["plannable"])
+
+
+def test_an_anointed_amulet_line_carries_its_recipe_in_the_comparison(client):  # noqa: F811
+    item = character.Item("RARE", "Test Amulet", "Test Sword", ["Allocates Killer Instinct"],
+                          added=["Allocates Killer Instinct"], made=[("Allocates Killer Instinct", "enchant")])
+    with web.closing(web.database.connect(web.DB_FILE)) as db:
+        asked = web.subject(db, with_filter=False)
+        shown = gear._shown(asked, item, lambda pool: {})
+    assert list(shown["anoints"]) == ["Allocates Killer Instinct"]
+    detail = shown["anoints"]["Allocates Killer Instinct"]
+    assert detail["name"] == "Killer Instinct" and detail["searchable"]
+    assert [step["name"] for step in detail["recipes"][0]["emotions"]] == [
+        "Diluted Liquid Greed", "Liquid Paranoia", "Diluted Liquid Greed"]
 
 
 def test_jewels_in_the_passive_tree_are_read_from_the_tree_in_use():

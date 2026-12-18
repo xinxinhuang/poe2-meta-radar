@@ -68,6 +68,40 @@ def test_characters_have_quick_delete_with_top_undo_and_redo(client):  # noqa: F
     assert "beforeunload" not in html and "confirm(" not in html.split("async function quickDelete", 1)[1].split("function drawPick", 1)[0]
 
 
+def test_gear_search_keeps_the_useful_note_and_drops_the_extra_controls(client):  # noqa: F811
+    html = client.get("/me").text
+    # The level presets, per-player anchor and long "how the search works" tips are gone.
+    for gone in (
+        "Max level:", "Searching up to level", "Or anchor to one compared player", "function levelSwitch",
+        "function anchor(", "Custom fixed floor", "Covered by ${meta.short} baseline", "as strong", "always with",
+        "taken-out\" }, el(\"h4\"", "button.poe-dps",
+    ):
+        assert gone not in html
+    # The useful caveat remains, a removed modifier can still be restored, and the baseline is one short line.
+    for kept in (
+        "Not searched for: ${unsupported}", "Removed (${plan.out.length})", "Use ${state.like}% of the median",
+        "Already counted in the ${meta.label} minimum", "${refInfo.fromOthers ? \"others'\" : \"your\"} median: ",
+        'className: "poe-dps"', "function uniqueGuide", "function itemFilters", "Corrupted modifiers", "Selected modifiers",
+        "20%+ quality", "1+ open socket",
+    ):
+        assert kept in html
+    # Pressing a DPS or defence figure no longer silently anchors the search to that player.
+    assert 'className: "poe-dps", type: "button"' not in html
+
+
+def test_gear_uses_a_paper_doll_loadout_with_zoom_and_anoint_recipes(client):  # noqa: F811
+    html = client.get("/me").text
+    for marker in ("function drawLoadout", "function chooseSlot", "function anointGuide", 'className: "loadout"', 'className: "slot doll-slot"',
+                   "Weapon 1 Set 3", "prefers-reduced-motion", "transform: scale(1.8)", "transform: scale(1.5)", 'className: "loadout-focus"',
+                   'className: "focus-art-wrap"', 'className: "focus-name"',
+                   "transition: transform .2s", "anoint.searchable", "mod.anoint.recipes[0].emotions",
+                   "Two notables share this name; both recipes are shown."):
+        assert marker in html
+    assert "page-next" not in html and "page-prev" not in html and "rotateY(" not in html
+    assert "transform: scale(1.08)" not in html and "transform: scale(1.15)" not in html and "transform: scale(2)" not in html and "transform: scale(2.5)" not in html
+    assert 'className: "chip slot"' not in html
+
+
 def test_class_picker_uses_large_base_class_portraits_with_hover_ascendancies(client):  # noqa: F811
     html = client.get("/builds").text
     assert "class-card" in html and "class-portrait" in html and "class-asc-panel" in html and "class-asc-bg" in html

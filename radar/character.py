@@ -57,6 +57,7 @@ class Item:
     made: list[tuple[str, str]] = field(default_factory=list)    # those it was found or made with, and Path of Building's mark for how
     built_in: list[str] = field(default_factory=list)            # what its base always has
     added: list[str] = field(default_factory=list)               # runes and enchantments
+    enchanted: list[str] = field(default_factory=list)           # enchantments not bound to a rune socket (often corruption)
     sockets: list[Socketed] = field(default_factory=list)
     quality: int = 0
     base_id: str = ""    # Path of Building's internal base id, when the export names it
@@ -176,6 +177,8 @@ def _item(text: str) -> Item:
         item.lines.append(text)
         if {"enchant", "rune"} & set(marks):
             item.added.append(text)
+            if "enchant" in marks and "rune" not in marks:
+                item.enchanted.append(text)
         elif at < int(built_in or 0):
             item.built_in.append(text)
         else:

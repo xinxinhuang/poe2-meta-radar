@@ -10,7 +10,7 @@ from collections.abc import Callable
 from functools import cache
 from typing import TYPE_CHECKING
 
-from . import art, modifiers, trade, view
+from . import anoints, art, modifiers, trade, unique_values, view
 
 if TYPE_CHECKING:
     from .character import Character, Item
@@ -419,7 +419,8 @@ def similar(s: view.Subject, item: Item, codes: Callable[[str | None], dict[str,
     def_keys = {k for k in ("ar", "ev", "es", "block") if defence and defence.get(k, 0) > 0} if use_def else set()
     omitted = WEAPON_DAMAGE_LINES if use_dps else _covered_defence_lines(def_keys) if use_def else set()
     own_lines = [line for line in item.own if trade.family(line) not in omitted] if omitted else item.own
-    mods = trade.wanted(own_lines, codes(base["pool"]))
+    known = codes(base["pool"])
+    mods = trade.wanted(own_lines, known, unique_values.inverted_codes(known))
     dps = weapon["dps"] if use_dps else None
     pdps = weapon["pdps"] if use_dps and not weapon["edps"] else None
     eq_def = {k: defence[k] for k in def_keys} if use_def else {}
@@ -452,13 +453,21 @@ def _shown(s: view.Subject, item: Item | None, codes: Callable, base=None, by_id
     defence = None if weapon else defence_stats(s, item, base)
     flask = None if (weapon or defence) else flask_stats(s, item, base)
     summary = _accessory_summary(item, item_class) if not weapon and not flask else []
-    parts = {"added": item.added, "base": item.built_in, "own": [line for line in item.own if line not in modifiers.FLAGS]} if unique else None
+    # Enchantments not attached to a rune socket are corruption enchantments on a corrupted item. Keep them out of the rune
+    # section so the card can name them for what they are. The guide is curated separately from the game facts.
+    corrupted_lines = list(dict.fromkeys(item.enchanted)) if unique and "Corrupted" in item.lines else []
+    parts = {"added": [line for line in item.added if line not in corrupted_lines], "base": item.built_in,
+             "own": [line for line in item.own if line not in modifiers.FLAGS], "corrupted": corrupted_lines} if unique else None
+    intrinsic = [line for name, lines in (parts or {}).items() if name != "corrupted" for line in lines]
+    notes = unique_values.highlights(item.name, intrinsic) if unique else {}
+    notes |= unique_values.corrupted_highlights(corrupted_lines)
     # A unique's own lines are not modifiers of a rare, but some of them are still wordings the trade site can search for.
-    # Mark those so they can be dragged into a rare-item plan; the rest would only be "not searched for".
+    # Mark those so they can be selected; the rest would only be "not searched for".
     plannable = list(dict.fromkeys(
         line for lines in (parts or {}).values() for line in lines
-        if base and trade.wanted([line], codes(base["pool"]))
+        if base and (trade.wanted([line], codes(base["pool"])) or anoints.searchable(line))
     )) if unique else []
+    anointed = anoints.details(item.added)
     return {"name": item.name, "base": item.base if item.base != item.name else "", "rarity": item.rarity.title(),
             "kind": "unique" if unique else "base", "url": view._url(s, found.path) if found else None,
             "weapon": weapon, "defence": defence, "flask": flask, "summary": summary,
@@ -469,7 +478,7 @@ def _shown(s: view.Subject, item: Item | None, codes: Callable, base=None, by_id
             "item_level": item.item_level, "needs_level": item.needs_level or None,
             "flags": [line for line in item.lines if line in modifiers.FLAGS],
             # A unique's modifiers are only here. Those of any other item are rows of their own.
-            "parts": parts, "plannable": plannable}
+            "parts": parts, "plannable": plannable, "highlights": notes, "anoints": anointed}
 
 
 def _amount(lines: list[str]) -> str:
@@ -546,7 +555,8 @@ def compare(s: view.Subject, people: list[Character], slots: tuple[str, ...]) ->
 
 def plan(s: view.Subject, share: int, base: str, only_base: bool, mods: list[tuple[list[tuple[list[str], str]], bool]],
          *, dps: float | None = None, pdps: float | None = None,
-         ar: float | None = None, ev: float | None = None, es: float | None = None, block: float | None = None) -> dict:
+         ar: float | None = None, ev: float | None = None, es: float | None = None, block: float | None = None,
+         unique: str = "", corrupted: bool | None = None, quality: int | None = None, open_sockets: int | None = None) -> dict:
     """The search for an item someone put together. Each place on it has one modifier, or several when any of them will do, and whether the
     item must have it. A modifier is its lines and the base it was seen on, which settles what its wording means. The item needs this
     share of the places, and always those with a choice. When a weapon DPS or armour defence baseline is set, local rolls covered by that
@@ -559,6 +569,7 @@ def plan(s: view.Subject, share: int, base: str, only_base: bool, mods: list[tup
         return row, trade.codes(s.db, s.version, row["pool"])
 
     row, _ = named(base)
+    inverted = unique_values.inverted_codes(trade.codes(s.db, s.version, row["pool"]))
     has_dps = bool((dps and dps > 0) or (pdps and pdps > 0))
     active_def = {k for k, v in (("ar", ar), ("ev", ev), ("es", es), ("block", block)) if v and v > 0}
     covered = (WEAPON_DAMAGE_LINES if has_dps else set()) | _covered_defence_lines(active_def)
@@ -571,7 +582,8 @@ def plan(s: view.Subject, share: int, base: str, only_base: bool, mods: list[tup
         for lines, seen_on in choices:
             kept = [line for line in lines if not (covered and not needed and len(choices) == 1 and trade.family(line) in covered)]
             by_dps += [line for line in lines if line not in kept]
-            searched = [trade.wanted([line], named(seen_on or base)[1]) for line in kept]
+            anointed = anoints.trade_stats(kept)
+            searched = [trade.wanted([line], named(seen_on or base)[1], inverted, anointed) for line in kept]
             left_out += [line for line, mod in zip(kept, searched) if not mod]
             if any(searched):
                 known.append([one for mod in searched for one in mod])
@@ -579,12 +591,14 @@ def plan(s: view.Subject, share: int, base: str, only_base: bool, mods: list[tup
             either.append(known)
         elif known:
             found += known[0]
-            must |= {mod.code for mod in known[0] if needed}
+            must |= {mod.stat or mod.code for mod in known[0] if needed}
     wanted, exact = trade.together(found), only_base or not kind
     cap = _own_level(s, row) if exact else s.reach
-    url = trade.planned(s.league, share, [mod for mod in wanted if mod.code in must], [mod for mod in wanted if mod.code not in must],
+    unique = unique.strip()
+    url = trade.planned(s.league, share, [mod for mod in wanted if (mod.stat or mod.code) in must], [mod for mod in wanted if (mod.stat or mod.code) not in must],
                         cap, either=either, dps=dps, pdps=pdps, ar=ar, ev=ev, es=es, block=block,
-                        **({"base": row["name"]} if exact else {"item_class": kind}))
+                        **({"base": row["name"]} if exact or unique else {"item_class": kind}),
+                        name=unique, corrupted=corrupted, quality=quality, open_sockets=open_sockets)
     return {"url": url, "mods": len(wanted) + len(either), "needs": max(len(must) + len(either), trade.needed(share, len(wanted) + len(either))),
             "left_out": left_out, "by_dps": by_dps, "dps": dps, "pdps": pdps, "ar": ar, "ev": ev, "es": es, "block": block,
             "only": row["name"] if exact else "", "needs_level": _beyond(s, row) if exact else None, "max_level": cap}

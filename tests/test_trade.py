@@ -101,3 +101,45 @@ def test_something_similar_is_searched_by_share():
     same = opened(trade.similar("L", 100, mods, base="Gold Ring"))[1]["query"]
     assert same["type"] == "Gold Ring" and same["stats"][0]["value"]["min"] == 3 and same["stats"][0]["filters"][0]["value"]["min"] == 101
     assert opened(trade.similar("L", 80, [], name="Mageblood", base="Utility Belt"))[1]["query"]["stats"] == [{"type": "and", "filters": []}]
+
+
+def test_unique_and_corruption_codes_stay_out_of_the_ordinary_table():
+    class Site:
+        asked = []
+
+        def fetch(self, source, path=""):
+            self.asked.append(path)
+            return json.dumps([{"English": [], "ids": ["offset"]}]).encode()
+
+    db = connect(":memory:")
+    db.execute("INSERT INTO game_versions VALUES ('1', 'now')")
+    for mod_id, generation, text, stat in (
+        ("Key", "unique", "Require (4-2) fewer enemies", "offset"),
+        ("Spirit", "corrupted", "+(20-30) to Spirit", "spirit"),
+        ("Odd", "unique", "(1-2) Shared wording", "other"),
+        ("Odd2", "corrupted", "(1-2) Shared wording", "another"),
+    ):
+        db.execute("INSERT INTO mods VALUES ('1', ?, '', 'item', ?, 'F', 1, ?, ?)", (mod_id, generation, text, json.dumps([{"id": stat}])))
+    trade.update(Site(), db, "1")
+    trade.update(Site(), db, "1")
+    assert Site.asked == ["stat_translations/stat_descriptions.min.json"]
+    assert db.execute("SELECT COUNT(*) FROM trade_codes").fetchone()[0] == 0
+    known = trade.codes(db, "1", "helmet")
+    assert known["require # fewer enemies"] == trade.code(["offset"])
+    assert known["# to spirit"] == trade.code(["spirit"])
+    assert "#% shared wording" not in known
+
+
+def test_a_unique_plan_can_be_pinned_and_filtered_by_corruption_quality_and_open_sockets():
+    wanted = [trade.Wanted(2267564181, 4, inverted=True)]
+    url = trade.planned("L", 80, [], wanted, 75, name="Constricting Command", base="Viper Cap",
+                        corrupted=True, quality=20, open_sockets=1)
+    query = opened(url)[1]["query"]
+    assert query["name"] == "Constricting Command" and query["type"] == "Viper Cap"
+    assert query["stats"][1]["filters"] == [{"id": "explicit.stat_2267564181", "value": {"max": -3.2}}]
+    assert query["filters"]["misc_filters"]["filters"]["corrupted"] == {"option": "true"}
+    assert query["filters"]["type_filters"]["filters"]["quality"] == {"min": 20}
+    assert query["filters"]["equipment_filters"]["filters"]["rune_sockets"] == {"min": 1}
+    clean = opened(trade.planned("L", 100, [], [], 75, name="Constricting Command", base="Viper Cap", corrupted=False))[1]["query"]
+    assert clean["filters"] == {"misc_filters": {"filters": {"corrupted": {"option": "false"}}}, "req_filters": {"filters": {"lvl": {"max": 75}}}}
+    assert opened(trade.planned("L", 100, [], [], 75, name="Constricting Command", base="Viper Cap", quality=0, open_sockets=0))[1]["query"]["filters"] == {"req_filters": {"filters": {"lvl": {"max": 75}}}}

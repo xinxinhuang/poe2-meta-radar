@@ -1,0 +1,28 @@
+# Curated notes on which modifiers make a unique worth choosing.
+#
+# This is a small, editable guide, not a price calculation. Add an entry under
+# `uniques` (by the item's unique name) or under `corrupted` (any unique).
+# `match` uses the trade site's wording: every rolled number is "#".
+# `value` is "key" for the defining modifier, or "good" for a valuable extra.
+# Keep `label` short and `why` to one plain sentence the person can act on.
+uniques:
+  Constricting Command:
+    - match: "require # fewer enemies to be surrounded"
+      value: key
+      label: "Key modifier"
+      why: "Makes Surrounded bonuses much easier to turn on: you need fewer enemies nearby."
+      # The trade site stores this as a negative "additional enemies" value and
+      # prints it as "fewer enemies" on the item. A stronger roll is more negative.
+      inverted: true
+
+# Corruption enchantments that are worth paying extra for. Only lines that the
+# character export marks as enchantments (not runes) are checked against these.
+corrupted:
+  - match: "#% increased area of effect"
+    value: good
+    label: "Valuable corrupted mod"
+    why: "More area makes your skills easier to land and more likely to hit several enemies."
+  - match: "# to spirit"
+    value: good
+    label: "Valuable corrupted mod"
+    why: "More Spirit gives you room for more auras, heralds or other persistent skills."

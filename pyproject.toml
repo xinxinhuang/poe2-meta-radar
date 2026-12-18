@@ -15,7 +15,7 @@ build-backend = "setuptools.build_meta"
 packages = ["radar"]
 
 [tool.setuptools.package-data]
-radar = ["*.html", "*.js", "*.css"]
+radar = ["*.html", "*.js", "*.css", "*.yaml", "*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

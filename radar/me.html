@@ -164,11 +164,76 @@
   .gear { --hard: #7a3cc2; --hard-soft: #f1e8fb; --pop: #c99a2a; --prefix: #4d4dc9; --suffix: #0c7a72;
     --room: min(1720px, calc(100vw - 48px)); width: var(--room); margin-inline: calc((100% - var(--room)) / 2); }      /* wider than the rest of the page, so more cards fit side by side */
   @media (prefers-color-scheme: dark) { .gear { --hard: #c79bff; --hard-soft: #2c2140; --pop: #f2c14e; --prefix: #a3a3ff; --suffix: #6fcfc6; } }
-  .slots { margin-top: 12px; }
   .slot { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 5px; }
   .slot .art { width: 28px; height: 28px; border-width: 1px; border-radius: 50%; }
   .lacks { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--mark); color: var(--mark-ink); font-size: 12px; font-weight: 700; text-align: center; }
+
+  /* The loadout is a compact paper-doll map of the gear slots rather than two rows of pills. */
+  .loadout { position: relative; z-index: 0; max-width: 1160px; margin: 12px auto 0; padding: 11px 16px 12px; border: 1px solid var(--border); border-radius: 12px;
+    background: linear-gradient(135deg, var(--wash), transparent 65%); }
+  .loadout::before, .loadout::after { content: ""; position: absolute; z-index: -1; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); pointer-events: none; }
+  .loadout::before { inset: 4px 7px -5px; opacity: .7; transform: rotate(.35deg); }
+  .loadout::after { inset: 7px 14px -8px; opacity: .4; transform: rotate(-.35deg); }
+  .loadout-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 12px; margin-bottom: 8px; font-size: 12px; }
+  .loadout-head strong { font-size: 14px; font-weight: 650; }
+  .loadout-hint { color: var(--ink-2); }
+  .loadout-body { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; align-items: stretch; }
+  .loadout-focus { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; padding: 11px 12px 13px; border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border)); border-radius: 12px;
+    background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 68%), color-mix(in srgb, var(--accent) 7%, var(--surface));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 9%, transparent), 0 8px 20px color-mix(in srgb, var(--accent) 14%, transparent); text-align: center; }
+  .focus-kicker { color: color-mix(in srgb, var(--accent) 78%, var(--ink)); font-size: 10.5px; font-weight: 700; letter-spacing: .1em; line-height: 1.2; text-transform: uppercase; }
+  .focus-art-wrap { position: relative; display: grid; place-items: center; flex: none; margin: 8px 0 7px; }
+  .focus-art { width: 104px; height: 104px; border-width: 1px; border-color: color-mix(in srgb, var(--accent) 60%, #6e6a60); border-radius: 14px; color: #fff;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent), 0 9px 20px rgba(0,0,0,.28); }
+  .focus-count { position: absolute; top: -8px; right: -8px; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 999px; font-size: 12px; line-height: 26px; box-shadow: 0 0 0 3px var(--surface); }
+  .focus-name { max-width: 100%; font-size: 22px; font-weight: 700; line-height: 1.12; overflow-wrap: anywhere; }
+  .loadout-board { display: grid; grid-template-columns: minmax(222px, 1.16fr) minmax(112px, .62fr) minmax(238px, 1.18fr) minmax(166px, .86fr);
+    grid-template-areas: "weapons trinkets armour utility"; gap: 10px 18px; align-items: start; }
+  .doll-col { min-width: 0; }
+  .doll-weapons { grid-area: weapons; } .doll-trinkets { grid-area: trinkets; } .doll-armour { grid-area: armour; } .doll-utility { grid-area: utility; }
+  .doll-col > h3 { margin: 0 0 6px; color: var(--ink-2); font-size: 10.5px; font-weight: 700; letter-spacing: .09em; line-height: 1.2; text-transform: uppercase; }
+  .doll-weapon-set { display: flex; align-items: center; gap: 7px; }
+  .doll-weapon-set + .doll-weapon-set { margin-top: 5px; }
+  .set-number { display: inline-grid; place-items: center; flex: none; width: 21px; height: 21px; border: 1px solid var(--you-line); border-radius: 50%;
+    background: color-mix(in srgb, var(--you) 25%, var(--surface)); color: var(--you-ink); font-size: 11px; font-weight: 700; }
+  .doll-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); flex: 1; gap: 5px; min-width: 0; }
+  .slot.doll-slot { position: relative; display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 7px 4px 4px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; line-height: 1.15; text-align: left; cursor: pointer; transform: scale(1); transform-origin: center;
+    transition: transform .2s cubic-bezier(.2,.75,.25,1), border-color .2s, box-shadow .2s, background .2s; }
+  @media (hover: hover) {
+    .doll-slot:hover { z-index: 6; transform: scale(1.8); border-color: var(--line); background: var(--wash); box-shadow: 0 6px 14px rgba(0,0,0,.22); }
+  }
+  .doll-slot[aria-pressed="true"] { z-index: 5; transform: scale(1.5); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 17%, var(--surface));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent), 0 8px 18px color-mix(in srgb, var(--accent) 24%, transparent); }
+  .doll-slot[aria-pressed="true"] b { font-weight: 700; }
+  /* The enlarged selected tile is a preview: pointer input falls through it to the real tiles underneath. */
+  .doll-slot[aria-pressed="true"] { pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { .slot.doll-slot { transition: none; } }
+  .doll-slot .art { flex: none; width: 29px; height: 29px; border-width: 1px; border-radius: 7px; }
+  .doll-slot b { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .doll-weapons .doll-slot { gap: 5px; padding-right: 4px; }
+  .doll-weapons .doll-slot .art { width: 27px; height: 27px; }
+  .doll-slot .lacks { position: absolute; top: -5px; right: -5px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; font-size: 10px; line-height: 17px; box-shadow: 0 0 0 2px var(--surface); pointer-events: none; }
+  .doll-trinkets .doll-slot, .doll-armour .doll-slot, .doll-utility .doll-slot, .doll-more .doll-slot { flex-direction: column; justify-content: center; gap: 1px; min-height: 48px; padding: 4px 3px 5px; text-align: center; }
+  .doll-trinkets .doll-slot b, .doll-armour .doll-slot b, .doll-utility .doll-slot b, .doll-more .doll-slot b { max-width: 100%; font-size: 10.5px; line-height: 1.05; overflow: visible; text-overflow: clip; white-space: normal; }
+  .doll-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .doll-trinkets [data-slot="Amulet"] { grid-column: 1 / -1; }
+  .doll-utility .doll-slot:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .doll-figure { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: ". helmet ." "gloves body boots" ". belt ."; gap: 5px; align-items: stretch; }
+  .doll-figure [data-slot="Helmet"] { grid-area: helmet; } .doll-figure [data-slot="Gloves"] { grid-area: gloves; } .doll-figure [data-slot="Body Armour"] { grid-area: body; }
+  .doll-figure [data-slot="Boots"] { grid-area: boots; } .doll-figure [data-slot="Belt"] { grid-area: belt; }
+  .doll-more { grid-column: 1 / -1; }
+  .doll-more .doll-grid { grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); }
   .planner { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; margin-top: 16px; }
+  @media (max-width: 1259px) {
+    .loadout { max-width: 680px; } .loadout-body { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+    .loadout-focus { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "art kicker" "art name"; justify-content: start; align-items: center; column-gap: 11px; row-gap: 0; padding: 8px 12px; text-align: left; }
+    .focus-kicker { grid-area: kicker; align-self: end; } .focus-art-wrap { grid-area: art; margin: 0; align-self: center; } .focus-name { grid-area: name; align-self: start; text-align: left; font-size: 19px; }
+    .focus-art { width: 52px; height: 52px; border-radius: 9px; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+    .focus-count { top: -5px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; font-size: 10.5px; line-height: 20px; box-shadow: 0 0 0 2px var(--surface); }
+    .loadout-board { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "weapons trinkets" "armour utility"; }
+  }
+  @media (max-width: 600px) { .loadout { margin-top: 10px; padding: 10px 10px 11px; } .loadout-board { grid-template-areas: "weapons weapons" "armour armour" "trinkets utility"; gap: 9px 10px; } }
 
   /* The popular mods */
   .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(400px, 40%)), 1fr)); gap: 0 28px; }
@@ -239,6 +304,7 @@
   [data-tone="base"]   { --tone: #b9b2a3; --bright: #ebe5d8; }
   [data-tone="added"]  { --tone: #b9c4ea; --bright: #e6ecff; }
   [data-tone="unique"] { --tone: #a3a3ff; --bright: #d6d6ff; }
+  [data-tone="corrupted"] { --tone: #ff9b86; --bright: #ffe1d8; }
 
   /* Behind a row: how many of the others have it. All of them is the brightest gold, and each one fewer is a clear step down. */
   .band { display: flex; align-items: center; padding-left: 7px; border-top: 1px solid rgba(255,255,255,.055); background: rgb(242 193 78 / var(--gold, 0)); color: rgb(255 211 105 / var(--ink-gold, 1)); font: 700 12px/1 system-ui, sans-serif; font-variant-caps: normal; transition: background .12s; }
@@ -259,6 +325,12 @@
   .mod.hit, .mod.hit b { color: #fff; }
   .mod.alone.hit { background: rgba(242,193,78,.34); }
   .mod.alone.planned::after { content: "✓"; position: absolute; right: 4px; color: #f2c14e; font: 700 10px/1 system-ui, sans-serif; }
+  .mod[data-value="key"] { color: #ffe6a0; background: linear-gradient(90deg, rgba(242,193,78,.30), rgba(242,193,78,.09)); box-shadow: inset 3px 0 #f2c14e, inset 0 0 0 1px rgba(242,193,78,.5); }
+  .mod[data-value="key"] small { color: #f2c14e; }
+  .mod[data-value="good"] { color: #ffd9cd; background: linear-gradient(90deg, rgba(255,126,102,.27), rgba(255,126,102,.08)); box-shadow: inset 3px 0 #ff8b73, inset 0 0 0 1px rgba(255,139,115,.42); }
+  .mod[data-value="good"] small { color: #ffad98; }
+  .mod[data-anoint="true"] { color: #d8ecff; background: linear-gradient(90deg, rgba(98,168,245,.24), rgba(98,168,245,.06)); box-shadow: inset 3px 0 #62a8f5, inset 0 0 0 1px rgba(98,168,245,.4); }
+  .mod[data-anoint="true"] small { color: #8fceff; }
   .lack-cell { display: grid; place-items: center; color: #5d574b; }
   .lack-cell.no { color: #efac58; font: 600 12px/1 system-ui, sans-serif; font-variant-caps: normal; }
   .items.pinned :is(.mod:not(.hit), .lacking) { opacity: .34; }
@@ -268,12 +340,9 @@
 
   /* Damage per second, with everyone's bar on one scale, then the picture */
   .poe-dps { display: grid; align-content: end; gap: 5px; width: 100%; padding: 8px 10px; border: 0; background: none; color: var(--label); font: inherit; font-variant-caps: inherit; text-align: center; }
-  button.poe-dps { cursor: pointer; }
-  button.poe-dps:hover { background: #211d16; }
   .poe-dps-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 6px; }
   .poe-dps-line span { font-variant-caps: normal; }
   .poe-dps-line strong { font: 700 19px/1.2 system-ui, sans-serif; color: #fff; }
-  .poe-dps[data-baseline="true"] .poe-dps-line strong { color: var(--you); }
   .floor { margin-top: 7px; border-top: 1px solid #6b5a22; background: #14120f; }
   .poe-bar { display: block; height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
   .poe-bar span { display: flex; height: 100%; border-radius: 3px; overflow: hidden; }
@@ -307,11 +376,12 @@
   .baseline .switch button { padding: 4px 10px; font-size: 12px; }
   .baseline input { width: 80px; padding: 4px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--plane); color: var(--ink); font: 600 13px/1.3 inherit; }
   .baseline select { padding: 4px 7px; border-radius: 6px; font-size: 12px; }
-  .baseline details { margin-top: 6px; }
-  .baseline summary { cursor: pointer; color: var(--ink-2); font-size: 11px; user-select: none; }
-  .baseline .presets { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
-  .baseline .presets button { padding: 2px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font-size: 11px; }
-  .baseline .presets button[aria-pressed="true"] { border-color: var(--you-line); background: var(--you); color: #14120f; font-weight: 700; }
+  .item-filters { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--wash); font-size: 12px; }
+  .item-filters .state { display: flex; width: 100%; margin-top: 5px; }
+  .item-filters .state button { flex: 1; padding: 4px 6px; font-size: 12px; white-space: nowrap; }
+  .item-filters .more { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .item-filters .option { padding: 3px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font-size: 11px; color: var(--ink-2); }
+  .item-filters .option[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, var(--surface)); color: var(--ink); font-weight: 600; }
 
   .plan { position: sticky; top: 78px; max-height: calc(100vh - 92px); overflow-y: auto; padding: 14px; border: 1px solid var(--you-line); border-radius: 12px; }
   body[data-holding] .plan { border-style: dashed; border-color: var(--you); }
@@ -346,10 +416,14 @@
   .plan .note { padding: 7px 10px; border-radius: 8px; background: var(--wash); }
   .plan .only { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-weight: 600; }
   .plan .find { display: block; margin-top: 14px; padding: 10px; border-radius: 10px; background: var(--ink); color: var(--surface); font-weight: 600; text-align: center; text-decoration: none; }
+  .plan .search-note { margin-top: 6px; line-height: 1.4; }
+  .plan .search-note.not-searched { color: var(--ink); }
   .plan .chip { padding: 4px 10px; font-size: 12px; text-align: left; }
+  .plan .taken-out { margin-top: 10px; }
+  .plan .taken-out summary { font-size: 12px; }
   .plan .taken-out .chips { margin-top: 6px; }
   @media (max-width: 860px) { .planner { grid-template-columns: minmax(0, 1fr); } .plan { position: static; max-height: none; order: -1; } }
-  @media (max-width: 600px) { .slots { flex-wrap: nowrap; overflow-x: auto; padding: 3px; } .slot { flex: none; } .gear { --room: 100%; }
+  @media (max-width: 600px) { .gear { --room: 100%; }
     .board section { grid-template-columns: auto auto minmax(0, 1fr); } .board .pop:not(.titles) > :nth-child(2) { grid-column: 1 / -1; grid-row: 1; } .board .pop > .roll { justify-self: start; } .board .titles h4 { grid-column: 1 / -1; } .board .titles span { display: none; } }
 
   /* Skills: every gem keeps its row, so what matches lines up */
@@ -383,6 +457,30 @@
   .stack [data-tone="set2"] { --set: var(--set2); } .stack [data-tone="set3"] { --set: var(--set3); }
   .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 10px 0 0; font-size: 13px; max-width: none; }
   .legend i { display: inline-block; width: 22px; height: 5px; margin-right: 7px; border-radius: 3px; background: var(--set); vertical-align: 3px; }
+  .unique-guide { display: grid; gap: 6px; margin-top: 12px; }
+  .guide-item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: start; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--wash); font-size: 13px; }
+  .guide-item[data-value="key"] { border-color: var(--you-line); background: color-mix(in srgb, var(--you) 9%, var(--surface)); }
+  .guide-item[data-value="good"] { border-color: color-mix(in srgb, #d35c47 42%, var(--border)); background: color-mix(in srgb, #d35c47 8%, var(--surface)); }
+  .guide-mark { color: var(--you-ink); font-size: 13px; }
+  .guide-item[data-value="good"] .guide-mark { color: color-mix(in srgb, #d35c47 80%, var(--ink)); }
+  .guide-head { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
+  .guide-label { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--you-ink); }
+  .guide-item[data-value="good"] .guide-label { color: color-mix(in srgb, #d35c47 80%, var(--ink)); }
+  .guide-head b { font-weight: 650; overflow-wrap: anywhere; }
+  .guide-item p { margin: 2px 0 0; color: var(--ink-2); font-size: 12px; line-height: 1.4; }
+  .anoint-guide { display: grid; gap: 6px; margin-top: 12px; }
+  .anoint-card { padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--border)); border-radius: 8px; background: color-mix(in srgb, var(--accent) 7%, var(--surface)); font-size: 13px; }
+  .anoint-head { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
+  .anoint-head .guide-label { color: var(--accent); }
+  .anoint-order { flex-basis: 100%; color: var(--ink-2); font-size: 12px; line-height: 1.4; }
+  .anoint-option + .anoint-option { margin-top: 7px; }
+  .anoint-option-label { display: block; margin-bottom: 4px; color: var(--ink-2); font-size: 11px; font-weight: 600; }
+  .anoint-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px; margin: 5px 0 0; padding: 0; list-style: none; }
+  .anoint-steps li { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px 3px 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-size: 12px; white-space: nowrap; }
+  .anoint-tier { display: inline-grid; place-items: center; min-width: 23px; height: 19px; padding: 0 3px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 20%, var(--surface)); color: var(--ink); font-size: 10px; font-weight: 700; }
+  .anoint-arrow { color: var(--ink-2); font-size: 12px; }
+  .plan .anoint-tag { color: var(--accent); font-weight: 600; }
+  .plan .plan-anoint { margin-top: 4px; color: var(--ink-2); font-size: 11px; line-height: 1.35; }
   .stack .tree-board { top: 76px; }
   .stack .tree-board svg { height: min(700px, calc(100vh - 190px)); min-height: 340px; }
   .player-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 14px; }
@@ -1205,12 +1303,12 @@ const piece = (row, from) => ({ id: row.id, base: slotRow().items[from].type, te
 
 // Median equipment stat (weapon DPS or armour/shield defence) of the compared players (index >= 1, excluding your own item at index 0)
 const BASELINE_KINDS = {
-  dps:   { label: "Total DPS",     short: "DPS",   group: "weapon",  title: "Search DPS baseline" },
-  pdps:  { label: "Physical DPS",  short: "pDPS",  group: "weapon",  title: "Search DPS baseline" },
-  ar:    { label: "Armour",        short: "AR",    group: "defence", title: "Search defence baseline" },
-  ev:    { label: "Evasion",       short: "EV",    group: "defence", title: "Search defence baseline" },
-  es:    { label: "Energy Shield", short: "ES",    group: "defence", title: "Search defence baseline" },
-  block: { label: "Block %",       short: "% Block", group: "defence", title: "Search defence baseline" },
+  dps:   { label: "Total DPS",     short: "DPS",   title: "DPS baseline" },
+  pdps:  { label: "Physical DPS",  short: "pDPS",  title: "DPS baseline" },
+  ar:    { label: "Armour",        short: "AR",    title: "Defence baseline" },
+  ev:    { label: "Evasion",       short: "EV",    title: "Defence baseline" },
+  es:    { label: "Energy Shield", short: "ES",    title: "Defence baseline" },
+  block: { label: "Block %",       short: "% Block", title: "Defence baseline" },
 };
 
 function itemMetric(item, kind) {
@@ -1265,21 +1363,19 @@ function effectivePlanBaseline(plan, slot) {
   const pickedKind = plan.dps_kind && kinds.includes(plan.dps_kind) ? plan.dps_kind : null;
   if (!kinds.length || plan.dps_mode === "off") return { min: null, ref: null, auto: false, kind: pickedKind ?? fallbackKind, kinds };
   if (plan.dps_mode === "custom" || (!plan.dps_mode && plan.dps != null)) {
-    const ref = plan.dps_ref ?? plan.dps;
-    const scaled = plan.dps_scaled ?? false;
-    const kind = pickedKind ?? fallbackKind;
-    return { min: ref ? (scaled ? Math.floor(ref * state.like / 100) : ref) : null, ref, auto: false, scaled, kind, kinds, from: plan.dps_from || "" };
+    return { min: plan.dps || null, auto: false, kind: pickedKind ?? fallbackKind, kinds };
   }
   const info = slotEquipmentReference(slot, pickedKind);
   if (!info || !info.median) return { min: null, ref: null, auto: true, kind: info?.kind ?? fallbackKind, kinds };
-  return { min: Math.floor(info.median * state.like / 100), ref: info.median, auto: true, scaled: true, kind: info.kind, kinds, count: info.count, fromOthers: info.fromOthers };
+  return { min: Math.floor(info.median * state.like / 100), ref: info.median, auto: true, kind: info.kind, kinds, count: info.count, fromOthers: info.fromOthers };
 }
 
 // What you plan for a slot starts as what you wear there, with weapon DPS or armour defence anchored to the median of the compared players
 function startPlan(slot) {
-  const own = slot.items[0], like = own ?? slot.items.find(Boolean), info = slotEquipmentReference(slot);
-  return { class: like.class, words: like.class_words, type: like.type, only: false, changed: false, out: [], note: "", extras: [],
-    dps_mode: info?.median ? "auto" : "off", dps_kind: info?.kind ?? "dps", dps: null, dps_ref: null, dps_scaled: true,
+  const own = slot.items[0], like = own ?? slot.items.find(Boolean), info = slotEquipmentReference(slot), unique = own?.kind === "unique";
+  return { class: like.class, words: like.class_words, type: like.type, unique: unique ? own.name : "",
+    only: false, changed: false, out: [], note: "", extras: [], corrupted: null, quality: null, open_sockets: null,
+    dps_mode: info?.median && !unique ? "auto" : "off", dps_kind: info?.kind ?? "dps", dps: null,
     mods: own && own.kind !== "unique" ? slot.rows.filter(row => row.cells[0] && row.generation).map(row => piece(row, 0)) : [] };
 }
 const choices = mod => [mod, ...mod.or ?? []];      // a modifier, and those that would do as well
@@ -1292,7 +1388,14 @@ const without = (mods, id) => mods.flatMap(mod => {
 const planId = () => `${state.you}/${slotRow().slot}`;
 const planNow = () => {
   const saved = state.plans[planId()];
-  return saved ? { extras: [], ...saved } : startPlan(slotRow());
+  if (!saved) return startPlan(slotRow());
+  const plan = { extras: [], unique: "", corrupted: null, quality: null, open_sockets: null, ...saved };
+  // Older saves could be anchored to one other player. That option is gone, so use the group median again.
+  if (plan.dps_mode === "custom" && plan.dps == null) plan.dps_mode = "auto";
+  delete plan.dps_ref;
+  delete plan.dps_scaled;
+  delete plan.dps_from;
+  return plan;
 };
 
 const roomIn = slot => /^(Charm|Flask)/.test(slot.slot) ? 1 : 3;       // of prefixes, and the same of suffixes
@@ -1313,19 +1416,30 @@ function redrawPlan() {
 // `over` is the planned one it was dropped on. Either of the two will do then.
 function putIn({ from, row, mod, extra }, over = null) {
   const slot = slotRow(), item = slot.items[from], plan = planNow(), room = roomIn(slot);
+  const isExtra = Boolean(extra || mod?.extra), chosen = isExtra ? mod ?? piece(row, from) : null;
+  const sourceUnique = chosen?.unique || "", previousUnique = plan.unique || "";
   let mods = [...plan.mods], extras = [...plan.extras], out = plan.out, note = "";
   if (item && item.class !== plan.class) {
     const info = slotEquipmentReference(slot);
-    Object.assign(plan, { class: item.class, words: item.class_words, type: item.type, only: false,
-      dps_mode: info?.median ? "auto" : "off",
+    Object.assign(plan, { class: item.class, words: item.class_words, type: item.type, unique: sourceUnique, only: false,
+      dps_mode: info?.median && !sourceUnique ? "auto" : "off",
       dps_kind: info?.kind ?? "dps",
-      dps_ref: null, dps_scaled: true, dps: null });
+      dps: null });
     mods = []; extras = []; out = []; over = null;
-    note = `Now a ${item.class_words}, as that is what the modifier was on.`;
+    note = sourceUnique ? `Searching ${sourceUnique}.` : `Now a ${item.class_words}, as that is what the modifier was on.`;
+  } else if (sourceUnique !== previousUnique || (previousUnique && !isExtra)) {
+    // A unique's line selects that unique, on its own, without a defence/DPS floor from the rare slot's plan.
+    const info = slotEquipmentReference(slot);
+    Object.assign(plan, { unique: sourceUnique, only: false,
+      type: sourceUnique ? chosen.uniqueBase : item?.type ?? plan.type,
+      words: sourceUnique ? plan.words : item?.class_words ?? plan.words,
+      dps_mode: !sourceUnique && info?.median ? "auto" : "off", dps: null,
+      dps_kind: sourceUnique ? plan.dps_kind : info?.kind ?? plan.dps_kind });
+    mods = []; extras = []; out = []; over = null;
+    note = sourceUnique ? `Searching ${sourceUnique}.` : `Now a ${plan.words}.`;
   }
-  if (extra || mod?.extra) {
-    // A searchable line from a unique (or one of its runes). It is not a prefix or suffix of a rare, so it does not use one of their places.
-    const chosen = mod ?? piece(row, from);
+  if (isExtra) {
+    // A searchable line from a unique (intrinsic or corrupted). It does not use one of a rare item's prefix or suffix places.
     const fresh = { ...chosen, text: chosen.lines.join(" and "), generation: "extra", extra: true, must: chosen.must ?? false, or: [] };
     if (extras.some(one => one.id === fresh.id)) return;
     if (mods.length + extras.length >= 12) return keepPlan({ ...plan, note: "Twelve modifiers are the most." });
@@ -1458,32 +1572,27 @@ const scaleBar = (value, most, parts) => {
   inner.style.width = `${value / most * 100}%`;
   return el("span", { className: "poe-bar", ariaHidden: "true" }, inner);
 };
-// Pressing the figure under a card makes it the least that the search asks for
-const anchor = (who, kind, value) => keepPlan({ ...planNow(), dps_mode: "custom", dps_ref: value, dps_scaled: true, dps: null, dps_kind: kind, dps_from: who,
-  note: `Anchored to ${who}'s ${value} ${BASELINE_KINDS[kind].label} (${state.like}% = ${Math.floor(value * state.like / 100)} min).` });
-
 // What each sort of item says about itself: the lines at the top of its card, and the figure at the foot
-function weaponFacts({ weapon: w }, who) {
+function weaponFacts({ weapon: w }) {
   const added = Object.entries(w.added || {}), chaosOnly = added.length === 1 && added[0][0] === "Chaos", middle = ([low, high]) => (low + high) / 2 * w.aps;
   const parts = [...(w.physical ? [["var(--dmg-phys)", middle(w.physical)]] : []), ...added.map(([kind, range]) => [DAMAGE_COLOURS[kind], middle(range)])];
   return {
     lines: [w.physical ? prop("Physical Damage", coloured(`${w.physical[0]}–${w.physical[1]}`, "magic")) : null,
       added.length ? prop(chaosOnly ? "Chaos Damage" : "Elemental Damage", ...added.flatMap(([kind, [low, high]], index) => [index ? ", " : "", coloured(`${low}–${high}`, kind)])) : null,
       prop("Critical Hit Chance", `${w.crit.toFixed(2)}%`), prop("Attacks per Second", w.aps.toFixed(2))],
-    foot: el("button", { className: "poe-dps", type: "button", title: "Ask for a weapon like this in your search", onclick: () => anchor(who, w.edps ? "dps" : "pdps", w.edps ? w.dps : w.pdps) },
+    foot: el("div", { className: "poe-dps" },
       el("span", { className: "poe-dps-line" }, "DPS", el("strong", { textContent: w.dps.toLocaleString("en") }),
         w.edps && w.pdps ? el("span", {}, "(", coloured(`${w.pdps}p`, "phys"), " / ", coloured(`${w.edps}e`, added[0]?.[0] ?? "Lightning"), ")") : null),
       scaleBar(w.dps, mostOf(item => item.weapon?.dps), parts)),
   };
 }
 
-function defenceFacts({ defence: d, summary }, who) {
+function defenceFacts({ defence: d, summary }) {
   const pairs = [["ar", "Armour", d.ar], ["ev", "Evasion Rating", d.ev], ["es", "Energy Shield", d.es]].filter(([, , value]) => value > 0);
-  const [kind, , best] = [...pairs, ...(d.block ? [["block", "Block", d.block]] : [])].sort((a, b) => b[2] - a[2])[0];
   const colours = { ar: "#c9a27a", ev: "#7fc98a", es: "#8fb8ff" };
   return {
     lines: [d.block ? prop("Block chance", `${d.block}%`) : null, ...pairs.map(([, label, value]) => prop(label, coloured(value.toLocaleString("en"), "magic")))],
-    foot: el("button", { className: "poe-dps", type: "button", title: "Ask for defences like these in your search", onclick: () => anchor(who, kind, best) },
+    foot: el("div", { className: "poe-dps" },
       summaryTags(summary),
       el("span", { className: "poe-dps-line" }, pairs.length > 1 ? "Defences" : pairs.length ? pairs[0][1] : "Block", el("strong", { textContent: pairs.length ? d.total.toLocaleString("en") : `${d.block}%` })),
       pairs.length ? scaleBar(d.total, mostOf(item => item.defence?.total), pairs.map(([key, , value]) => [colours[key], value])) : null),
@@ -1498,42 +1607,47 @@ function flaskFacts({ flask: f }) {
 // One modifier on a card. Those that can be planned can be dragged or pressed.
 function modLine(row, from, tone, alone) {
   const slot = slotRow(), cell = row.cells[from], tier = cell.source || row.source ? "◆" : cell.tier ? `T${cell.tier}` : "";
+  const note = cell.value, anoint = cell.anoint, mark = note ? "★" : anoint ? "✦" : tier;
   const usable = Boolean(cell.extra) || (["prefix", "suffix", "base"].includes(row.generation) && !row.unique && slot.items[from].kind !== "unique");
   const held = { from, row, extra: Boolean(cell.extra) }, put = () => putIn(held, state.joining?.plan === planId() ? state.joining : null);
-  const node = el("div", { className: `mod ${tier ? "" : "flat"} ${alone ? "alone" : ""}`, data: { id: row.id, hard: cell.hard ?? 0, tone },
-    title: [cell.lines.join("\n"), tierWords(cell), row.source ? sources[row.source][1] : "", slot.wearers && usable ? `${row.count} of the ${slot.wearers} others have it.` : "", cell.about ? "Two modifiers were added up here, so this is an estimate." : "",
+  const node = el("div", { className: `mod ${mark ? "" : "flat"} ${alone ? "alone" : ""}`, data: { id: row.id, hard: cell.hard ?? 0, tone, ...(note ? { value: note.value } : {}), ...(anoint ? { anoint: String(usable) } : {}) },
+    title: [cell.lines.join("\n"), tierWords(cell), note ? `${note.label}: ${note.why}` : "", anoint ? `Anointed with ${anoint.name}. Click to search for this notable.` : "", row.source ? sources[row.source][1] : "", slot.wearers && usable ? `${row.count} of the ${slot.wearers} others have it.` : "", cell.about ? "Two modifiers were added up here, so this is an estimate." : "",
       usable ? "Drag it onto your item, or click, to plan with it." : ""].filter(Boolean).join("\n") },
-    tier ? el("small", { textContent: tier }) : null, el("div", {}, ...cell.lines.map((text, index) => el("span", { data: { full: `${cell.about && !index ? "≈ " : ""}${text}` } }))));
+    mark ? el("small", { className: note ? "value-mark" : anoint ? "anoint-mark" : "", textContent: mark, title: note ? note.label : anoint ? "Anointed modifier" : "" }) : null,
+    el("div", {}, ...cell.lines.map((text, index) => el("span", { data: { full: `${cell.about && !index ? "≈ " : ""}${text}` } }))));
   if (!usable) return node;
-  Object.assign(node, { role: "button", tabIndex: 0, ariaLabel: `Plan with ${cell.lines.join(" and ")}, from ${slot.items[from].name}`, onclick: put,
+  Object.assign(node, { role: "button", tabIndex: 0, ariaLabel: `Plan with ${cell.lines.join(" and ")}, from ${slot.items[from].name}${note ? `. ${note.label}: ${note.why}` : ""}${anoint ? `. Anointed with ${anoint.name}` : ""}`, onclick: put,
     onkeydown: event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); put(); } } });
   return drags(node, held, { generation: cell.extra ? "extra" : row.generation, lines: cell.lines });
 }
 
 // Everything on one item, before it is laid out: the lines about it, the figure at its foot, and a unique's own modifiers
-function cardFacts(worn, from) {
-  const who = people()[from].name, quality = worn.weapon?.quality || worn.defence?.quality || worn.flask?.quality || 0;
-  const facts = worn.weapon ? weaponFacts(worn, who) : worn.defence ? defenceFacts(worn, who) : worn.flask ? flaskFacts(worn) : { lines: [] };
+function cardFacts(worn) {
+  const quality = worn.weapon?.quality || worn.defence?.quality || worn.flask?.quality || 0;
+  const facts = worn.weapon ? weaponFacts(worn) : worn.defence ? defenceFacts(worn) : worn.flask ? flaskFacts(worn) : { lines: [] };
   const foot = facts.foot ?? (worn.summary?.length ? el("div", { className: "poe-dps" }, summaryTags(worn.summary)) : null);
-  if (foot) Object.assign(foot.dataset, { baseline: "false" }, worn.weapon ? { dps: worn.weapon.dps, pdps: worn.weapon.pdps }
-    : worn.defence ? { ar: worn.defence.ar, ev: worn.defence.ev, es: worn.defence.es, block: worn.defence.block } : {});
   const kind = worn.class_words ? prop(worn.class_words[0].toUpperCase() + worn.class_words.slice(1)) : null;
   if (kind) kind.dataset.prop = "class";
   return { foot, lines: [kind, quality ? prop("Quality", coloured(`+${quality}%`, "magic")) : null, ...facts.lines,
     worn.item_level ? prop("Item Level", String(worn.item_level)) : null, worn.needs_level ? prop("Requires", `Level ${worn.needs_level}`) : null].filter(Boolean),
-    parts: worn.kind === "unique" ? worn.parts ?? { added: [], base: [], own: worn.lines ?? [] } : null, plannable: worn.plannable ?? [] };
+    parts: worn.kind === "unique" ? worn.parts ?? { added: [], base: [], own: worn.lines ?? [] } : null, plannable: worn.plannable ?? [],
+    highlights: worn.highlights ?? {}, anoints: worn.anoints ?? {}, name: worn.name, type: worn.type };
 }
 const PROPS = ["class", "Quality", "Block chance", "Armour", "Evasion Rating", "Energy Shield", "Physical Damage", "Elemental Damage", "Chaos Damage", "Critical Hit Chance", "Attacks per Second",
   "Recovers Life", "Recovers Mana", "Duration", "Uses", "Item Level", "Requires"];
 
 // The server has no rows for what is on a unique, so its lines join the rows with the same wording here, or make new ones
+const modKey = (part, text) => `${part}/${text.replace(/[+-]?\d+(?:\.\d+)?/g, "#").toLowerCase()}`;
 function withUniques(rows, part, facts) {
   const all = rows.map(row => ({ ...row, cells: [...row.cells] }));
   facts.forEach((one, at) => { for (const text of one?.parts?.[part] ?? []) {
-    const id = `${part}/${text.replace(/[+-]?\d+(?:\.\d+)?/g, "#").toLowerCase()}`;
+    const id = modKey(part, text);
     let row = all.find(other => other.id === id);
     if (!row) all.push(row = { id, generation: part === "own" ? "unique" : part, unique: true, count: 0, cells: facts.map(() => null) });
-    row.cells[at] = { ...row.cells[at], lines: [...row.cells[at]?.lines ?? [], text], ...(one?.plannable?.includes(text) ? { extra: true } : {}) };
+    row.cells[at] = { ...row.cells[at], lines: [...row.cells[at]?.lines ?? [], text],
+      ...(one?.plannable?.includes(text) ? { extra: true, unique: one.name, uniqueBase: one.type } : {}),
+      ...(one?.highlights?.[text] ? { value: one.highlights[text] } : {}),
+      ...(one?.anoints?.[text] ? { anoint: one.anoints[text] } : {}) };
   } });
   return all;
 }
@@ -1548,7 +1662,14 @@ function arrange(rows) {
 
 // One card with these characters' items side by side
 function drawSheet(ats) {
-  const slot = slotRow(), all = people(), facts = slot.items.map((worn, at) => worn && cardFacts(worn, at)), last = ats.length;
+  const slot = slotRow(), all = people(), facts = slot.items.map(worn => worn && cardFacts(worn)), last = ats.length;
+  const uniqueOwn = withUniques([], "own", facts);
+  const addedRows = withUniques(slot.added, "added", facts);
+  facts.forEach((one, at) => { for (const [line, anoint] of Object.entries(one?.anoints ?? {})) {
+    const row = addedRows.find(other => other.id === modKey("added", line));
+    if (!row) continue;
+    row.cells[at] = { ...(row.cells[at] ?? { lines: [line] }), anoint, ...(anoint.searchable ? { extra: true } : {}) };
+  } });
   const sheet = el("div", { className: "sheet" });
   sheet.style.setProperty("--n", last);
   let at = 0;                             // the row being filled
@@ -1596,7 +1717,8 @@ function drawSheet(ats) {
   across(from => slot.items[from] && el("div", { className: "poe-visual" }, weaponPicture(slot.items[from]), drawSockets(slot.items[from].sockets)));
   const labels = [...new Set(ats.flatMap(from => facts[from]?.lines.map(node => node.dataset.prop) ?? []))].sort((a, b) => PROPS.indexOf(a) - PROPS.indexOf(b));
   for (const label of labels) across(from => facts[from]?.lines.find(node => node.dataset.prop === label));
-  section("Runes and enchantments", "added", withUniques(slot.added, "added", facts));
+  section("Corrupted modifiers", "corrupted", withUniques([], "corrupted", facts));
+  section("Runes and enchantments", "added", addedRows);
   section("Built into the base", "base", withUniques(slot.built_in, "base", facts));
 
   const rolledFrom = at + 1, rolled = generation => slot.rows.filter(row => row.generation === generation);
@@ -1605,8 +1727,11 @@ function drawSheet(ats) {
   section("Other modifiers", "base", rolled(""));
   // Beside rare items, a unique has that whole space for its own modifiers. Between uniques they line up like any other.
   if (at >= rolledFrom) ats.forEach((from, index) => facts[from]?.parts && place(el("div", { className: "whole" },
-    ...facts[from].parts.own.map(text => modLine({ id: `own/${from}/${text}`, generation: "unique", unique: true, cells: { [from]: { lines: [text] } } }, from, "unique", true))), index + 2, { row: rolledFrom, tall: at - rolledFrom + 1 }));
-  else section("Unique modifiers", "unique", withUniques([], "own", facts));
+    ...facts[from].parts.own.map(text => {
+      const cell = uniqueOwn.find(row => row.id === modKey("own", text))?.cells[from] ?? { lines: [text] };
+      return modLine({ id: modKey("own", text), generation: "unique", unique: true, cells: { [from]: cell } }, from, "unique", true);
+    })), index + 2, { row: rolledFrom, tall: at - rolledFrom + 1 }));
+  else section("Unique modifiers", "unique", uniqueOwn);
   across(from => slot.items[from]?.flags?.length ? el("div", { className: "poe-flag", textContent: slot.items[from].flags.join(", ") }) : null);
 
   across(from => facts[from]?.foot, "floor");
@@ -1747,115 +1872,172 @@ function fitCards(items, count) {
   cardWatch.observe(items);
 }
 
+function uniqueGuide(slot) {
+  const notes = new Map();
+  for (const worn of slot.items) for (const [line, note] of Object.entries(worn?.highlights ?? {})) {
+    const key = `${note.value}|${note.label}|${note.why}`;
+    if (!notes.has(key)) notes.set(key, { line, ...note });
+  }
+  if (!notes.size) return null;
+  const order = { key: 0, good: 1 };
+  return el("div", { className: "unique-guide", ariaLabel: "Why these unique modifiers matter" },
+    ...[...notes.values()].sort((a, b) => (order[a.value] ?? 9) - (order[b.value] ?? 9)).map(note =>
+      el("div", { className: "guide-item", data: { value: note.value } },
+        el("span", { className: "guide-mark", ariaHidden: "true", textContent: "★" }),
+        el("div", {}, el("div", { className: "guide-head" }, el("span", { className: "guide-label", textContent: note.label }), el("b", { textContent: note.line })),
+          el("p", { textContent: note.why })))));
+}
+
+function anointGuide(slot) {
+  const groups = new Map();
+  for (const worn of slot.items) for (const info of Object.values(worn?.anoints ?? {})) {
+    if (!groups.has(info.name)) groups.set(info.name, { name: info.name, recipes: [] });
+    const group = groups.get(info.name);
+    for (const recipe of info.recipes) if (!group.recipes.some(one => one.node === recipe.node)) group.recipes.push(recipe);
+  }
+  if (!groups.size) return null;
+  return el("div", { className: "anoint-guide", ariaLabel: "Anoint recipes" },
+    ...[...groups.values()].map(group => el("div", { className: "anoint-card" },
+      el("div", { className: "anoint-head" }, el("span", { className: "guide-label", textContent: "Anoint recipe" }), el("b", { textContent: group.name })),
+      el("div", { className: "anoint-order", textContent: group.recipes.length > 1 ? "Two notables share this name; both recipes are shown." : "Use these three, in this exact order." }),
+      ...group.recipes.map((recipe, index) => el("div", { className: "anoint-option" },
+        group.recipes.length > 1 ? el("span", { className: "anoint-option-label", textContent: `Option ${index + 1}` }) : null,
+        el("ol", { className: "anoint-steps" }, ...recipe.emotions.flatMap((emotion, at) => [
+          ...(at ? [el("span", { className: "anoint-arrow", ariaHidden: "true", textContent: "→" })] : []),
+          el("li", {}, el("span", { className: "anoint-tier", textContent: `T${emotion.tier}` }), el("span", { textContent: emotion.name })),
+        ])))))));
+}
+
+function chooseSlot(one) {
+  if (slotRow() === one) return;
+  state.slot = one.slot;
+  drawTab();
+}
+
+function drawLoadout(slot) {
+  const all = people(), bySlot = new Map(state.data.gear.map(one => [one.slot, one])), used = new Set();
+  let focused = null;
+  const missing = one => one.items[0]?.kind === "unique" ? 0 : one.rows.filter(row => isCommon(row, one) && !row.cells[0]).length;
+  const button = (one, label, title = label, context = "Selected slot") => {
+    if (!one) return null;
+    used.add(one.slot);
+    const shown = one.items.find(Boolean), lacks = missing(one);
+    if (one === slot) focused = { label, title, context, shown, lacks };
+    return el("button", { type: "button", className: "slot doll-slot", data: { slot: one.slot }, ariaPressed: String(one === slot),
+        ariaLabel: `Compare ${title}`, title: `Compare ${title}`, onclick: () => chooseSlot(one) },
+      art(shown.url, shown.kind, shown.name), el("b", { textContent: label }),
+      lacks ? el("span", { className: "lacks", title: `${lacks} modifiers most of the others have and ${all[0].name} does not`, textContent: lacks }) : null);
+  };
+  const weaponSets = [
+    [1, [["Weapon 1", "Weapon 1"], ["Weapon 2", "Weapon 2"]]],
+    [2, [["Weapon 1 Swap", "Weapon 1"], ["Weapon 2 Swap", "Weapon 2"]]],
+    [3, [["Weapon 1 Set 3", "Weapon 1"], ["Weapon 2 Set 3", "Weapon 2"]]],
+  ].map(([set, pair]) => {
+    const weapons = pair.map(([raw, label]) => button(bySlot.get(raw), label, `${label}, weapon set ${set}`, `Weapon set ${set}`)).filter(Boolean);
+    return weapons.length ? el("div", { className: "doll-weapon-set", data: { set: String(set) }, role: "group", ariaLabel: `Weapon set ${set}` },
+      el("span", { className: "set-number", ariaHidden: "true", title: `Weapon set ${set}`, textContent: String(set) }),
+      el("div", { className: "doll-pair" }, ...weapons)) : null;
+  }).filter(Boolean);
+  const trinkets = ["Amulet", "Ring 1", "Ring 2"].map(name => button(bySlot.get(name), name)).filter(Boolean);
+  const armour = ["Helmet", "Gloves", "Body Armour", "Boots", "Belt"].map(name => button(bySlot.get(name), name)).filter(Boolean);
+  const utility = ["Flask 1", "Flask 2", "Charm 1", "Charm 2", "Charm 3"].map(name => button(bySlot.get(name), name)).filter(Boolean);
+  const other = state.data.gear.filter(one => !used.has(one.slot)).map(one => button(one, slotName(one.slot)));
+  return el("section", { className: "loadout", ariaLabel: "Gear slots, arranged like a character sheet" },
+    el("div", { className: "loadout-head" }, el("strong", { textContent: "Loadout" }), el("span", { className: "loadout-hint", textContent: "Pick a slot to turn to that page." })),
+    el("div", { className: "loadout-body" },
+      focused ? el("div", { className: "loadout-focus", ariaHidden: "true" },
+        el("span", { className: "focus-kicker", textContent: focused.context }),
+        el("span", { className: "focus-art-wrap" }, art(focused.shown.url, focused.shown.kind, focused.shown.name, "focus-art"),
+          focused.lacks ? el("span", { className: "lacks focus-count", textContent: focused.lacks }) : null),
+        el("strong", { className: "focus-name", textContent: focused.label })) : null,
+      el("div", { className: "loadout-board" },
+        el("section", { className: "doll-col doll-weapons", ariaLabel: "Weapons" }, el("h3", { textContent: "Weapons" }), ...weaponSets),
+        el("section", { className: "doll-col doll-trinkets", ariaLabel: "Jewellery" }, el("h3", { textContent: "Jewellery" }), el("div", { className: "doll-grid" }, ...trinkets)),
+        el("section", { className: "doll-col doll-armour", ariaLabel: "Armour" }, el("h3", { textContent: "Armour" }), el("div", { className: "doll-figure" }, ...armour)),
+        el("section", { className: "doll-col doll-utility", ariaLabel: "Flasks and charms" }, el("h3", { textContent: "Flasks & charms" }), el("div", { className: "doll-grid" }, ...utility)),
+        other.length ? el("section", { className: "doll-col doll-more", ariaLabel: "Other slots" }, el("h3", { textContent: "Other slots" }), el("div", { className: "doll-grid" }, ...other)) : null)));
+}
+
 function drawGear() {
   const slot = slotRow(), all = people(), others = slot.wearers;
-  const missing = one => one.items[0]?.kind === "unique" ? 0 : one.rows.filter(row => isCommon(row, one) && !row.cells[0]).length;
-  const chips = state.data.gear.map(one => {
-    const shown = one.items.find(Boolean), lacks = missing(one);
-    return el("button", { className: "chip slot", ariaPressed: String(one === slot), onclick: () => { state.slot = one.slot; drawTab(); } }, art(shown.url, shown.kind, shown.name), slotName(one.slot),
-      lacks ? el("span", { className: "lacks", title: `${lacks} modifiers most of the others have and ${all[0].name} does not`, textContent: lacks }) : null);
-  });
   const items = el("div", { className: "items" });
   fitCards(items, all.length);
   state.pinned = null;
   queueMicrotask(markPlanned);       // once this is on the page
   return [el("section", { className: "card gear",
       onmouseover: event => trace(event.target.closest("[data-id]")?.dataset.id), onmouseleave: () => trace() }, el("h2", { textContent: "Gear" }),
-    el("div", { className: "chips slots", role: "group", ariaLabel: "Which slot" }, ...chips),
+    drawLoadout(slot),
     el("div", { className: "planner" }, el("div", {}, drawBoard(slot), items,
+      uniqueGuide(slot),
+      anointGuide(slot),
       el("p", { className: "legend" }, others ? el("span", { textContent: `${others}/${others} on the left: how many of the others have that mod. The brighter the gold, the more.` }) : null,
         el("span", {}, el("strong", { textContent: "T1" }), " is the best tier, purple is hard to get"),
         el("span", {}, el("span", { className: "source", textContent: "◆" }), " does not roll by itself"),
         el("span", { textContent: "✓ is in your plan" }))), drawPlan()))];
 }
 
-// The ticks beside modifiers that are in your plan, and the active equipment baseline highlight
+// The ticks beside modifiers that are in your plan
 function markPlanned() {
-  const slot = slotRow(), plan = planNow(), inside = new Set([...plan.mods, ...plan.extras].flatMap(choices).map(mod => mod.id));
-  const eff = effectivePlanBaseline(plan, slot);
+  const plan = planNow(), inside = new Set([...plan.mods, ...plan.extras].flatMap(choices).map(mod => mod.id));
   for (const row of document.querySelectorAll(".gear [data-id]")) row.classList.toggle("planned", Boolean(plan.changed) && inside.has(row.dataset.id));
-  for (const box of document.querySelectorAll(".items [data-baseline]")) {
-    if (!(eff.kind in box.dataset)) { box.dataset.baseline = "false"; continue; }
-    const val = +box.dataset[eff.kind];
-    box.dataset.baseline = String(Boolean(!eff.auto && eff.ref && eff.ref === val));
-  }
-}
-
-function levelSwitch() {
-  const main = people()[0];
-  const baseLvl = main?.level ?? 1;
-  const presets = [
-    { ahead: 0, text: `Now (${baseLvl})` },
-    { ahead: 2, text: `+2 (${Math.min(100, baseLvl + 2)})` },
-    { ahead: 5, text: `+5 (${Math.min(100, baseLvl + 5)})` },
-    { ahead: -1, text: "Any" },
-  ];
-  return el("div", { className: "controls", style: "margin-top:8px" },
-    el("span", { className: "muted", textContent: "Max level:" }),
-    el("div", { className: "switch", role: "group", ariaLabel: "Search max character level" },
-      ...presets.map(({ ahead, text }) => el("button", {
-        type: "button",
-        ariaPressed: String(state.ahead === ahead),
-        textContent: text,
-        onclick: () => { if (state.ahead !== ahead) { state.ahead = ahead; load().catch(failed); } },
-      }))));
 }
 
 function drawBaseline(plan, slot, change) {
   const all = people(), eff = effectivePlanBaseline(plan, slot);
-  const lvlSummary = state.data.reach
-    ? `Searching up to level ${state.data.reach} (${all[0].name} lvl ${all[0].level}${state.ahead > 0 ? ` + ${state.ahead}` : ""})`
-    : `No level cap (${all[0].name} is lvl ${all[0].level})`;
   if (!eff.kinds.length) {
-    // Non-weapon/non-defence slots (Rings, Amulets, Belts, Charms, Flasks): still surface the 50/80/100% dial and level cap right in the planner
+    // Non-weapon/non-defence slots (Rings, Amulets, Belts, Charms, Flasks) only use the 50/80/100% dial
     return el("div", { className: "baseline" },
-      el("div", { className: "controls", style: "margin-top:0" }, el("span", { className: "muted", textContent: "Modifier strength:" }), likeSwitch()),
-      levelSwitch(),
-      el("div", { className: "summary-line", textContent: lvlSummary }));
+      el("div", { className: "controls", style: "margin-top:0" }, el("span", { className: "muted", textContent: "Modifier strength:" }), likeSwitch()));
   }
   const meta = BASELINE_KINDS[eff.kind], refInfo = slotEquipmentReference(slot, eff.kind);
-  const candidates = all.map((who, at) => ({ who, at, val: itemMetric(slot.items[at], eff.kind) })).filter(one => one.val > 0);
   const box = el("input", { type: "number", min: 0, max: 50000, step: eff.kind === "block" ? 1 : 10, value: eff.min ?? "", placeholder: "Off", ariaLabel: `Minimum ${meta.label}`,
     onchange: event => {
       const val = event.target.value.trim() === "" ? null : Math.max(0, Math.round(+event.target.value));
-      change(val ? { dps_mode: "custom", dps_ref: val, dps_scaled: false, dps: val, dps_from: "" } : { dps_mode: "off", dps: null, dps_ref: null });
+      change(val ? { dps_mode: "custom", dps: val, dps_kind: eff.kind } : { dps_mode: "off", dps: null });
     } });
   const mode = eff.kinds.length > 1
     ? el("select", { ariaLabel: "Baseline stat type", onchange: event => {
-        const nextKind = event.target.value;
-        if (eff.auto) change({ dps_mode: "auto", dps_kind: nextKind, dps: null, dps_ref: null });
-        else change({ dps_mode: "auto", dps_kind: nextKind, dps: null, dps_ref: null });
+        change({ dps_mode: "auto", dps_kind: event.target.value, dps: null });
       } }, ...eff.kinds.map(k => el("option", { value: k, selected: eff.kind === k, textContent: BASELINE_KINDS[k].label })))
     : el("span", { className: "muted", textContent: meta.label });
-  const othersPresets = candidates.filter(one => one.at > 0).map(({ who, val }) =>
-    el("button", { type: "button", ariaPressed: String(!eff.auto && eff.ref === val && eff.scaled),
-      title: `Anchor to ${who.name}'s ${val} ${meta.label} (${state.like}% = ${Math.floor(val * state.like / 100)} min)`,
-      textContent: `${who.name}: ${val}`,
-      onclick: () => change({ dps_mode: "custom", dps_ref: val, dps_scaled: true, dps: null, dps_kind: eff.kind, dps_from: who.name }) }));
-  const ownVal = itemMetric(slot.items[0], eff.kind);
-  const summary = eff.min
-    ? eff.auto && refInfo?.median
-      ? el("div", { className: "summary-line" }, `${state.like}% of others' `, el("b", { textContent: `${refInfo.median} ${meta.short} median` }),
-          refInfo.fromOthers ? (ownVal ? ` (${all[0].name}'s ${ownVal} excluded)` : ` (${all[0].name} has 0 ${meta.short}, excluded)`) : "")
-      : eff.scaled && eff.ref
-        ? el("div", { className: "summary-line" }, `${state.like}% of ${eff.from ? `${eff.from}'s ` : ""}`, el("b", { textContent: `${eff.ref} ${meta.short}` }))
-        : el("div", { className: "summary-line" }, "Custom fixed floor (dial does not scale)")
-    : el("div", { className: "summary-line" }, `No minimum ${meta.label} filter`);
+  const ownVal = itemMetric(slot.items[0], eff.kind), unit = meta.short.startsWith("%") ? meta.short : ` ${meta.short}`;
+  const excluded = eff.auto && refInfo?.median
+    ? refInfo.fromOthers
+      ? ownVal ? `${all[0].name}'s ${ownVal}${unit} is excluded from the median.` : `${all[0].name} has no ${meta.label} value and is excluded from the median.`
+      : `No other compared character has a ${meta.label} value; ${all[0].name}'s is used.`
+    : "";
+  const summary = eff.auto && refInfo?.median
+    ? el("div", { className: "summary-line", title: excluded }, `${state.like}% of ${refInfo.fromOthers ? "others'" : "your"} median: `, el("b", { textContent: `${refInfo.median}${unit}` }))
+    : null;
   return el("div", { className: "baseline" },
     el("div", { className: "top" }, el("span", { textContent: meta.title }),
       el("div", { className: "actions" },
-        !eff.auto && refInfo?.median ? el("button", { type: "button", className: "again", title: `Reset to ${state.like}% of compared players' median (${refInfo.median} ${meta.short})`, textContent: "Median",
-          onclick: () => change({ dps_mode: "auto", dps: null, dps_ref: null, dps_scaled: true, dps_from: "" }) }) : null,
-        eff.min ? el("button", { type: "button", className: "again", textContent: "Off", onclick: () => change({ dps_mode: "off", dps: null, dps_ref: null }) }) : null)),
+        !eff.auto && refInfo?.median ? el("button", { type: "button", className: "again", title: `Use ${state.like}% of the median (${refInfo.median} ${meta.short})`, textContent: "Median",
+          onclick: () => change({ dps_mode: "auto", dps: null }) }) : null,
+        eff.min ? el("button", { type: "button", className: "again", textContent: "Off", onclick: () => change({ dps_mode: "off", dps: null }) }) : null)),
     el("div", { className: "controls" }, likeSwitch(), "→ Min", box, mode),
-    summary,
-    levelSwitch(),
-    el("div", { className: "summary-line", textContent: lvlSummary }),
-    othersPresets.length ? el("details", {}, el("summary", { textContent: "Or anchor to one compared player" }), el("div", { className: "presets" }, ...othersPresets)) : null);
+    summary);
+}
+
+function itemFilters(plan, change) {
+  const states = [[null, "Any"], [false, "Non-corrupted"], [true, "Corrupted"]];
+  const pick = value => {
+    if (plan.corrupted === value) return;
+    change({ corrupted: value, ...(value === true ? {} : { quality: null, open_sockets: null }) });
+  };
+  return el("div", { className: "item-filters" },
+    el("span", { textContent: "Item state" }),
+    el("div", { className: "switch state", role: "group", ariaLabel: "Corrupted or non-corrupted" },
+      ...states.map(([value, text]) => el("button", { type: "button", ariaPressed: String(plan.corrupted === value), textContent: text, onclick: () => pick(value) }))),
+    plan.corrupted === true ? el("div", { className: "more" },
+      el("button", { type: "button", className: "option", ariaPressed: String(plan.quality === 20), title: "At least 20% quality",
+        textContent: "20%+ quality", onclick: () => change({ quality: plan.quality === 20 ? null : 20 }) }),
+      el("button", { type: "button", className: "option", ariaPressed: String(plan.open_sockets === 1), title: "At least one empty augment (rune) socket",
+        textContent: "1+ open socket", onclick: () => change({ open_sockets: plan.open_sockets === 1 ? null : 1 }) })) : null);
 }
 
 function drawPlan() {
-  const plan = planNow(), slot = slotRow(), own = slot.items[0], room = roomIn(slot), what = plan.only ? plan.type : plan.words;
+  const plan = planNow(), slot = slotRow(), own = slot.items[0], room = roomIn(slot), what = plan.only ? plan.type : plan.unique || plan.words;
   const extras = plan.extras;
   const change = changes => keepPlan({ ...plan, note: "", ...changes });
   // `first` is the one this is an alternative to, or the modifier itself
@@ -1876,11 +2058,12 @@ function drawPlan() {
   };
   const back = mod => drags(el("button", { className: "chip", title: "Put it back, or drag it onto one that it could stand in for", textContent: `↩ ${said(mod)}`, onclick: () => putIn({ mod }) }), { mod }, mod);
   const extraItem = mod => drags(el("li", { className: mod.id === plan.latest && plan.changed ? "latest" : "", data: { hard: mod.hard ?? 0 } },
-    el("div", {}, el("b", { textContent: mod.lines.join(" and ") }), el("div", { className: "facts" }, badge(mod.source))),
+    el("div", {}, el("b", { textContent: mod.lines.join(" and ") }), el("div", { className: "facts" }, badge(mod.source), mod.anoint ? el("span", { className: "anoint-tag", textContent: "Anointed" }) : null),
+      mod.anoint ? el("div", { className: "plan-anoint", title: "Anointing recipe, in order", textContent: mod.anoint.recipes[0].emotions.map(one => one.name).join(" → ") }) : null),
     plan.changed ? el("button", { className: "must", ariaPressed: String(mod.must), title: "Must have: the search never leaves this one out", ariaLabel: `Must have ${mod.text}`, textContent: mod.must ? "★" : "☆",
       onclick: () => change({ extras: extras.map(one => one.id === mod.id ? { ...mod, must: !mod.must } : one) }) }) : null,
     el("button", { className: "out", ariaLabel: `Take out ${mod.text}`, title: "Take it out", textContent: "×", onclick: () => change({ extras: extras.filter(one => one.id !== mod.id), out: [{ ...mod, or: [] }, ...plan.out] }) })), { mod }, { generation: "extra", lines: mod.lines });
-  const extraGroup = extras.length ? el("div", { className: "group", data: { generation: "extra" } }, el("h4", { textContent: "Other modifiers" }), el("ul", {}, ...extras.map(extraItem))) : null;
+  const extraGroup = extras.length ? el("div", { className: "group", data: { generation: "extra" } }, el("h4", { textContent: plan.unique ? "Selected modifiers" : "Other modifiers" }), el("ul", {}, ...extras.map(extraItem))) : null;
   const search = el("div", { className: "search", ariaLive: "polite" }), eff = effectivePlanBaseline(plan, slot);
   if (plan.mods.length + extras.length + plan.only || eff.min) findPlan(plan, what, search, eff);
   return takes(el("aside", { id: "plan", className: `plan ${plan.changed ? "changed" : ""}`, ariaLabel: "Your plan for this slot" },
@@ -1890,8 +2073,9 @@ function drawPlan() {
     state.joining?.plan === planId() ? el("p", { className: "note small", textContent: `Now click the ${state.joining.generation} that would do as well.` }) : plan.note ? el("p", { className: "note small", textContent: plan.note }) : null,
     plan.only ? el("p", { className: "only small" }, `Only the base ${plan.type}`, el("button", { textContent: `Any ${plan.words}`, onclick: () => change({ only: false }) })) : null,
     drawBaseline(plan, slot, change),
-    group("prefix"), group("suffix"), extraGroup, search,
-    plan.out.length ? el("div", { className: "taken-out" }, el("h4", { textContent: "Taken out" }), el("div", { className: "chips" }, ...plan.out.map(back))) : null));
+    itemFilters(plan, change),
+    plan.unique ? null : group("prefix"), plan.unique ? null : group("suffix"), extraGroup, search,
+    plan.out.length ? el("details", { className: "taken-out" }, el("summary", { textContent: `Removed (${plan.out.length})` }), el("div", { className: "chips" }, ...plan.out.map(back))) : null));
 }
 
 async function findPlan(plan, what, box, eff = effectivePlanBaseline(plan, slotRow())) {
@@ -1900,23 +2084,21 @@ async function findPlan(plan, what, box, eff = effectivePlanBaseline(plan, slotR
   const everything = [...plan.mods, ...plan.extras];
   const answer = await fetch("/api/plan", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ share: state.like, level: state.data.reach, base: plan.type, only_base: plan.only, ...eqPayload,
+      unique: plan.unique || "", corrupted: plan.corrupted, quality: plan.quality, open_sockets: plan.open_sockets,
       mods: everything.map(({ lines, must, base, or = [] }) => ({ lines, must, base, alternatives: or.map(({ lines, base }) => ({ lines, base })) })) }) }).catch(() => null);
   if (!answer?.ok) { box.replaceChildren(el("p", { className: "warn small", textContent: "The search could not be made. Reload the page and try again." })); return; }
-  const tag = eff.min ? ` (≥ ${eff.min}${meta.short.startsWith("%") ? meta.short : ` ${meta.short}`})` : "";
+  const unit = meta.short.startsWith("%") ? meta.short : ` ${meta.short}`, tag = eff.min ? ` (≥ ${eff.min}${unit})` : "";
   const found = await answer.json(), name = found.only || what, link = tradeLink(found.url, `Find ${name.endsWith("s") ? "these" : "this"} ${name}${tag}`);
   link.className = "find";
-  const always = [everything.some(mod => mod.must && !mod.or?.length) ? "the ★ ones" : "", everything.some(mod => mod.or?.length) ? "one from each “or”" : ""].filter(Boolean);
-  const main = people()[0];
-  const usable = found.needs_level
-    ? ` ${plan.type} needs level ${found.needs_level} — searching up to level ${found.max_level} (next closest level).`
-    : found.max_level
-      ? ` Usable up to level ${found.max_level} (${main.name} lvl ${main.level}${state.ahead > 0 ? ` + ${state.ahead}` : ""}).`
-      : " No level cap.";
-  const eqWords = eff.min ? `At least ${eff.min} ${meta.label}${found.mods ? ", plus " : "."}` : "Asks for ";
-  const modWords = found.mods ? `${found.mods === 1 ? "that modifier" : found.needs === found.mods ? `all ${found.mods}` : `${found.needs} of these ${found.mods}`}, ${state.like === 100 ? "at least as strong" : `at least ${state.like}% as strong`}${always.length ? `, always with ${list(always)}` : ""}.` : eff.min ? "" : "the base only.";
-  box.replaceChildren(link, el("p", { className: "muted small", textContent: eqWords + modWords + usable }),
-    ...found.by_dps?.length ? [el("p", { className: "muted small", textContent: `Covered by ${meta.short} baseline (star ★ to force): ${list(found.by_dps)}.` })] : [],
-    ...found.left_out.length ? [el("p", { className: "muted small", textContent: `Not searched for: ${list(found.left_out)}.` })] : []);
+  // Keep the trade link self-explanatory; only spell out the things that would otherwise surprise.
+  if (found.by_dps?.length) link.title = `Already counted in the ${meta.label} minimum: ${list(found.by_dps)}. Use ★ on a modifier to require it separately.`;
+  const level = found.needs_level
+    ? `Base needs level ${found.needs_level}; showing matches up to level ${found.max_level}.`
+    : found.max_level ? `Up to level ${found.max_level}.` : "";
+  const unsupported = list(found.left_out);
+  box.replaceChildren(link,
+    ...found.left_out.length ? [el("p", { className: "search-note not-searched small", textContent: `Not searched for: ${unsupported}${/[.!?]$/.test(unsupported) ? "" : "."}` })] : [],
+    ...level ? [el("p", { className: "search-note muted small", textContent: level })] : []);
 }
 
 // --- The stacked tree ---

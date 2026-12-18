@@ -160,3 +160,50 @@ def test_gear_plan_keeps_character_level_cap_and_next_closest_base_level(client)
     any_lvl = client.post("/api/plan", json={"share": 80, "level": None, "base": base, "mods": []}).json()
     assert any_lvl["max_level"] is None
     assert "req_filters" not in searched(any_lvl["url"]).get("filters", {})
+
+
+def test_a_unique_plan_pins_the_item_and_sends_the_chosen_item_filters(client):  # noqa: F811
+    with web.closing(web.database.connect(web.DB_FILE)) as db:
+        row = db.execute("SELECT name FROM bases WHERE pool IS NOT NULL AND item_class = 'Helmet' LIMIT 1").fetchone()
+        if row is None:
+            row = db.execute("SELECT name FROM bases WHERE pool IS NOT NULL LIMIT 1").fetchone()
+        version = db.execute("SELECT version FROM game_versions LIMIT 1").fetchone()[0]
+        with db:
+            db.executemany("INSERT OR REPLACE INTO special_trade_codes VALUES (?, ?, ?, ?)", [
+                (version, "UniqueLessEnemies", "require # fewer enemies to be surrounded", 2267564181),
+                (version, "CorruptionSpirit", "# to spirit", 3981240776),
+            ])
+    base = row["name"]
+    body = {"share": 80, "level": 69, "base": base, "unique": "Constricting Command",
+            "corrupted": True, "quality": 20, "open_sockets": 1,
+            "mods": [{"lines": ["Require 4 fewer enemies to be Surrounded"], "base": base},
+                     {"lines": ["+27 to Spirit"], "base": base}]}
+    found = client.post("/api/plan", json=body).json()
+    query = searched(found["url"])
+    assert query["name"] == "Constricting Command" and query["type"] == base
+    assert query["stats"][1]["filters"] == [
+        {"id": "explicit.stat_2267564181", "value": {"max": -3.2}},
+        {"id": "explicit.stat_3981240776", "value": {"min": 21.6}},
+    ]
+    assert query["filters"]["misc_filters"]["filters"]["corrupted"] == {"option": "true"}
+    assert query["filters"]["type_filters"]["filters"]["quality"] == {"min": 20}
+    assert query["filters"]["equipment_filters"]["filters"]["rune_sockets"] == {"min": 1}
+    assert query["filters"]["req_filters"]["filters"]["lvl"]["max"] == 69
+    clean = client.post("/api/plan", json={**body, "level": 70, "corrupted": False, "quality": None, "open_sockets": None, "mods": []}).json()
+    cq = searched(clean["url"])
+    assert cq["name"] == "Constricting Command" and cq["filters"]["misc_filters"]["filters"]["corrupted"] == {"option": "false"}
+    assert "quality" not in cq["filters"].get("type_filters", {}).get("filters", {}) and "equipment_filters" not in cq["filters"]
+    for bad in ({"quality": 101}, {"open_sockets": -1}):
+        assert client.post("/api/plan", json={**body, **bad}).status_code == 422
+
+
+def test_an_anointed_amulet_modifier_is_searchable_with_its_enchant_stat(client):  # noqa: F811
+    with web.closing(web.database.connect(web.DB_FILE)) as db:
+        base = db.execute("SELECT name FROM bases WHERE pool IS NOT NULL LIMIT 1").fetchone()
+    assert base is not None
+    found = client.post("/api/plan", json={"share": 100, "level": 75, "base": base["name"],
+                                           "mods": [{"lines": ["Allocates Killer Instinct"], "base": base["name"]}]}).json()
+    assert (found["mods"], found["needs"], found["left_out"]) == (1, 1, [])
+    query = searched(found["url"])
+    assert query["stats"][1]["filters"] == [{"id": "enchant.stat_2954116742|56453"}]
+    assert "name" not in query and "category" in query["filters"]["type_filters"]["filters"]
