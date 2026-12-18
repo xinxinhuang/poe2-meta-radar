@@ -1,0 +1,97 @@
+# Handoff: taking the app online as BuildRival
+
+Written 17 December 2026. Read this before any work on the domain, hosting, the rename or rare-item prices. The rest of the app is in [HANDOFF.md](HANDOFF.md).
+
+## Decisions the user made
+
+- **Public name: BuildRival.** The user bought **buildrival.com** at Cloudflare Registrar on 17 December 2026 ("Default account" in the Cloudflare dashboard). Other names considered, in case one is wanted later: geardiff, divwise, gearrival (.com and .gg looked free), ghostbuild.gg, buildgap.gg.
+- **Core feature from now on:** load your character and one to five others, list what yours lacks (defences, damage, key modifiers, gems, passives), price what closing each gap costs, and rank them as "best upgrades per Divine". Prices, the passive tree, alerts and the rest support that.
+- The user worries that rare-item prices are not accurate. The agreed answer is in "Rare prices" below.
+
+## Not decided yet (ask the user first)
+
+- The hosting plan: the PC now, a VPS later (see "Hosting").
+- Trimming the duplicate patch data and shortening old trade history.
+- Renaming "Meta Radar" to BuildRival in the pages, the rail, the extension and the sign-in screen.
+- Whether anyone may register, or only people with an invite code (see "Risks").
+
+## Where the setup stopped
+
+Phase 0 step: a permanent Cloudflare Tunnel so that buildrival.com reaches the app on this PC.
+
+1. cloudflared 2026.12.1 is installed at `C:\Program Files (x86)\cloudflared\cloudflared.exe`. `share.ps1` finds it there.
+2. `cloudflared tunnel login` was started on 17 December 2026. It opened a Cloudflare page where the user picks **buildrival.com** and presses Authorize. When that is done, `%USERPROFILE%\.cloudflared\cert.pem` exists. If it does not, run the login again. **The user must do the authorizing; Claude does not click Authorize.**
+3. Not done yet:
+   ```powershell
+   & "C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel create buildrival
+   & "C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel route dns buildrival buildrival.com
+   & "C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel route dns buildrival www.buildrival.com
+   ```
+   Then write `%USERPROFILE%\.cloudflared\config.yml`:
+   ```yaml
+   tunnel: buildrival
+   credentials-file: C:\Users\<user>\.cloudflared\<tunnel id>.json
+   ingress:
+     - hostname: buildrival.com
+       service: http://127.0.0.1:8810
+     - hostname: www.buildrival.com
+       service: http://127.0.0.1:8810
+     - service: http_status:404
+   ```
+   Then start it with `cloudflared tunnel run buildrival`.
+4. Start the web app on 8810 and the tunnel at logon, hidden, as a Windows scheduled task next to the existing `POE2 Meta Radar` collector task. **On 17 December nothing was listening on 8810.** The DeepSeek Harness agent sometimes restarts it by hand, and no task starts it at logon.
+5. Before the tunnel goes live, check that the app refuses a visitor from outside:
+   ```powershell
+   curl.exe -s -o NUL -w "%{http_code}" -H "cf-connecting-ip: 1.2.3.4" http://127.0.0.1:8810/api/items
+   ```
+   This must print **401**.
+6. Add `https://buildrival.com/*` to `chrome-extension/manifest.json` `host_permissions`. The zip from Account → Download Chrome extension is already set up for whatever site it was downloaded from (`web.py`, extension download).
+7. Open https://buildrival.com, register a test account, download its extension zip and save one poe.ninja character.
+
+### Why the tunnel can point at 8810 directly
+
+`web._is_local_request` treats a request as the host only when it has no `cf-connecting-ip`, `x-forwarded-*` or `forwarded` header, its host is localhost and it comes from 127.0.0.1. Cloudflare adds `cf-connecting-ip`, so every visitor through the tunnel must sign in. API calls get 401, and pages redirect to /login. The owner keeps full access on the PC through http://localhost:8810. To sign in as owner from outside, `POE2_RADAR_PASSWORD` would have to be set; it is not set now. `share.ps1`, the old quick-tunnel route on 8811, stays as it is.
+
+## Size and growth (measured 17 December 2026)
+
+- Whole folder: 439 MB. `data/` is about 270 MB of that.
+- `data/radar.db` is 161 MB. Most of it is game data held **three times**, once per patch (1.0.0.4, 1.0.0.4.3, 1.0.0.5: `pool_mods` has 102,627 rows for each, `mods` 18,697). Every patch adds roughly another 40–50 MB.
+- `exchange_trades`: 183,978 rows in 151 hours of one league, about 30,000 rows or ~3 MB a day on disk, ~1 GB a year if kept forever.
+- `data/raw`: 83 MB (repoe 43 MB, poe2scout 36 MB). `data/art`: 22 MB.
+- Proposed trim (not approved): keep the latest two patches of game data; after 30 days keep one exchange row per item pair per day. That keeps it under about 500 MB.
+
+## Hosting
+
+The app is a live FastAPI server with accounts, SQLite and an extension that posts to it, so it needs a real server, not static hosting.
+
+| Option | Cost | Catch |
+|---|---|---|
+| A. This PC + named Cloudflare Tunnel | $0 + domain | Up only while the PC is on. Collection already skips missed slots. |
+| B. Small Linux VPS, e.g. Hetzner | ~$5–7 a month | The Windows collector task becomes a systemd timer. Back up to Cloudflare R2 (free tier). |
+| C. Oracle Cloud Always Free | $0 | Fussy signup; idle free machines can be taken back. |
+| D. Serverless (Workers and similar) | ~$0 | Means rewriting the Python app. Rejected. |
+
+Proposed: A now, B once people other than the user rely on it. Chrome Web Store is $5 once, so friends can install the extension without Developer mode. Data collection stays at three runs a day (the user's rule) wherever it runs.
+
+## Rare prices
+
+The app gives no price for white, magic or rare items today. The plan:
+
+1. **Price what you'd buy, not what they own.** For each gap, run a trade search for the missing modifiers (`trade.wanted` already builds these). The cost is a real asking price, not a guess about someone else's rare.
+2. **Show a range and a confidence label, never one number.**
+   - **Market:** currency and uniques with 20 or more listed.
+   - **Estimate:** rares, from the lower quarter of about 10 comparable listings with each key modifier at about 80% of its value, because asking prices run high.
+   - **Not priced (n items):** everything else. The gear worth card already counts such items.
+3. **Run rare searches from the user's browser** through the extension, only on click, cached for a day. That uses each user's own trade-site rate limit, not one server address.
+
+## Phases
+
+1. **Phase 0:** domain (done), tunnel (in progress), trim the data, rename to BuildRival.
+2. **Phase 1:** the gap list, cheapest-fix trade search per gap, "best upgrades per Divine", confidence labels.
+3. **Phase 2:** VPS, nightly backup, Chrome Web Store, GGG app registration and a "not affiliated with Grinding Gear Games" line.
+
+## Risks to raise with the user
+
+- **Open registration:** on a public domain anyone, including bots, can create an account and upload characters. Consider an invite code before sharing the link widely.
+- **GGG's developer terms:** read them before a public launch. A public site probably needs its own registered GGG app and a contact in its requests (`POE2_RADAR_CONTACT` is already sent to poe.ninja and GGG). Keep "Path of Exile" and "PoE" out of the name and domain.
+- **Other agents:** a DeepSeek Harness agent also edits this folder and restarts 8810. On 17 December there was uncommitted work in `radar/web.py`, `trade.py`, `gear.py`, `anoints.py`, `unique_values.*` and others that this handoff did not touch.
