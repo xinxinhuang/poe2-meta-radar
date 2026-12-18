@@ -6,6 +6,7 @@ import hmac
 import html
 import io
 import json
+import math
 import os
 import threading
 import time
@@ -27,6 +28,7 @@ from . import accounts, alerts, art, basic, builds, catalog, character, drafts, 
 from . import db as database
 from .collector import Collector, FetchFailed, SourceStopped
 from .paths import ANNOUNCED_FILE, ART_DIR, BUILDS_DIR, CHARACTERS_DIR, DATA_DIR, DB_FILE, DRAFTS_DIR, EXTENSION_DIR, PROFILES_FILE, SNAPSHOTS_DIR, SOURCES_FILE, USERS_DIR
+from .rate_limit import SlidingWindowLimiter
 from .sources import SourceRefused, load_sources
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -39,6 +41,13 @@ _LOGIN_WINDOW = 300.0
 _LOGIN_LIMIT = 10
 _failed_logins: dict[str, list[float]] = {}
 _login_lock = threading.Lock()
+_FAILED_LOGINS_MAX = 4096
+_traffic_limits = SlidingWindowLimiter({
+    "sign_in": (20, 5 * 60),          # every sign-in POST, before the password is checked
+    "register": (10, 15 * 60),        # every registration POST, including bad invite codes
+    "api_account": (120, 60),         # signed-in API requests, per account
+    "api_anonymous": (30, 60),        # unauthenticated API requests, per client address
+}, max_keys=8192)
 
 
 def access_password() -> str:
@@ -137,6 +146,7 @@ def user_space(request: Request) -> UserSpace:
 ACCOUNT_BYTES = 20 * 1024 * 1024
 ACCOUNT_CHARACTERS = 100
 ACCOUNT_SNAPSHOTS = 50
+_storage_lock = threading.Lock()    # one quota check and write at a time for every account
 
 
 def _bytes_in(folder: Path) -> int:
@@ -518,6 +528,43 @@ _SECURITY_HEADERS = {
 HSTS = "max-age=15552000"   # 180 days; https only, sent by every proxied https answer
 
 
+def _prune_failed_logins(now: float) -> None:
+    """Drop expired failure records so a stream of different addresses cannot grow the map forever."""
+    if len(_failed_logins) > _FAILED_LOGINS_MAX:
+        for key, attempts in list(_failed_logins.items()):
+            if not attempts or now - attempts[-1] >= _LOGIN_WINDOW:
+                _failed_logins.pop(key, None)
+        while len(_failed_logins) > _FAILED_LOGINS_MAX:
+            _failed_logins.pop(next(iter(_failed_logins)))
+
+
+def _traffic_limit(request: Request, local: bool) -> Response | None:
+    """Refuse bursts before a form is read or an API handler starts. Loopback is left alone."""
+    if local:
+        return None
+    path = request.url.path
+    mode = ""
+    if request.method == "POST" and path in ("/login", "/register"):
+        mode = "sign_in" if path == "/login" else "register"
+        rule, key = mode, _client_key(request)
+    elif path.startswith("/api/"):
+        account = getattr(request.state, "account", None)
+        rule = "api_account" if account else "api_anonymous"
+        key = account.id if account else _client_key(request)
+    else:
+        return None
+    allowed, retry = _traffic_limits.hit(rule, key)
+    if allowed:
+        return None
+    if mode:
+        message = "Too many attempts. Wait a few minutes and try again."
+        target = "/" if mode == "sign_in" else "/me"
+        return HTMLResponse(_auth_html("login" if mode == "sign_in" else "register", target, message), status_code=429,
+                            headers={"Cache-Control": "no-store", "Retry-After": str(retry)})
+    return JSONResponse({"detail": "Too many requests. Slow down and try again shortly."}, status_code=429,
+                        headers={"Retry-After": str(retry)})
+
+
 @app.middleware("http")
 async def require_password(request: Request, call_next):
     password = access_password()
@@ -526,6 +573,8 @@ async def require_password(request: Request, call_next):
     local = _is_local_request(request)
     request.state.account = signed or (accounts.OWNER_ACCOUNT if not password and local else None)
     request.state.signed_in = signed is not None
+    if limited := _traffic_limit(request, local):
+        return limited
     if request.state.account is not None or path in ("/login", "/register", "/logout", "/favicon.ico", "/login-bg.jpg", "/shell.css", "/wizard-bg.js"):
         return await call_next(request)
     if path.startswith("/api/") or path.startswith("/art/") or request.method not in ("GET", "HEAD"):
@@ -584,8 +633,9 @@ async def login_submit(request: Request) -> Response:
         recent = [ts for ts in _failed_logins.get(client, []) if now - ts < _LOGIN_WINDOW]
         if len(recent) >= _LOGIN_LIMIT:
             _failed_logins[client] = recent
+            retry = max(1, math.ceil(_LOGIN_WINDOW - (now - recent[0])))
             return HTMLResponse(_auth_html("login", next_url, "Too many attempts. Wait a few minutes and try again.", username=username, local=local),
-                                status_code=429, headers={"Cache-Control": "no-store"})
+                                status_code=429, headers={"Cache-Control": "no-store", "Retry-After": str(retry)})
     token = ""
     account = None
     with closing(database.connect(DB_FILE)) as db:
@@ -608,6 +658,7 @@ async def login_submit(request: Request) -> Response:
     with _login_lock:
         recent.append(now)
         _failed_logins[client] = recent
+        _prune_failed_logins(now)
     return HTMLResponse(_auth_html("login", next_url, "Incorrect password. Check the username too and try again.", username=username, local=local),
                         status_code=401, headers={"Cache-Control": "no-store"})
 
@@ -1026,8 +1077,9 @@ def create_profile(chosen: ChosenProfile, request: Request) -> dict:
         one = known.asked(chosen.address, "")
         if not one or not one.skill:
             raise HTTPException(404, "No build here has that address")
-        ensure_room(space, "other")
-        kept = profiles.save(space.profiles_file, one, datetime.now().astimezone(), chosen.label)
+        with _storage_lock:
+            ensure_room(space, "other")
+            kept = profiles.save(space.profiles_file, one, datetime.now().astimezone(), chosen.label)
         return kept
 
 
@@ -1060,10 +1112,11 @@ DraftAddress = Annotated[str, PathParameter(pattern=r"^[\w-]{1,120}$")]
 def mark_claim(address: DraftAddress, marked: Marked, request: Request) -> dict:
     """What a person says of one claim. The answer is how all drafts stand."""
     space = user_space(request)
-    ensure_room(space, "other")
     folder = space.drafts_dir
-    if not drafts.mark(folder, address, marked.claim, marked.mark):
-        raise HTTPException(404, "No draft here asks about that claim")
+    with _storage_lock:
+        ensure_room(space, "other")
+        if not drafts.mark(folder, address, marked.claim, marked.mark):
+            raise HTTPException(404, "No draft here asks about that claim")
     return drafts.score(folder)
 
 
@@ -1101,8 +1154,9 @@ def load_version(video: Annotated[str, PathParameter(pattern=r"^[\w-]{1,20}$")],
         except FetchFailed as error:
             raise HTTPException(502, "poebuilds.cc did not answer as expected. Try again later.") from error
         space = user_space(request)
-        ensure_room(space, "characters")
-        side = versions.keep(nothing, space.characters_dir, code, video, creator["name"], listed.playing, now)
+        with _storage_lock:
+            ensure_room(space, "characters")
+            side = versions.keep(nothing, space.characters_dir, code, video, creator["name"], listed.playing, now)
         plays = side.playing(nothing)
         return {"id": side.id, "name": side.name, "level": side.character.level, "same": plays.same_as(listed.playing),
                 "plays": f"{plays.skill_name or 'No skill'} on {plays.where}", "address": plays.address}
@@ -1118,11 +1172,12 @@ class Pasted(BaseModel):
 @app.post("/api/characters")
 def keep_character(pasted: Pasted, request: Request) -> dict:
     space = user_space(request)
-    ensure_room(space, "characters")
-    try:
-        kept = character.save(space.characters_dir, pasted.code, datetime.now().astimezone(), pasted.name, pasted.url)
-    except character.CodeRefused as error:
-        raise HTTPException(422, str(error)) from error
+    with _storage_lock:
+        ensure_room(space, "characters")
+        try:
+            kept = character.save(space.characters_dir, pasted.code, datetime.now().astimezone(), pasted.name, pasted.url)
+        except character.CodeRefused as error:
+            raise HTTPException(422, str(error)) from error
     return {"id": kept.id, "name": kept.name, "level": kept.character.level}
 
 
@@ -1159,11 +1214,12 @@ def restore_character(id: str, request: Request) -> dict:
 def keep_snapshot(capture: snapshots.Capture, request: Request) -> dict:
     """Save the rows the Chrome extension read from a builds table the person had open."""
     space = user_space(request)
-    ensure_room(space, "snapshots")
-    try:
-        kept = snapshots.save(space.snapshots_dir, capture)
-    except snapshots.SnapshotRefused as error:
-        raise HTTPException(422, str(error)) from error
+    with _storage_lock:
+        ensure_room(space, "snapshots")
+        try:
+            kept = snapshots.save(space.snapshots_dir, capture)
+        except snapshots.SnapshotRefused as error:
+            raise HTTPException(422, str(error)) from error
     return {"id": kept["id"], "captured": len(kept["rows"]), "captured_at": kept["captured_at"]}
 
 
