@@ -8,7 +8,7 @@ Originally reviewed 17 December 2026; updated the same evening after the remedia
 
 **Tunnel HTTPS is now enforced in the app.** On 17 December the app was changed so a tunnel request marked as HTTP gets a 301 redirect (GET/HEAD) or 403 (forms), before credentials are read, and HTTPS responses send HSTS for 180 days. Live checks confirmed both apex and `www` redirect, a plain-HTTP sign-in POST gets 403, and the HTTPS login/register pages have the new protective headers. The remaining edge step is to enable Cloudflare **Always Use HTTPS** so HTTP never reaches this PC at all; that dashboard setting is still recommended.
 
-**Bursts are now limited first, before password work.** Sign-in POSTs, registration POSTs, anonymous API calls by address, and signed-in API calls by account have independent sliding-window limits. A separate SQLite-backed per-username backoff survives restarts and is shared by the HTML form and HTTP Basic auth. Turnstile is wired into remote login and registration when both environment keys are configured. Repeated abuse gets 429 with `Retry-After`; loopback use is unchanged.
+**Bursts are now limited first, before password work.** Sign-in POSTs, registration POSTs, anonymous API calls by address, and signed-in API calls by account have independent sliding-window limits. A separate SQLite-backed per-username backoff survives restarts and is shared by the HTML form and HTTP Basic auth. Turnstile is active on remote login and registration since 20:46 on 17 December (Managed widget; both keys in the Windows user environment). Repeated abuse gets 429 with `Retry-After`; loopback use is unchanged.
 
 **Resources are bounded.** Every request body is capped at 2 MB as it arrives, sign-in/registration/invite forms at 16 KiB; pasted character codes at 300 KB; snapshots at 500 rows by 24 cells with per-cell limits; registered accounts have storage, character, and snapshot limits. Extension tokens expire after 90 days without use and can be revoked individually.
 
@@ -100,6 +100,6 @@ The app runs in the Windows logon session under `hxxis`, at medium integrity wit
 ## Suggested next steps
 
 1. Turn on **Always Use HTTPS** (and optionally HSTS) in Cloudflare's Edge Certificates now that the app handles HTTPS correctly.
-2. Create a Turnstile widget (Managed, both hostnames) and set both Turnstile environment variables; until then the built-in checks stay on but Turnstile is disabled. Then optionally add the one free Cloudflare rate-limit rule on `/login` (a burst floor, not a replacement).
+2. Turnstile is active; rotate its secret in Cloudflare and update the Windows user environment variable if it is ever exposed. Optionally add the one free Cloudflare rate-limit rule on `/login` as a burst floor (not a replacement), and evaluate Bot Fight Mode/leaked-password rules later.
 3. Before strangers use the site, move it to a VPS/VM and restrict folder ACLs; then consider a full script/style CSP and pinned production dependencies.
 4. Optional polish: exact pre-write reservation for the 20 MB account budget, and a "sign out everywhere" action that also revokes extension tokens.
