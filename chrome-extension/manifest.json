@@ -8,6 +8,6 @@
   "background": { "service_worker": "background.js" },
   "options_ui": { "page": "options.html", "open_in_tab": false },
   "permissions": ["activeTab", "scripting", "storage"],
-  "host_permissions": ["http://localhost:8810/*", "https://*.trycloudflare.com/*"],
+  "host_permissions": ["http://localhost:8810/*", "https://*.trycloudflare.com/*", "https://buildrival.com/*", "https://www.buildrival.com/*"],
   "optional_host_permissions": ["https://*/*", "http://*/*"]
 }

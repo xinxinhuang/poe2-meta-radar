@@ -15,38 +15,28 @@ Written 17 December 2026. Read this before any work on the domain, hosting, the 
 - Renaming "Meta Radar" to BuildRival in the pages, the rail, the extension and the sign-in screen.
 - Whether anyone may register, or only people with an invite code (see "Risks").
 
-## Where the setup stopped
+## The live site (set up 17 December 2026)
 
-Phase 0 step: a permanent Cloudflare Tunnel so that buildrival.com reaches the app on this PC.
+**https://buildrival.com is live from this PC** through a permanent Cloudflare Tunnel. Checked that evening:
+- `/` redirects to `/login`.
+- `/api/items` gives 401 to an outside visitor.
+- `www.buildrival.com/login` gives 200.
+- http://localhost:8810 still opens as the owner without signing in.
 
-1. cloudflared 2026.12.1 is installed at `C:\Program Files (x86)\cloudflared\cloudflared.exe`. `share.ps1` finds it there.
-2. `cloudflared tunnel login` was started on 17 December 2026. It opened a Cloudflare page where the user picks **buildrival.com** and presses Authorize. When that is done, `%USERPROFILE%\.cloudflared\cert.pem` exists. If it does not, run the login again. **The user must do the authorizing; Claude does not click Authorize.**
-3. Not done yet:
-   ```powershell
-   & "C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel create buildrival
-   & "C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel route dns buildrival buildrival.com
-   & "C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel route dns buildrival www.buildrival.com
-   ```
-   Then write `%USERPROFILE%\.cloudflared\config.yml`:
-   ```yaml
-   tunnel: buildrival
-   credentials-file: C:\Users\<user>\.cloudflared\<tunnel id>.json
-   ingress:
-     - hostname: buildrival.com
-       service: http://127.0.0.1:8810
-     - hostname: www.buildrival.com
-       service: http://127.0.0.1:8810
-     - service: http_status:404
-   ```
-   Then start it with `cloudflared tunnel run buildrival`.
-4. Start the web app on 8810 and the tunnel at logon, hidden, as a Windows scheduled task next to the existing `POE2 Meta Radar` collector task. **On 17 December nothing was listening on 8810.** The DeepSeek Harness agent sometimes restarts it by hand, and no task starts it at logon.
-5. Before the tunnel goes live, check that the app refuses a visitor from outside:
-   ```powershell
-   curl.exe -s -o NUL -w "%{http_code}" -H "cf-connecting-ip: 1.2.3.4" http://127.0.0.1:8810/api/items
-   ```
-   This must print **401**.
-6. Add `https://buildrival.com/*` to `chrome-extension/manifest.json` `host_permissions`. The zip from Account → Download Chrome extension is already set up for whatever site it was downloaded from (`web.py`, extension download).
-7. Open https://buildrival.com, register a test account, download its extension zip and save one poe.ninja character.
+How it is wired:
+- **Tunnel:** `buildrival`, id `1d7e13f7-db7f-4dff-aed6-0b7774cffeb9`. Its settings are `%USERPROFILE%\.cloudflared\config.yml`; it sends buildrival.com and www.buildrival.com to `http://127.0.0.1:8810` and everything else to 404. The secrets are `cert.pem` and `<id>.json` in the same folder. They are not in git; keep them out of it.
+- **DNS:** the CNAMEs for `buildrival.com` and `www` were added by `cloudflared tunnel route dns`.
+- **Keeper:** [`site.ps1`](site.ps1), run hidden by the Windows task **`BuildRival site`** at logon. Install it with `site.ps1 -Install` and remove it with `site.ps1 -Remove`. Every minute it:
+  - starts the web app on 8810 (pythonw, logs to `data/web-server.*.log`) if nothing listens there;
+  - checks that a request carrying `cf-connecting-ip` gets **401** from `/api/items`;
+  - runs `cloudflared tunnel run buildrival` only while that check passes, and stops the tunnel if it ever fails.
+- **Logs:** the keeper writes to `data/site.log` and cloudflared to `data/tunnel.log`.
+- **If the DeepSeek agent restarts 8810 by hand:** the keeper notices within a minute. If 8810 is down, the keeper starts its own copy.
+- **Extension:** `chrome-extension/manifest.json` now allows `https://buildrival.com/*` and `https://www.buildrival.com/*`. The zip from Account → Download Chrome extension is already set up for whatever site it was downloaded from (`web.py`, extension download).
+- **Not tested yet:** register a test account on https://buildrival.com, download its extension zip and save one poe.ninja character with it.
+- cloudflared 2026.12.1 is at `C:\Program Files (x86)\cloudflared\cloudflared.exe`. It reports 2026.12.2 as newer. `share.ps1`, the old quick-tunnel route on 8811, is unchanged.
+- **Owner sign-in from outside does not work:** `POE2_RADAR_PASSWORD` is not set, so the owner can only use the PC. The sign-in page still shows the hint "App owner: leave the username blank…".
+- **To take the site down:** `Stop-ScheduledTask -TaskName 'BuildRival site'` and stop `cloudflared.exe`. To remove it for good, also run `cloudflared tunnel delete buildrival` and delete the two CNAMEs in the Cloudflare dashboard.
 
 ### Why the tunnel can point at 8810 directly
 
@@ -86,7 +76,7 @@ The app gives no price for white, magic or rare items today. The plan:
 
 ## Phases
 
-1. **Phase 0:** domain (done), tunnel (in progress), trim the data, rename to BuildRival.
+1. **Phase 0:** domain (done), tunnel and keeper (done 17 December), trim the data, rename to BuildRival (the pages still say "POE2 Meta Radar").
 2. **Phase 1:** the gap list, cheapest-fix trade search per gap, "best upgrades per Divine", confidence labels.
 3. **Phase 2:** VPS, nightly backup, Chrome Web Store, GGG app registration and a "not affiliated with Grinding Gear Games" line.
 
