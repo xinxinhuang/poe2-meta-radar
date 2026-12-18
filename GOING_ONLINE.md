@@ -13,7 +13,6 @@ Written 17 December 2026. Read this before any work on the domain, hosting, the 
 - The hosting plan: the PC now, a VPS later (see "Hosting").
 - Trimming the duplicate patch data and shortening old trade history.
 - Renaming "Meta Radar" to BuildRival in the pages, the rail, the extension and the sign-in screen.
-- Whether anyone may register, or only people with an invite code (see "Risks").
 
 ## The live site (set up 17 December 2026)
 
@@ -35,6 +34,7 @@ How it is wired:
 - **Extension:** `chrome-extension/manifest.json` now allows `https://buildrival.com/*` and `https://www.buildrival.com/*`. The zip from Account → Download Chrome extension is already set up for whatever site it was downloaded from (`web.py`, extension download).
 - **Not tested yet:** register a test account on https://buildrival.com, download its extension zip and save one poe.ninja character with it.
 - cloudflared 2026.12.1 is at `C:\Program Files (x86)\cloudflared\cloudflared.exe`. It reports 2026.12.2 as newer. `share.ps1`, the old quick-tunnel route on 8811, is unchanged.
+- **Invite codes (17 December 2026):** registering through the tunnel needs an invite code; on this PC it does not (`web._needs_invite`). The owner makes codes on http://localhost:8810/account, in the "Invite friends" card, for 1, 5 or 20 people. The card copies a link `https://buildrival.com/register?invite=XXXX-XXXX` (`BUILDRIVAL_URL` changes the site), shows who joined with each code and can stop a code. Codes are kept in the `invites` table, and `users.invite` records which code each account used (migration 18). A failed registration does not spend a code. The invite forms refuse posts whose `Origin` is another site.
 - **Owner sign-in from outside does not work:** `POE2_RADAR_PASSWORD` is not set, so the owner can only use the PC. The sign-in page still shows the hint "App owner: leave the username blank…".
 - **To take the site down:** `Stop-ScheduledTask -TaskName 'BuildRival site'` and stop `cloudflared.exe`. To remove it for good, also run `cloudflared tunnel delete buildrival` and delete the two CNAMEs in the Cloudflare dashboard.
 
@@ -82,6 +82,5 @@ The app gives no price for white, magic or rare items today. The plan:
 
 ## Risks to raise with the user
 
-- **Open registration:** on a public domain anyone, including bots, can create an account and upload characters. Consider an invite code before sharing the link widely.
 - **GGG's developer terms:** read them before a public launch. A public site probably needs its own registered GGG app and a contact in its requests (`POE2_RADAR_CONTACT` is already sent to poe.ninja and GGG). Keep "Path of Exile" and "PoE" out of the name and domain.
 - **Other agents:** a DeepSeek Harness agent also edits this folder and restarts 8810. On 17 December there was uncommitted work in `radar/web.py`, `trade.py`, `gear.py`, `anoints.py`, `unique_values.*` and others that this handoff did not touch.
